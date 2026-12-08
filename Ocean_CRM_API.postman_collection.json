@@ -1,0 +1,900 @@
+{
+  "info": {
+    "_postman_id": "ocean-crm-api-001",
+    "name": "Ocean CRM API",
+    "description": "Ocean CRM API — Complete Postman Collection\n\nEndpoints:\n- GET|POST {{base_url}}/api/app-configuration (Public)\n- GET|POST {{base_url}}/api/permissions (Role-wise App Rights)\n- POST {{base_url}}/api/login (Auto-saves {{token}})\n- POST {{base_url}}/api/logout\n- GET|POST {{base_url}}/api/inquiry/list (Pagination + Counts + Attachment URL)\n- POST {{base_url}}/api/inquiry/add_edit (JSON or Multipart Form-Data with Attachment → Auto WebP)\n- POST {{base_url}}/api/inquiry/delete (Soft-delete)\n- POST {{base_url}}/api/inquiry/restore (Restore deleted)\n- GET|POST {{base_url}}/api/inquiry_status/list\n- GET|POST {{base_url}}/api/follow_up_status/list\n- GET|POST {{base_url}}/api/source_of_inquiry/list\n- GET|POST {{base_url}}/api/product_category/list\n- GET|POST {{base_url}}/api/product_subcategory/list\n- GET|POST {{base_url}}/api/product/list\n\nCollection variable `base_url`:\n- Local: http://localhost/Ocean%20Crm%20New\n- Live:  http://oceancrmnew-test.oceanhub.co.in",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost/Ocean%20Crm%20New"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "role",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "App Configuration",
+      "item": [
+        {
+          "name": "Get App Configuration",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app-configuration",
+              "host": ["{{base_url}}"],
+              "path": ["api", "app-configuration"],
+              "query": [
+                {
+                  "key": "app_version",
+                  "value": "1.0.0",
+                  "disabled": true,
+                  "description": "Optional installed app version to check min_version / latest_version"
+                }
+              ]
+            },
+            "description": "GET {{base_url}}/api/app-configuration\n\nPublic pre-login endpoint (no Bearer token required)."
+          },
+          "response": [
+            {
+              "name": "App configuration success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app-configuration",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app-configuration"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"status\": true,\n  \"message\": \"App configuration retrieved successfully.\",\n  \"data\": {\n    \"current_version\": \"1.0.0\",\n    \"min_version\": \"1.0.0\",\n    \"latest_version\": null,\n    \"is_maintenance_mode\": false,\n    \"maintenance_title\": \"Under Maintenance\",\n    \"maintenance_message\": \"Our app is currently under maintenance. We will be back shortly.\",\n    \"is_update_required\": false,\n    \"force_update\": false,\n    \"app_update_url\": \"https://play.google.com/store/apps/details?id=com.ocgst.invoice\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var json = {};",
+                  "try { json = pm.response.json(); } catch (e) {}",
+                  "if (json && json.token) {",
+                  "  pm.collectionVariables.set('token', json.token);",
+                  "}",
+                  "if (json && json.data && json.data.role) {",
+                  "  pm.collectionVariables.set('role', json.data.role);",
+                  "}",
+                  "pm.test('Login status true', function () {",
+                  "  pm.expect(json.status).to.eql(true);",
+                  "});",
+                  "pm.test('Has token', function () {",
+                  "  pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('User role + status labels', function () {",
+                  "  pm.expect(json.data.role).to.be.oneOf(['admin', 'sales_person']);",
+                  "  pm.expect(json.data.status).to.be.oneOf(['active', 'inactive']);",
+                  "  pm.expect(json.data).to.have.property('designation_id');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"ADMIN\",\n  \"password\": \"your_password\",\n  \"device_details\": \"postman\",\n  \"device_token\": \"fcm_or_device_push_token\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/login",
+              "host": ["{{base_url}}"],
+              "path": ["api", "login"]
+            },
+            "description": "POST {{base_url}}/api/login\n\nToken is automatically saved into collection variable `token`."
+          },
+          "response": [
+            {
+              "name": "Login success",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"ADMIN\",\n  \"password\": \"your_password\",\n  \"device_details\": \"postman\",\n  \"device_token\": \"fcm_or_device_push_token\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/login",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "login"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"status\": true,\n  \"message\": \"Login successful.\",\n  \"token\": \"a1b2c3d4e5f6...\",\n  \"data\": {\n    \"id\": 1,\n    \"username\": \"ADMIN\",\n    \"full_name\": \"Jay Ocean\",\n    \"role\": \"admin\",\n    \"department_id\": 0,\n    \"designation_id\": 0,\n    \"employee_id\": 0,\n    \"employee_code\": \"\",\n    \"status\": \"active\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/logout",
+              "host": ["{{base_url}}"],
+              "path": ["api", "logout"]
+            },
+            "description": "POST {{base_url}}/api/logout\n\nAuth: Bearer {{token}}"
+          },
+          "response": [
+            {
+              "name": "Logout success",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/logout",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "logout"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"status\": true,\n  \"message\": \"Logout successful.\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Inquiry",
+      "item": [
+        {
+          "name": "List Inquiries (Paginated)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/inquiry/list?status=active&page=1&per_page=10",
+              "host": ["{{base_url}}"],
+              "path": ["api", "inquiry", "list"],
+              "query": [
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "inquiry_status_id", "value": "", "disabled": true },
+                { "key": "follow_up_status_id", "value": "", "disabled": true },
+                { "key": "inquiry_source_id", "value": "", "disabled": true },
+                { "key": "assign_to", "value": "", "disabled": true },
+                { "key": "created_by", "value": "", "disabled": true },
+                { "key": "country_id", "value": "", "disabled": true },
+                { "key": "state_id", "value": "", "disabled": true },
+                { "key": "city_id", "value": "", "disabled": true },
+                { "key": "area_id", "value": "", "disabled": true },
+                { "key": "date_from", "value": "", "disabled": true },
+                { "key": "date_to", "value": "", "disabled": true },
+                { "key": "filter", "value": "", "disabled": true, "description": "today | due_follow_up" },
+                { "key": "status", "value": "active" },
+                { "key": "page", "value": "1" },
+                { "key": "per_page", "value": "10" }
+              ]
+            },
+            "description": "GET|POST {{base_url}}/api/inquiry/list\n\nAuth: Bearer {{token}}\nReturns status-wise `count`, `pagination`, and `items[]` with `attachment_url`."
+          },
+          "response": [
+            {
+              "name": "List success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/inquiry/list?status=active&page=1&per_page=10",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "inquiry", "list"],
+                  "query": [
+                    { "key": "status", "value": "active" },
+                    { "key": "page", "value": "1" },
+                    { "key": "per_page", "value": "10" }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"status\": true,\n  \"message\": \"Inquiry list fetched successfully.\",\n  \"data\": {\n    \"total_count\": 14,\n    \"pagination\": {\n      \"current_page\": 1,\n      \"per_page\": 10,\n      \"total_records\": 14,\n      \"total_pages\": 2,\n      \"has_next_page\": true,\n      \"has_prev_page\": false\n    },\n    \"inquiry_statuses\": [\n      {\n        \"id\": 1,\n        \"name\": \"New\",\n        \"code\": \"NEW\",\n        \"color\": \"#1d4ed8\",\n        \"is_default\": 1,\n        \"count\": 9\n      }\n    ],\n    \"follow_up_statuses\": [\n      {\n        \"id\": 1,\n        \"name\": \"Pending\",\n        \"code\": \"PENDING\",\n        \"color\": \"#c2410c\",\n        \"is_default\": 1,\n        \"count\": 1\n      }\n    ],\n    \"source_of_inquiry\": [\n      {\n        \"id\": 1,\n        \"name\": \"Website\",\n        \"code\": \"WEB\",\n        \"color\": \"#2563EB\",\n        \"is_default\": 1,\n        \"count\": 14\n      }\n    ],\n    \"items\": [\n      {\n        \"id\": 15,\n        \"inquiry_no\": \"INQ-2026-0015\",\n        \"inquiry_date\": \"2026-11-28\",\n        \"customer_name\": \"Dev Singh\",\n        \"company_name\": \"Singh Hardware\",\n        \"email\": \"dev.singh@example.com\",\n        \"phone\": \"9876500115\",\n        \"whatsapp\": \"9876500115\",\n        \"address\": \"Plot 214, Sample Road\",\n        \"requirement_details\": \"Want sample and delivery timeline.\",\n        \"attachment_url\": \"http://localhost/Ocean%20Crm%20New/storage/attachments/inquiry/INQ_20261203101500_1234.webp\",\n        \"follow_up_date\": \"2026-12-02\",\n        \"customer_id\": 2,\n        \"status\": \"active\",\n        \"platform\": \"web\",\n        \"inquiry_status\": { \"id\": 1, \"name\": \"New\", \"code\": \"NEW\", \"color\": \"#1d4ed8\" },\n        \"follow_up_status\": { \"id\": 2, \"name\": \"Scheduled\", \"code\": \"SCHEDULED\", \"color\": \"#1d4ed8\" },\n        \"source_of_inquiry\": { \"id\": 1, \"name\": \"Website\", \"code\": \"WEB\", \"color\": \"#2563EB\" },\n        \"location\": { \"country_id\": 0, \"country_name\": \"\", \"state_id\": 0, \"state_name\": \"\", \"city_id\": 0, \"city_name\": \"\", \"area_id\": 0, \"area_name\": \"\" },\n        \"created_by\": { \"id\": 8, \"name\": \"RAJ\" },\n        \"assign_to\": { \"id\": 8, \"name\": \"RAJ\" }\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Add Inquiry (JSON)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+              "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": null,\n  \"inquiry_no\": \"\",\n  \"customer_name\": \"Ravi Patel\",\n  \"company_name\": \"Patel Traders\",\n  \"phone\": \"9876543210\",\n  \"whatsapp\": \"9876543210\",\n  \"email\": \"ravi@example.com\",\n  \"inquiry_date\": \"2026-12-03\",\n  \"inquiry_status_id\": 1,\n  \"inquiry_source_id\": 1,\n  \"follow_up_status_id\": 1,\n  \"follow_up_date\": \"\",\n  \"assign_to\": 2,\n  \"platform\": \"android\",\n  \"address\": \"Ahmedabad\",\n  \"requirement_details\": \"Need quotation\",\n  \"attachment_url\": \"{{base_url}}/assets/images/ocean-crm-logo.png\",\n  \"products\": [\n    { \"product_id\": 1, \"qty\": 2, \"requirements\": \"Blue colour\" }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/inquiry/add_edit",
+              "host": ["{{base_url}}"],
+              "path": ["api", "inquiry", "add_edit"]
+            },
+            "description": "POST {{base_url}}/api/inquiry/add_edit\n\nAuth: Bearer {{token}}\nADD: id=null/0 and inquiry_no=\"\".\nOptional JSON attachment: `attachment_url` (http/https URL), OR `attachment_base64` + `attachment_name` (or `data:...;base64,...` in `attachment`)."
+          },
+          "response": [
+            {
+              "name": "Inquiry added",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"customer_name\": \"Ravi Patel\",\n  \"phone\": \"9876543210\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/inquiry/add_edit",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "inquiry", "add_edit"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"status\": true,\n  \"message\": \"Inquiry added.\",\n  \"data\": {\n    \"id\": 15,\n    \"inquiry_no\": \"INQ-00015\",\n    \"inquiry_date\": \"2026-12-03\",\n    \"customer_name\": \"Ravi Patel\",\n    \"company_name\": \"Patel Traders\",\n    \"email\": \"ravi@example.com\",\n    \"phone\": \"9876543210\",\n    \"whatsapp\": \"9876543210\",\n    \"country_id\": 0,\n    \"state_id\": 0,\n    \"city_id\": 0,\n    \"area_id\": 0,\n    \"address\": \"Ahmedabad\",\n    \"requirement_details\": \"Need quotation\",\n    \"attachment_url\": \"http://localhost/Ocean%20Crm%20New/storage/attachments/inquiry/INQ_20261203101500_1234.webp\",\n    \"inquiry_status_id\": 1,\n    \"follow_up_status_id\": 1,\n    \"inquiry_source_id\": 1,\n    \"follow_up_date\": \"\",\n    \"created_by\": 1,\n    \"assign_to\": 2,\n    \"customer_id\": 0,\n    \"products\": [\n      { \"product_id\": 1, \"qty\": 2, \"requirements\": \"Blue colour\" }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Edit Inquiry (JSON)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 16,\n  \"inquiry_no\": \"INQ-2026-0016\",\n  \"customer_name\": \"Ravi Patel Updated\",\n  \"company_name\": \"Patel Traders\",\n  \"phone\": \"9876543210\",\n  \"whatsapp\": \"9876543210\",\n  \"email\": \"ravi@example.com\",\n  \"inquiry_date\": \"2026-12-03\",\n  \"inquiry_status_id\": 2,\n  \"inquiry_source_id\": 1,\n  \"follow_up_status_id\": 1,\n  \"follow_up_date\": \"2026-12-05\",\n  \"assign_to\": 2,\n  \"platform\": \"android\",\n  \"address\": \"Ahmedabad\",\n  \"requirement_details\": \"Updated quotation with attachment\",\n  \"attachment_url\": \"{{base_url}}/assets/images/ocean-crm-logo.png\",\n  \"products\": [\n    { \"product_id\": 1, \"qty\": 2, \"requirements\": \"Blue colour\" }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/inquiry/add_edit",
+              "host": ["{{base_url}}"],
+              "path": ["api", "inquiry", "add_edit"]
+            },
+            "description": "POST {{base_url}}/api/inquiry/add_edit\n\nEDIT requires BOTH `id` and matching `inquiry_no`.\nUpdate attachment via `attachment_url` (or `attachment_base64`). Pass `\"remove_attachment\": 1` to delete an existing attachment."
+          }
+        },
+        {
+          "name": "Add / Edit Inquiry (Multipart File Attachment)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "id", "value": "", "type": "text", "description": "Blank/0 = Add, >0 with inquiry_no = Edit" },
+                { "key": "inquiry_no", "value": "", "type": "text" },
+                { "key": "customer_name", "value": "Ravi Patel", "type": "text" },
+                { "key": "company_name", "value": "Patel Traders", "type": "text" },
+                { "key": "phone", "value": "9876543210", "type": "text" },
+                { "key": "whatsapp", "value": "9876543210", "type": "text" },
+                { "key": "email", "value": "ravi@example.com", "type": "text" },
+                { "key": "inquiry_date", "value": "2026-12-03", "type": "text" },
+                { "key": "inquiry_status_id", "value": "1", "type": "text" },
+                { "key": "inquiry_source_id", "value": "1", "type": "text" },
+                { "key": "assign_to", "value": "2", "type": "text" },
+                { "key": "platform", "value": "android", "type": "text" },
+                { "key": "address", "value": "Ahmedabad", "type": "text" },
+                { "key": "requirement_details", "value": "Need quotation", "type": "text" },
+                { "key": "products", "value": "[{\"product_id\":1,\"qty\":2,\"requirements\":\"Blue colour\"}]", "type": "text" },
+                { "key": "attachment", "type": "file", "src": [] },
+                { "key": "remove_attachment", "value": "0", "type": "text", "disabled": true, "description": "Set 1 on Edit to remove saved attachment" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/inquiry/add_edit",
+              "host": ["{{base_url}}"],
+              "path": ["api", "inquiry", "add_edit"]
+            },
+            "description": "POST {{base_url}}/api/inquiry/add_edit (multipart/form-data)\n\nUpload an image/PDF file under `attachment`. Allowed types come from Company Settings (images auto-convert to .webp)."
+          }
+        },
+        {
+          "name": "Delete Inquiry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 20\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/inquiry/delete",
+              "host": ["{{base_url}}"],
+              "path": ["api", "inquiry", "delete"]
+            },
+            "description": "POST {{base_url}}/api/inquiry/delete\n\nSoft-delete an inquiry (sets status to inactive).\nRequires `delete` permission for inquiry module.\n\nAuth: Bearer {{token}}"
+          }
+        },
+        {
+          "name": "Restore Inquiry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 20\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/inquiry/restore",
+              "host": ["{{base_url}}"],
+              "path": ["api", "inquiry", "restore"]
+            },
+            "description": "POST {{base_url}}/api/inquiry/restore\n\nRestore a soft-deleted inquiry (sets status back to active).\nRequires `restore` permission for inquiry module.\n\nAuth: Bearer {{token}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Products",
+      "item": [
+        {
+          "name": "Product Category List",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/product_category/list?status=active",
+              "host": ["{{base_url}}"],
+              "path": ["api", "product_category", "list"],
+              "query": [
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "status", "value": "active" }
+              ]
+            },
+            "description": "GET|POST {{base_url}}/api/product_category/list\n\nAuth: Bearer {{token}}"
+          }
+        },
+        {
+          "name": "Product Subcategory List",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/product_subcategory/list?product_category_id=&status=active",
+              "host": ["{{base_url}}"],
+              "path": ["api", "product_subcategory", "list"],
+              "query": [
+                { "key": "product_category_id", "value": "" },
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "status", "value": "active" }
+              ]
+            },
+            "description": "GET|POST {{base_url}}/api/product_subcategory/list\n\nAuth: Bearer {{token}}\nOptional filter: `product_category_id`."
+          }
+        },
+        {
+          "name": "Product List",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/product/list?status=active",
+              "host": ["{{base_url}}"],
+              "path": ["api", "product", "list"],
+              "query": [
+                { "key": "product_category_id", "value": "", "disabled": true },
+                { "key": "product_subcategory_id", "value": "", "disabled": true },
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "status", "value": "active" }
+              ]
+            },
+            "description": "GET|POST {{base_url}}/api/product/list\n\nAuth: Bearer {{token}}\nOptional filters: `product_category_id`, `product_subcategory_id`, `search`, `status`."
+          },
+          "response": [
+            {
+              "name": "Product list success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{token}}" },
+                  { "key": "Role", "value": "{{role}}" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/product/list?status=active",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "product", "list"],
+                  "query": [
+                    { "key": "status", "value": "active" }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                { "key": "Content-Type", "value": "application/json; charset=utf-8" }
+              ],
+              "body": "{\n  \"status\": true,\n  \"message\": \"Product list fetched successfully.\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"product_category_id\": 1,\n      \"product_category_name\": \"Solar Panels\",\n      \"product_subcategory_id\": 1,\n      \"product_subcategory_name\": \"Mono PERC\",\n      \"name\": \"Solar Panel 540W Mono\",\n      \"code\": \"SP-540M\",\n      \"unit\": \"Pcs\",\n      \"price\": 18500,\n      \"description\": \"\",\n      \"status\": \"active\",\n      \"variants\": [],\n      \"created_at\": \"2026-11-30 17:22:55\",\n      \"updated_at\": \"2026-12-02 14:04:24\"\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Inquiry Masters",
+      "item": [
+        {
+          "name": "Inquiry Status List",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/inquiry_status/list?status=active",
+              "host": ["{{base_url}}"],
+              "path": ["api", "inquiry_status", "list"],
+              "query": [
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "status", "value": "active" }
+              ]
+            },
+            "description": "GET|POST {{base_url}}/api/inquiry_status/list\n\nAuth: Bearer {{token}} + Header Role: {{role}}"
+          },
+          "response": [
+            {
+              "name": "Inquiry status list success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{token}}" },
+                  { "key": "Role", "value": "{{role}}" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/inquiry_status/list?status=active",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "inquiry_status", "list"],
+                  "query": [
+                    { "key": "status", "value": "active" }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                { "key": "Content-Type", "value": "application/json; charset=utf-8" }
+              ],
+              "body": "{\n  \"status\": true,\n  \"message\": \"Inquiry status list fetched successfully.\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"New\",\n      \"code\": \"NEW\",\n      \"color\": \"#1d4ed8\",\n      \"is_default\": 1,\n      \"status\": \"active\",\n      \"count\": 9\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Follow-Up Status List",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/follow_up_status/list?status=active",
+              "host": ["{{base_url}}"],
+              "path": ["api", "follow_up_status", "list"],
+              "query": [
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "status", "value": "active" }
+              ]
+            },
+            "description": "GET|POST {{base_url}}/api/follow_up_status/list\n\nAuth: Bearer {{token}} + Header Role: {{role}}"
+          },
+          "response": [
+            {
+              "name": "Follow-up status list success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{token}}" },
+                  { "key": "Role", "value": "{{role}}" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/follow_up_status/list?status=active",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "follow_up_status", "list"],
+                  "query": [
+                    { "key": "status", "value": "active" }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                { "key": "Content-Type", "value": "application/json; charset=utf-8" }
+              ],
+              "body": "{\n  \"status\": true,\n  \"message\": \"Follow-up status list fetched successfully.\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Pending\",\n      \"code\": \"PENDING\",\n      \"color\": \"#c2410c\",\n      \"is_default\": 1,\n      \"status\": \"active\",\n      \"count\": 1\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Source of Inquiry List",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/source_of_inquiry/list?status=active",
+              "host": ["{{base_url}}"],
+              "path": ["api", "source_of_inquiry", "list"],
+              "query": [
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "status", "value": "active" }
+              ]
+            },
+            "description": "GET|POST {{base_url}}/api/source_of_inquiry/list\n\nAuth: Bearer {{token}} + Header Role: {{role}}"
+          },
+          "response": [
+            {
+              "name": "Source of inquiry list success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{token}}" },
+                  { "key": "Role", "value": "{{role}}" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/source_of_inquiry/list?status=active",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "source_of_inquiry", "list"],
+                  "query": [
+                    { "key": "status", "value": "active" }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                { "key": "Content-Type", "value": "application/json; charset=utf-8" }
+              ],
+              "body": "{\n  \"status\": true,\n  \"message\": \"Source of inquiry list fetched successfully.\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Website\",\n      \"code\": \"WEB\",\n      \"color\": \"#2563EB\",\n      \"is_default\": 1,\n      \"status\": \"active\",\n      \"count\": 14\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Permissions",
+      "item": [
+        {
+          "name": "Get Role-wise App Permissions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/permissions",
+              "host": ["{{base_url}}"],
+              "path": ["api", "permissions"],
+              "query": [
+                {
+                  "key": "role_id",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Admin only: optional role_id (0 = Admin, >0 = custom role id)"
+                }
+              ]
+            },
+            "description": "GET|POST {{base_url}}/api/permissions\n\nAuth: Bearer {{token}} + Header Role: {{role}}\nReturns role-wise app rights configured under Users -> App Rights / Permission (`add`, `view`, `update`, `delete`, `restore`, `personal_data`, `all_data`)."
+          },
+          "response": [
+            {
+              "name": "Permissions success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{token}}" },
+                  { "key": "Role", "value": "{{role}}" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/permissions",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "permissions"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                { "key": "Content-Type", "value": "application/json; charset=utf-8" }
+              ],
+              "body": "{\n  \"status\": true,\n  \"message\": \"Permissions fetched successfully.\",\n  \"data\": {\n    \"role_id\": 1,\n    \"role\": \"sales_person\",\n    \"role_name\": \"Sales Person\",\n    \"role_code\": \"SALES\",\n    \"modules\": {\n      \"inquiry\": { \"add\": true, \"view\": true, \"update\": true, \"delete\": true, \"restore\": false, \"personal_data\": true, \"all_data\": false },\n      \"follow_ups\": { \"add\": true, \"view\": true, \"update\": true, \"delete\": false, \"restore\": false, \"personal_data\": true, \"all_data\": false },\n      \"customers\": { \"add\": true, \"view\": true, \"update\": true, \"delete\": false, \"restore\": false, \"personal_data\": true, \"all_data\": false },\n      \"masters\": { \"add\": false, \"view\": true, \"update\": false, \"delete\": false, \"restore\": false, \"personal_data\": false, \"all_data\": true }\n    }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

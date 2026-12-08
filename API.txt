@@ -1,0 +1,900 @@
+================================================================================
+  OCEAN CRM — API DOCUMENTATION
+================================================================================
+
+BASE URL
+--------
+  Local : http://localhost/Ocean%20Crm%20New
+  Live  : https://oceancrmnew-test.oceanhub.co.in
+
+ENDPOINTS
+---------
+  1) POST      {BASE}/api/login
+  2) GET|POST  {BASE}/api/logout
+  3) GET|POST  {BASE}/api/inquiry/list
+  4) POST      {BASE}/api/inquiry/add_edit
+  5) GET|POST  {BASE}/api/product_category/list
+  6) GET|POST  {BASE}/api/product_subcategory/list
+  7) GET|POST  {BASE}/api/app-configuration
+  8) GET|POST  {BASE}/api/inquiry_status/list
+  9) GET|POST  {BASE}/api/follow_up_status/list
+ 10) GET|POST  {BASE}/api/source_of_inquiry/list
+ 11) GET|POST  {BASE}/api/permissions
+ 12) GET|POST  {BASE}/api/product/list
+
+  (.php path pan chale)
+
+COMMON RESPONSE MODEL
+---------------------
+  Format       : JSON
+  Content-Type : application/json
+                 (form-data / x-www-form-urlencoded pan ok)
+  Token life   : 30 days
+  PHP class    : includes/api_response.php  (ApiResponse)
+
+  Badha APIs nu common response:
+
+  Success (status = true):
+  {
+    "status": true,
+    "message": "Inquiry added.",
+    "data": { ... }
+  }
+
+  Fail (status = false):
+  {
+    "status": false,
+    "message": "Customer Name is required.",
+    "data": null
+  }
+
+  Fields:
+  --------------------------------------------------------------------------
+  Field      Type      Description
+  ---------  --------  -----------------------------------------------------
+  status     boolean   true = success, false = fail
+  message    string    Success / error message
+  data       object|null  Success payload; fail par usually null
+  --------------------------------------------------------------------------
+
+  Login success ma extra top-level: "token": "...."
+
+  Auth (logout / protected APIs) — any ONE:
+    Header : Authorization: Bearer <token>
+    Header : X-Api-Token: <token>
+    Header : Role: admin | sales_person (optional; sales_person sees only own created/assigned data)
+    Body / Query : token=<token>
+
+
+================================================================================
+1) LOGIN
+================================================================================
+
+  Method   : POST
+  Endpoint : {BASE}/api/login
+  Auth     : No
+
+--------------------------------------------------------------------------------
+REQUEST PARAMETERS
+--------------------------------------------------------------------------------
+  Name            Type     Required   Description
+  --------------  -------  ---------  ------------------------------------------
+  username        string   Yes        CRM username
+  password        string   Yes        Plain password (same as website login)
+  device_details  string   No         Device / app details
+  device_token    string   No         FCM / push device token
+  device_info     string   No         Legacy alias of device_details
+  device          string   No         Legacy alias of device_details
+
+  Note: role request ma nathi — server account thi auto map (admin | sales_person)
+        response data.role ma male.
+
+  Example request:
+  ----------------
+  POST {BASE}/api/login
+  Content-Type: application/json
+
+  {
+    "username": "ADMIN",
+    "password": "your_password",
+    "device_details": "android-app",
+    "device_token": "fcm_or_device_push_token"
+  }
+
+--------------------------------------------------------------------------------
+RESPONSE PARAMETERS (Success — HTTP 200)
+--------------------------------------------------------------------------------
+  Field                 Type      Description
+  --------------------  --------  --------------------------------------------
+  status                boolean   true
+  message               string    "Login successful."
+  token                 string    API token (use in Authorization header)
+  data                  object    Logged-in user object
+  data.id               integer   User id
+  data.username         string    Username
+  data.full_name        string    Full name
+  data.role             string    admin | sales_person
+  data.department_id    integer   Department id (0 if none)
+  data.department_name  string    Department name
+  data.designation_id   integer   Designation id (0 if none)
+  data.designation_name string    Designation name
+  data.employee_id      integer   Employee id (0 if none)
+  data.employee_code    string    Employee code
+  data.status           string    active | inactive
+
+  Example success response:
+  -------------------------
+  {
+    "status": true,
+    "message": "Login successful.",
+    "token": "a1b2c3d4e5f6....",
+    "data": {
+      "id": 1,
+      "username": "ADMIN",
+      "full_name": "Jay Ocean",
+      "role": "admin",
+      "department_id": 7,
+      "department_name": "Admin",
+      "designation_id": 14,
+      "designation_name": "Office Admin",
+      "employee_id": 0,
+      "employee_code": "",
+      "status": "active"
+    }
+  }
+
+--------------------------------------------------------------------------------
+ERROR RESPONSES
+--------------------------------------------------------------------------------
+  HTTP  Method / Cause
+  ----  --------------------------------------------------------------------
+  405   Method not allowed. Use POST.
+  422   username and password are required.
+  401   Invalid username or password.
+  500   Login OK but failed to create token.
+
+  Example error:
+  {
+    "status": false,
+    "message": "Invalid username or password."
+  }
+
+
+================================================================================
+2) LOGOUT
+================================================================================
+
+  Method   : GET or POST
+  Endpoint : {BASE}/api/logout
+  Auth     : Yes (token required)
+
+--------------------------------------------------------------------------------
+REQUEST PARAMETERS
+--------------------------------------------------------------------------------
+  Name     Type     Required   Where              Description
+  -------  -------  ---------  -----------------  ----------------------------
+  token    string   Yes*       Header or body     API token from login
+                               / query
+
+  * Required via any ONE of:
+      Authorization: Bearer <token>
+      X-Api-Token: <token>
+      Body/Query: token=<token>
+
+  Example request:
+  ----------------
+  POST {BASE}/api/logout
+  Authorization: Bearer a1b2c3d4e5f6....
+
+--------------------------------------------------------------------------------
+RESPONSE PARAMETERS (Success — HTTP 200)
+--------------------------------------------------------------------------------
+  Field     Type      Description
+  --------  --------  --------------------------------------------------------
+  status    boolean   true
+  message   string    "Logout successful."
+
+  Example success response:
+  -------------------------
+  {
+    "status": true,
+    "message": "Logout successful."
+  }
+
+--------------------------------------------------------------------------------
+ERROR RESPONSES
+--------------------------------------------------------------------------------
+  HTTP  Cause
+  ----  --------------------------------------------------------------------
+  422   token is required.
+  404   Token not found or already logged out.
+
+  Example error:
+  {
+    "status": false,
+    "message": "token is required."
+  }
+
+
+================================================================================
+3) INQUIRY LIST
+================================================================================
+
+  Method   : GET or POST
+  Endpoint : {BASE}/api/inquiry/list
+  Auth     : Yes (Bearer token)
+
+--------------------------------------------------------------------------------
+REQUEST PARAMETERS (query or body)
+--------------------------------------------------------------------------------
+  Name                  Type      Required   Description
+  --------------------  --------  ---------  ---------------------------------
+  search                string    No         Search inquiry_no, name, phone...
+  inquiry_status_id     integer   No
+  follow_up_status_id   integer   No
+  inquiry_source_id     integer   No
+  assign_to             integer   No
+  created_by            integer   No
+  country_id            integer   No
+  state_id              integer   No
+  city_id               integer   No
+  area_id               integer   No
+  date_from             string    No         YYYY-MM-DD (inquiry_date >=)
+  date_to               string    No         YYYY-MM-DD (inquiry_date <=)
+  filter                string    No         today | due_follow_up
+  status                string    No         active | inactive | all (default active)
+  page                  integer   No         Page number (default 1)
+  per_page              integer   No         Items per page (default 10, max 100)
+
+  Example request:
+  ----------------
+  GET {BASE}/api/inquiry/list?search=ravi&inquiry_status_id=1&status=active
+  Authorization: Bearer <token>
+
+  OR POST JSON:
+  {
+    "search": "ravi",
+    "inquiry_status_id": 1,
+    "assign_to": 2,
+    "date_from": "2026-01-01",
+    "date_to": "2026-04-02",
+    "filter": "",
+    "status": "active"
+  }
+
+--------------------------------------------------------------------------------
+RESPONSE (proper format)
+--------------------------------------------------------------------------------
+  {
+    "status": true,
+    "message": "Inquiry list fetched successfully.",
+    "data": {
+      "total_count": 20,
+      "pagination": {
+        "current_page": 1,
+        "per_page": 10,
+        "total_records": 20,
+        "total_pages": 2,
+        "has_next_page": true,
+        "has_prev_page": false
+      },
+      "inquiry_statuses": [
+        {
+          "id": 1,
+          "name": "New",
+          "code": "NEW",
+          "color": "#3B82F6",
+          "is_default": 1,
+          "count": 12
+        },
+        {
+          "id": 2,
+          "name": "In Progress",
+          "code": "IP",
+          "color": "#F59E0B",
+          "is_default": 0,
+          "count": 8
+        }
+      ],
+      "follow_up_statuses": [
+        {
+          "id": 1,
+          "name": "Pending",
+          "code": "PENDING",
+          "color": "#EF4444",
+          "is_default": 1,
+          "count": 15
+        },
+        {
+          "id": 2,
+          "name": "Done",
+          "code": "DONE",
+          "color": "#22C55E",
+          "is_default": 0,
+          "count": 5
+        }
+      ],
+      "source_of_inquiry": [
+        {
+          "id": 1,
+          "name": "Website",
+          "code": "WEB",
+          "color": "#6366F1",
+          "is_default": 1,
+          "count": 14
+        },
+        {
+          "id": 2,
+          "name": "Referral",
+          "code": "REF",
+          "color": "#14B8A6",
+          "is_default": 0,
+          "count": 6
+        }
+      ],
+      "items": [
+        {
+          "id": 15,
+          "inquiry_no": "INQ-00015",
+          "inquiry_date": "2026-04-02",
+          "customer_name": "Ravi Patel",
+          "company_name": "Patel Traders",
+          "email": "ravi@example.com",
+          "phone": "9876543210",
+          "whatsapp": "9876543210",
+          "address": "Ahmedabad",
+          "requirement_details": "Need quotation",
+          "attachment_url": "http://localhost/Ocean%20Crm%20New/storage/attachments/inquiry/INQ_20261203101500_1234.webp",
+          "follow_up_date": "",
+          "customer_id": 0,
+          "status": "active",
+          "inquiry_status": {
+            "id": 1,
+            "name": "New",
+            "code": "NEW",
+            "color": "#3B82F6"
+          },
+          "follow_up_status": {
+            "id": 1,
+            "name": "Pending",
+            "code": "PENDING",
+            "color": "#EF4444"
+          },
+          "source_of_inquiry": {
+            "id": 1,
+            "name": "Website",
+            "code": "WEB",
+            "color": "#6366F1"
+          },
+          "location": {
+            "country_id": 0,
+            "country_name": "",
+            "state_id": 0,
+            "state_name": "",
+            "city_id": 0,
+            "city_name": "",
+            "area_id": 0,
+            "area_name": ""
+          },
+          "created_by": {
+            "id": 1,
+            "name": "Jay Ocean (ADMIN)"
+          },
+          "assign_to": {
+            "id": 2,
+            "name": "Sales User"
+          }
+        }
+      ]
+    }
+  }
+
+--------------------------------------------------------------------------------
+ERROR RESPONSES
+--------------------------------------------------------------------------------
+  HTTP  Cause
+  ----  --------------------------------------------------------------------
+  401   Unauthorized. Token required / invalid / expired.
+  403   Access denied. inquiry/view permission required.
+
+
+================================================================================
+4) INQUIRY ADD / EDIT
+================================================================================
+
+  Method   : POST
+  Endpoint : {BASE}/api/inquiry/add_edit
+  Auth     : Yes (Bearer token)
+
+--------------------------------------------------------------------------------
+REQUEST PARAMETERS
+--------------------------------------------------------------------------------
+  Name                  Type      Required   Description
+  --------------------  --------  ---------  ---------------------------------
+  id                    integer   Cond.      EDIT mate inquiry_no sathe required
+                                             ADD mate null / empty / 0
+  inquiry_no            string    Cond.      EDIT mate id sathe required
+                                             ADD mate blank (auto) / manual no
+  inquiry_date          string    No         YYYY-MM-DD (default: today)
+  customer_name         string    Yes        Customer name
+  company_name          string    No
+  phone                 string    No         Unique among inquiries if set
+  whatsapp              string    No
+  email                 string    No
+  country_id            integer   No
+  state_id              integer   No
+  city_id               integer   No
+  area_id               integer   No
+  address               string    No
+  requirement_details   string    No
+  attachment            file|str  No         File upload via multipart/form-data (key: attachment),
+                                             or data-URI ("data:image/png;base64,...") in JSON.
+                                             Images (jpg/jpeg/png/webp/gif) auto-convert to .webp (max 1920px).
+                                             Allowed types come from Company Settings (default: jpg, jpeg, png, webp, pdf)
+  attachment_base64     string    No         Base64 file data (JSON upload alternative to multipart file)
+  attachment_url        string    No         Image/PDF http(s) URL in raw JSON body (downloads & converts images to .webp)
+  attachment_name       string    No         Original filename (e.g. "quote.pdf") for raw attachment_base64
+  attachment_ext        string    No         File extension (e.g. "pdf") if attachment_name omitted
+  remove_attachment     bool|int  No         EDIT only: 1 / true to delete existing attachment
+  inquiry_status_id     integer   No         Default master status if empty
+  follow_up_status_id   integer   No
+  inquiry_source_id     integer   No         Default master source if empty
+  follow_up_date        string    No         YYYY-MM-DD
+  created_by            integer   No         App/API ADD: auto = login user (token). Web admin form only can override.
+  assign_to             integer   No         Assigned user id (0 = none)
+  platform              string    No         web | android (default web; Android pass android)
+                                             UPDATE: updated_by = login user; created_by stays (admin can change on web)
+  products              array     No         Product lines (see below)
+
+  products[] item:
+    product_id     integer
+    qty            number
+    requirements   string
+
+  Samajhut (Gujarati):
+    - ADD  : id ane inquiry_no banne khali / null
+    - EDIT : id ane inquiry_no BANNE ek sathe moklva (same row)
+    - EDIT ma fakt id ke fakt inquiry_no → 422 error
+    - EDIT ma id + inquiry_no match na thay → 422 error
+
+  Example request (Add):
+  ----------------------
+  POST {BASE}/api/inquiry/add_edit
+  Authorization: Bearer <token>
+  Content-Type: application/json
+
+  {
+    "id": null,
+    "inquiry_no": "",
+    "customer_name": "Ravi Patel",
+    "company_name": "Patel Traders",
+    "phone": "9876543210",
+    "whatsapp": "9876543210",
+    "email": "ravi@example.com",
+    "inquiry_date": "2026-04-02",
+    "inquiry_status_id": 1,
+    "inquiry_source_id": 1,
+    "follow_up_status_id": 0,
+    "follow_up_date": "",
+    "assign_to": 2,
+    "platform": "android",
+    "address": "Ahmedabad",
+    "requirement_details": "Need quotation",
+    "attachment_url": "http://localhost/Ocean%20Crm%20New/assets/images/ocean-crm-logo.png",
+    "products": [
+      { "product_id": 1, "qty": 2, "requirements": "Blue colour" }
+    ]
+  }
+
+  Example request (Edit) — id + inquiry_no ek sathe:
+  -------------------------------------------------
+  {
+    "id": 16,
+    "inquiry_no": "INQ-2026-0016",
+    "customer_name": "Ravi Patel Updated",
+    "phone": "9876543210",
+    "inquiry_status_id": 2,
+    "assign_to": 2,
+    "address": "Ahmedabad",
+    "attachment_url": "http://localhost/Ocean%20Crm%20New/assets/images/ocean-crm-logo.png",
+    "platform": "android"
+  }
+
+--------------------------------------------------------------------------------
+RESPONSE PARAMETERS (Success — HTTP 200)
+--------------------------------------------------------------------------------
+  Field                          Type      Description
+  -----------------------------  --------  -----------------------------------
+  status                         boolean   true
+  message                        string    Inquiry added. / Inquiry updated.
+  data                           object    Saved inquiry
+  data.id                        integer
+  data.inquiry_no                string
+  data.inquiry_date              string
+  data.customer_name             string
+  data.company_name              string
+  data.email                     string
+  data.phone                     string
+  data.whatsapp                  string
+  data.country_id                integer
+  data.state_id                  integer
+  data.city_id                   integer
+  data.area_id                   integer
+  data.address                   string
+  data.requirement_details       string
+  data.attachment_url            string    Full public URL (empty if none)
+  data.inquiry_status_id         integer
+  data.follow_up_status_id       integer
+  data.inquiry_source_id         integer
+  data.follow_up_date            string
+  data.created_by                integer
+  data.assign_to                 integer
+  data.customer_id               integer
+  data.products                  array
+
+  Example success response:
+  -------------------------
+  {
+    "status": true,
+    "message": "Inquiry added.",
+    "data": {
+      "id": 15,
+      "inquiry_no": "INQ-00015",
+      "inquiry_date": "2026-04-02",
+      "customer_name": "Ravi Patel",
+      "company_name": "Patel Traders",
+      "email": "ravi@example.com",
+      "phone": "9876543210",
+      "whatsapp": "9876543210",
+      "country_id": 0,
+      "state_id": 0,
+      "city_id": 0,
+      "area_id": 0,
+      "address": "Ahmedabad",
+      "requirement_details": "Need quotation",
+      "attachment_url": "http://localhost/Ocean%20Crm%20New/storage/attachments/inquiry/INQ_20261203101500_1234.webp",
+      "inquiry_status_id": 1,
+      "follow_up_status_id": 0,
+      "inquiry_source_id": 1,
+      "follow_up_date": "",
+      "created_by": 1,
+      "assign_to": 2,
+      "customer_id": 0,
+      "products": [
+        { "product_id": 1, "qty": 2, "requirements": "Blue colour" }
+      ]
+    }
+  }
+
+--------------------------------------------------------------------------------
+ERROR RESPONSES
+--------------------------------------------------------------------------------
+  HTTP  Cause
+  ----  --------------------------------------------------------------------
+  401   Unauthorized. Token required / invalid / expired.
+  403   Access denied (permission or record scope).
+  404   Inquiry not found. (edit)
+  405   Method not allowed. Use POST.
+  422   Validation / save error (e.g. Customer Name required, duplicate phone)
+
+
+================================================================================
+5) PRODUCT CATEGORY LIST
+================================================================================
+
+  Method   : GET or POST
+  Endpoint : {BASE}/api/product_category/list
+  Auth     : Yes (Bearer token)
+
+  Request (optional):
+  {
+    "search": "",
+    "status": "active"
+  }
+
+  Success response:
+  {
+    "status": true,
+    "message": "Product category list fetched successfully.",
+    "data": [
+      {
+        "id": "1",
+        "name": "Solar",
+        "status": "active",
+        "platform": "web",
+        "created_at": "2025-06-21 01:25:22",
+        "updated_at": "2025-06-21 01:25:22"
+      }
+    ]
+  }
+
+
+================================================================================
+6) PRODUCT SUBCATEGORY LIST
+================================================================================
+
+  Method   : GET or POST
+  Endpoint : {BASE}/api/product_subcategory/list
+  Auth     : Yes (Bearer token)
+
+  Add/Edit cascade flow:
+    1) pehla /api/product_category/list
+    2) category select pachhi /api/product_subcategory/list
+       with product_category_id
+
+  Request:
+  {
+    "product_category_id": 1,
+    "search": "",
+    "status": "active"
+  }
+
+  Success response:
+  {
+    "status": true,
+    "message": "Product subcategory list fetched successfully.",
+    "data": [
+      {
+        "id": "11",
+        "product_category_id": "18",
+        "product_category_name": "Demo Category",
+        "name": "Demo Sub Category",
+        "status": "active",
+        "platform": "web",
+        "created_at": "2025-06-21 01:25:36",
+        "updated_at": "2025-06-21 01:25:36"
+      },
+      {
+        "id": "8",
+        "product_category_id": "9",
+        "product_category_name": "General Demo Product Category",
+        "name": "General Demo Product Sub Category",
+        "status": "active",
+        "platform": "web",
+        "created_at": "2025-06-19 01:46:34",
+        "updated_at": "2025-06-19 01:46:34"
+      }
+    ]
+  }
+
+
+================================================================================
+7) APP CONFIGURATION
+================================================================================
+
+  Method   : GET or POST
+  Endpoint : {BASE}/api/app-configuration
+  Auth     : No (public pre-login check)
+
+  Query / Body (optional):
+    app_version   string   No   Installed mobile app version (e.g. "1.0.0")
+
+  Success response:
+  {
+    "status": true,
+    "message": "App configuration retrieved successfully.",
+    "data": {
+      "current_version": "1.0.0",
+      "min_version": "1.0.0",
+      "latest_version": null,
+      "is_maintenance_mode": false,
+      "maintenance_title": "Under Maintenance",
+      "maintenance_message": "Our app is currently under maintenance. We will be back shortly.",
+      "is_update_required": false,
+      "force_update": false,
+      "app_update_url": "https://play.google.com/store/apps/details?id=com.ocgst.invoice"
+    }
+  }
+
+
+================================================================================
+8) INQUIRY STATUS LIST
+================================================================================
+
+  Method   : GET or POST
+  Endpoint : {BASE}/api/inquiry_status/list
+  Auth     : Yes (Bearer token)
+  Header   : Role: admin | sales_person (optional; scopes count)
+
+  Query / Body (optional):
+    search   string   No   Filter by name/code
+    status   string   No   active (default) | inactive | all
+
+  Success response:
+  {
+    "status": true,
+    "message": "Inquiry status list fetched successfully.",
+    "data": [
+      {
+        "id": 1,
+        "name": "New",
+        "code": "new",
+        "color": "#3498db",
+        "is_default": 1,
+        "status": "active",
+        "count": 4
+      }
+    ]
+  }
+
+
+================================================================================
+9) FOLLOW-UP STATUS LIST
+================================================================================
+
+  Method   : GET or POST
+  Endpoint : {BASE}/api/follow_up_status/list
+  Auth     : Yes (Bearer token)
+  Header   : Role: admin | sales_person (optional; scopes count)
+
+  Query / Body (optional):
+    search   string   No   Filter by name/code
+    status   string   No   active (default) | inactive | all
+
+  Success response:
+  {
+    "status": true,
+    "message": "Follow-up status list fetched successfully.",
+    "data": [
+      {
+        "id": 1,
+        "name": "Pending",
+        "code": "pending",
+        "color": "#f39c12",
+        "is_default": 1,
+        "status": "active",
+        "count": 3
+      }
+    ]
+  }
+
+
+================================================================================
+10) SOURCE OF INQUIRY LIST
+================================================================================
+
+  Method   : GET or POST
+  Endpoint : {BASE}/api/source_of_inquiry/list
+  Auth     : Yes (Bearer token)
+  Header   : Role: admin | sales_person (optional; scopes count)
+
+  Query / Body (optional):
+    search   string   No   Filter by name/code
+    status   string   No   active (default) | inactive | all
+
+  Success response:
+  {
+    "status": true,
+    "message": "Source of inquiry list fetched successfully.",
+    "data": [
+      {
+        "id": 1,
+        "name": "IndiaMART",
+        "code": "indiamart",
+        "color": "#e67e22",
+        "is_default": 1,
+        "status": "active",
+        "count": 5
+      }
+    ]
+  }
+
+
+================================================================================
+11) ROLE-WISE APP PERMISSIONS
+================================================================================
+
+  Method   : GET or POST
+  Endpoint : {BASE}/api/permissions
+  Auth     : Yes (Bearer token)
+  Header   : Role: admin | sales_person (optional; scopes role permissions)
+
+  Query / Body (optional):
+    role_id   integer   No   Admin only: target role_id (0 = Admin, >0 = role id)
+
+  Success response:
+  {
+    "status": true,
+    "message": "Permissions fetched successfully.",
+    "data": {
+      "role_id": 1,
+      "role": "sales_person",
+      "role_name": "Sales Person",
+      "role_code": "SALES",
+      "modules": {
+        "inquiry": {
+          "add": true,
+          "view": true,
+          "update": true,
+          "delete": true,
+          "restore": false,
+          "personal_data": true,
+          "all_data": false
+        },
+        "follow_ups": {
+          "add": true,
+          "view": true,
+          "update": true,
+          "delete": false,
+          "restore": false,
+          "personal_data": true,
+          "all_data": false
+        },
+        "customers": {
+          "add": true,
+          "view": true,
+          "update": true,
+          "delete": false,
+          "restore": false,
+          "personal_data": true,
+          "all_data": false
+        },
+        "masters": {
+          "add": false,
+          "view": true,
+          "update": false,
+          "delete": false,
+          "restore": false,
+          "personal_data": false,
+          "all_data": true
+        }
+      }
+    }
+  }
+
+
+================================================================================
+12) PRODUCT LIST
+================================================================================
+
+  Method   : GET or POST
+  Endpoint : {BASE}/api/product/list
+  Auth     : Yes (Bearer token)
+
+  Query / Body (optional):
+    product_category_id      integer   No   Filter by category id
+    product_subcategory_id   integer   No   Filter by subcategory id
+    search                   string    No   Search by name/code/description
+    status                   string    No   active (default) | inactive | all
+
+  Success response:
+  {
+    "status": true,
+    "message": "Product list fetched successfully.",
+    "data": [
+      {
+        "id": 1,
+        "product_category_id": 1,
+        "product_category_name": "Solar Panels",
+        "product_subcategory_id": 1,
+        "product_subcategory_name": "Mono PERC",
+        "name": "Solar Panel 540W Mono",
+        "code": "SP-540M",
+        "unit": "Pcs",
+        "price": 18500,
+        "description": "",
+        "status": "active",
+        "variants": [],
+        "created_at": "2026-11-30 17:22:55",
+        "updated_at": "2026-12-02 14:04:24"
+      }
+    ]
+  }
+
+
+================================================================================
+NOTES
+================================================================================
+
+  - Admin account      → users.role_id empty / 0  → role = "admin"
+  - Sales Person       → users with CRM role      → role = "sales_person"
+  - Password           → plain text (same as website)
+  - DB status          → "active" / "inactive"
+  - API status         → "active" / "inactive"  (same as DB)
+  - JSON docs          → API.json
+  - Postman collection → Ocean_CRM_API.postman_collection.json
+  - Collection vars    → base_url , token (auto-set after Login)
+
+================================================================================
+  End of API docs
+================================================================================

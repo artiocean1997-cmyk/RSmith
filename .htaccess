@@ -1,0 +1,42 @@
+# Ocean CRM — PHP limits for large contractor ops grids + PDF uploads
+Options -Indexes
+
+<FilesMatch "(^\.env|^\.user\.ini$|^\.gitignore$|\.(md|sql|gz|log)$)">
+    Require all denied
+</FilesMatch>
+
+RedirectMatch 404 /\.git(/|$)
+RedirectMatch 404 "(?i)^/.*/sql/"
+
+# Friendly CRM error page for missing URLs (e.g. removed modules)
+ErrorDocument 404 /Ocean%20Crm%20New/error.php
+ErrorDocument 403 /Ocean%20Crm%20New/error.php?code=403
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # If physical file/dir missing under this app, serve error.php
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} !/error\.php$ [NC]
+    RewriteRule ^ error.php [L,QSA]
+</IfModule>
+
+
+<IfModule mod_php.c>
+    php_value max_input_vars 20000
+    php_value max_input_time 120
+    php_value post_max_size 64M
+    php_value upload_max_filesize 32M
+</IfModule>
+<IfModule mod_php7.c>
+    php_value max_input_vars 20000
+    php_value max_input_time 120
+    php_value post_max_size 64M
+    php_value upload_max_filesize 32M
+</IfModule>
+<IfModule mod_php8.c>
+    php_value max_input_vars 20000
+    php_value max_input_time 120
+    php_value post_max_size 64M
+    php_value upload_max_filesize 32M
+</IfModule>

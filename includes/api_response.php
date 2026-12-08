@@ -1,0 +1,86 @@
+<?php
+/**
+ * Ocean CRM — Common API Response Model
+ *
+ * Success (status true):
+ * {
+ *   "status": true,
+ *   "message": "Inquiry added.",
+ *   "data": { ... }
+ * }
+ *
+ * Fail (status false):
+ * {
+ *   "status": false,
+ *   "message": "Customer Name is required.",
+ *   "data": null
+ * }
+ */
+class ApiResponse
+{
+    /**
+     * Build response array (no output).
+     *
+     * @param bool        $status
+     * @param string      $message
+     * @param mixed|null  $data     Always present in JSON; null on fail unless details passed
+     * @param array       $extra    Extra top-level keys (e.g. token on login)
+     * @return array
+     */
+    public static function make($status, $message, $data = null, array $extra = [])
+    {
+        $ok = (bool) $status;
+        $out = [
+            'status'  => $ok,
+            'message' => (string) $message,
+        ];
+
+        foreach ($extra as $k => $v) {
+            if ($k === 'status' || $k === 'ok' || $k === 'message' || $k === 'data') {
+                continue;
+            }
+            $out[$k] = $v;
+        }
+
+        if ($data !== null || $ok) {
+            $out['data'] = $data;
+        }
+
+        return $out;
+    }
+
+    /** status: true */
+    public static function success($message = 'OK', $data = null, $httpCode = 200, array $extra = [])
+    {
+        self::send(true, $message, $data, $httpCode, $extra);
+    }
+
+    /** status: false */
+    public static function fail($message = 'Failed.', $data = null, $httpCode = 400, array $extra = [])
+    {
+        self::send(false, $message, $data, $httpCode, $extra);
+    }
+
+    /** Alias — status: false */
+    public static function error($message = 'Failed.', $data = null, $httpCode = 400, array $extra = [])
+    {
+        self::fail($message, $data, $httpCode, $extra);
+    }
+
+    /** Send JSON + exit */
+    public static function send($status, $message, $data = null, $httpCode = 200, array $extra = [])
+    {
+        if (!headers_sent()) {
+            header('Content-Type: application/json; charset=utf-8');
+        }
+        http_response_code((int) $httpCode);
+        echo json_encode(
+            self::make($status, $message, $data, $extra),
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+        if (function_exists('closeDBConnection')) {
+            closeDBConnection();
+        }
+        exit;
+    }
+}

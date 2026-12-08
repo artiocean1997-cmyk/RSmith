@@ -1,0 +1,46 @@
+<?php
+/**
+ * Save Staff User (Admin)
+ */
+
+require_once __DIR__ . '/../config/app.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/permission_helper.php';
+
+requireAdmin();
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: ' . app_url('users/index.php'));
+    exit;
+}
+
+$id = (int) ($_POST['id'] ?? 0);
+$data = [
+    'username' => $_POST['username'] ?? '',
+    'full_name' => $_POST['full_name'] ?? '',
+    'employee_code' => $_POST['employee_code'] ?? '',
+    'email' => $_POST['email'] ?? '',
+    'phone' => $_POST['phone'] ?? '',
+    'password' => $_POST['password'] ?? '',
+    'department_id' => $_POST['department_id'] ?? 0,
+    'designation_id' => (int) ($_POST['designation_id'] ?? 0),
+    'role_id' => (int) ($_POST['role_id'] ?? 0),
+    'reports_to' => $_POST['reports_to'] ?? 0,
+    'country_id' => (int) ($_POST['country_id'] ?? 0),
+    'state_id' => (int) ($_POST['state_id'] ?? 0),
+    'city_id' => (int) ($_POST['city_id'] ?? 0),
+    'area_id' => (int) ($_POST['area_id'] ?? 0),
+    'address' => $_POST['address'] ?? '',
+    'status' => $_POST['status'] ?? 1,
+];
+
+$result = saveStaffUser($data, $id);
+if (!$result['ok']) {
+    $_SESSION['staff_user_form'] = ['error' => $result['error'], 'data' => $data];
+    $q = $id > 0 ? ('?id=' . $id) : '';
+    header('Location: ' . app_url('users/edit.php' . $q));
+    exit;
+}
+
+header('Location: ' . app_url('users/index.php?msg=' . ($id > 0 ? 'updated' : 'added')));
+exit;

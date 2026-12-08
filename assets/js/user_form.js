@@ -1,0 +1,74 @@
+/**
+ * Staff user add/edit — location + department/designation cascade
+ */
+(function () {
+    if (!(window.jQuery && document.querySelector('form.employee-form'))) {
+        return;
+    }
+    var $ = window.jQuery;
+    var data = window.USER_FORM_CASCADE || {};
+    var sel = window.USER_FORM_SELECTED || {};
+
+    function fillSelect($el, items, parentKey, parentVal, selectedId) {
+        if (!$el.length) return;
+        if (window.CrmSelect2 && typeof window.CrmSelect2.destroy === 'function') {
+            window.CrmSelect2.destroy($el);
+        }
+        var html = '<option value="0">Select</option>';
+        (items || []).forEach(function (it) {
+            if (parentKey && String(it[parentKey]) !== String(parentVal)) return;
+            var s = String(it.id) === String(selectedId) ? ' selected' : '';
+            html += '<option value="' + it.id + '"' + s + '>' + $('<div/>').text(it.name).html() + '</option>';
+        });
+        $el.html(html);
+        if (window.CrmSelect2 && typeof window.CrmSelect2.rebind === 'function') {
+            window.CrmSelect2.rebind($el);
+        }
+    }
+
+    function refreshDesignation(from) {
+        var dept = $('#department_id').val() || '';
+        fillSelect(
+            $('#designation_id'),
+            data.designations,
+            'department_id',
+            dept,
+            from === 'init' ? sel.designation_id : 0
+        );
+    }
+
+    $(function () {
+        if (window.CrmSelect2 && typeof window.CrmSelect2.init === 'function') {
+            window.CrmSelect2.init($('form.employee-form'));
+        }
+        if (window.CrmLocationCascade) {
+            window.CrmLocationCascade.bind({
+                country: '#country_id',
+                state: '#state_id',
+                city: '#city_id',
+                area: '#area_id',
+                selected: sel,
+                emptyLabel: 'Select'
+            });
+        }
+        refreshDesignation('init');
+        $(document).on('change', '#department_id', function () { refreshDesignation('dept'); });
+
+        if (typeof window.autosize === 'function') {
+            window.autosize($('#address'));
+        }
+
+        $(document).on('click', '#pwdShowToggle', function () {
+            var $inp = $('#password');
+            var $icon = $(this).find('i');
+            if (!$inp.length) return;
+            if ($inp.attr('type') === 'text') {
+                $inp.attr('type', 'password');
+                $icon.removeClass('fa-eye-slash').addClass('fa-eye');
+            } else {
+                $inp.attr('type', 'text');
+                $icon.removeClass('fa-eye').addClass('fa-eye-slash');
+            }
+        });
+    });
+})();
