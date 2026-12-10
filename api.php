@@ -188,8 +188,8 @@ function apiNormalizeLoginRole($role)
 
 function apiMapUserToLoginRole(array $user, $roleName = '', $roleCode = '')
 {
-    $roleId = (int) ($user['role_id'] ?? 0);
-    if ($roleId <= 0) {
+    $uname = strtoupper(trim((string) ($user['username'] ?? '')));
+    if ($uname === 'ADMIN') {
         return 'admin';
     }
     $code = strtoupper(trim((string) $roleCode));
@@ -353,7 +353,8 @@ function apiAuthUser($required = true)
         return null;
     }
 
-    $accountIsAdmin = ((int) ($row['role_id'] ?? 0) <= 0 && (int) ($row['employee_id'] ?? 0) <= 0);
+    // Only username ADMIN is super-admin; other users use role_permissions / app_role_permissions
+    $accountIsAdmin = strtoupper(trim((string) ($row['username'] ?? ''))) === 'ADMIN';
     $accountRole = $accountIsAdmin ? 'admin' : 'sales_person';
     $hdrRole = apiGetRequestRole();
     if ($hdrRole !== '') {
@@ -407,8 +408,8 @@ function apiResolveAppPermissionRoleId(array $authUser)
 function apiHasAppPermission(array $authUser, string $module, string $action)
 {
     $effectiveRole = (string) ($authUser['_effective_role'] ?? 'sales_person');
-    // True admin (no Role override) → allow all
-    if ($effectiveRole === 'admin' && (int) ($authUser['role_id'] ?? 0) <= 0) {
+    // True ADMIN username with effective admin role → allow all
+    if ($effectiveRole === 'admin' && !empty($authUser['_account_is_admin'])) {
         return true;
     }
 
@@ -489,6 +490,7 @@ function apiBootstrapSession(array $userRow)
     }
     if (function_exists('deriveUserType')) {
         $_SESSION['role'] = deriveUserType([
+            'username'    => (string) ($userRow['username'] ?? ''),
             'role_id'     => (int) ($userRow['role_id'] ?? 0),
             'employee_id' => (int) ($userRow['employee_id'] ?? 0),
         ]);
@@ -497,14 +499,18 @@ function apiBootstrapSession(array $userRow)
     $roleId = (int) ($userRow['role_id'] ?? 0);
     $roleName = '';
     $roleCode = '';
+    $uname = strtoupper(trim((string) ($userRow['username'] ?? '')));
     if ($roleId > 0) {
         list($roleName, $roleCode) = apiLoadRoleMeta($roleId);
         if (function_exists('loadUserPermissionsIntoSession')) {
             loadUserPermissionsIntoSession($roleId, true);
         }
-    } else {
+    } elseif ($uname === 'ADMIN') {
         $roleName = 'Admin';
         $roleCode = 'ADMIN';
+        $_SESSION['permissions'] = [];
+        $_SESSION['permissions_role_id'] = 0;
+    } else {
         $_SESSION['permissions'] = [];
         $_SESSION['permissions_role_id'] = 0;
     }

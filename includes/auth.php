@@ -46,7 +46,7 @@ function requireLogin()
 
 /**
  * Derive login type from role_id / employee_id (users.role column removed).
- * admin = no role_id | hr = has role_id | employee = linked employee_id
+ * admin = username ADMIN only | hr = has role_id | employee = linked employee_id | user = no role
  */
 function deriveUserType(array $user)
 {
@@ -56,7 +56,11 @@ function deriveUserType(array $user)
     if ((int) ($user['role_id'] ?? 0) > 0) {
         return 'hr';
     }
-    return 'admin';
+    $uname = strtoupper(trim((string) ($user['username'] ?? '')));
+    if ($uname === 'ADMIN') {
+        return 'admin';
+    }
+    return 'user';
 }
 
 /**
@@ -79,7 +83,7 @@ function syncSessionAccessFromDb()
     }
     $conn = getDBConnection();
     $res = $conn->query(
-        'SELECT id, role_id, employee_id, department_id, full_name, phone FROM users WHERE id = ' . (int) $uid . " AND status = 'active' LIMIT 1"
+        'SELECT id, username, role_id, employee_id, department_id, full_name, phone FROM users WHERE id = ' . (int) $uid . " AND status = 'active' LIMIT 1"
     );
     $user = ($res && ($row = $res->fetch_assoc())) ? $row : null;
     if (!$user) {
@@ -92,6 +96,7 @@ function syncSessionAccessFromDb()
 
     $roleId = (int) ($user['role_id'] ?? 0);
     $empId = (int) ($user['employee_id'] ?? 0);
+    $_SESSION['username'] = (string) ($user['username'] ?? $_SESSION['username'] ?? '');
     $_SESSION['role_id'] = $roleId;
     $_SESSION['employee_id'] = $empId;
     $_SESSION['department_id'] = $user['department_id'] ?? null;
@@ -101,6 +106,7 @@ function syncSessionAccessFromDb()
 
     $roleName = '';
     $roleCode = '';
+    $uname = strtoupper(trim((string) ($_SESSION['username'] ?? '')));
     if ($roleId > 0) {
         $rs = $conn->query(
             'SELECT name, code FROM roles WHERE id = ' . (int) $roleId . " AND status = 'active' LIMIT 1"
@@ -108,7 +114,7 @@ function syncSessionAccessFromDb()
         $rr = ($rs && ($rrow = $rs->fetch_assoc())) ? $rrow : null;
         $roleName = (string) ($rr['name'] ?? '');
         $roleCode = strtoupper(trim((string) ($rr['code'] ?? '')));
-    } elseif ($_SESSION['role'] === 'admin') {
+    } elseif ($uname === 'ADMIN') {
         $roleName = 'Admin';
         $roleCode = 'ADMIN';
     }
@@ -127,14 +133,16 @@ function syncSessionAccessFromDb()
 }
 
 /**
- * Check if current user is Admin (full access — no CRM role_id)
+ * Check if current user is Admin (full module access).
+ * Only the ADMIN username is super-admin. Other users must have a role_id + role_permissions.
  */
 function isAdmin()
 {
     if (!isLoggedIn()) {
         return false;
     }
-    return (int) ($_SESSION['role_id'] ?? 0) <= 0 && (int) ($_SESSION['employee_id'] ?? 0) <= 0;
+    $uname = strtoupper(trim((string) ($_SESSION['username'] ?? '')));
+    return $uname === 'ADMIN';
 }
 
 /**
@@ -168,11 +176,11 @@ function isStaffUser()
 }
 
 /**
- * Any portal user: Admin, HR, or Employee with login
+ * Any logged-in portal user (module access still gated by canAccess / requireAccess).
  */
 function isPortalUser()
 {
-    return isAdmin() || isHR() || isEmployee();
+    return isLoggedIn();
 }
 
 /**

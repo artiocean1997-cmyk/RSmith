@@ -40,5 +40,5 @@ if (!$result['ok']) {
     header('Location: ' . app_url('roles/permissions.php?' . $q . '&msg=error&err=' . rawurlencode($result['error'] ?? 'Save failed.')));
     exit;
 }
-header('Location: ' . app_url('roles/index.php?msg=perms'));
+header('Location: ' . app_url('roles/permissions.php?' . $q . '&msg=perms'));
 exit;

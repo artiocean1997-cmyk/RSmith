@@ -63,21 +63,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $username = $usernameInput;
         } else {
             $userType = deriveUserType($user);
-            $_SESSION['user_id'] = $user['id'];
-            $_SESSION['username'] = $user['username'];
-            $_SESSION['full_name'] = $user['full_name'];
+            $_SESSION['user_id'] = (int) $user['id'];
+            $_SESSION['username'] = (string) $user['username'];
+            $_SESSION['full_name'] = (string) $user['full_name'];
             $_SESSION['role'] = $userType;
             $_SESSION['department_id'] = $user['department_id'];
             $_SESSION['employee_id'] = !empty($user['employee_id']) ? (int) $user['employee_id'] : 0;
             $_SESSION['role_id'] = !empty($user['role_id']) ? (int) $user['role_id'] : 0;
-            $_SESSION['role_name'] = $roleName !== '' ? $roleName : ($userType === 'admin' ? 'Admin' : '');
-            $_SESSION['role_code'] = $roleCode !== '' ? $roleCode : ($userType === 'admin' ? 'ADMIN' : '');
+            if ($roleName !== '') {
+                $_SESSION['role_name'] = $roleName;
+            } elseif ($userType === 'admin') {
+                $_SESSION['role_name'] = 'Admin';
+            } else {
+                $_SESSION['role_name'] = '';
+            }
+            if ($roleCode !== '') {
+                $_SESSION['role_code'] = $roleCode;
+            } elseif ($userType === 'admin') {
+                $_SESSION['role_code'] = 'ADMIN';
+            } else {
+                $_SESSION['role_code'] = '';
+            }
             unset($_SESSION['permissions'], $_SESSION['permissions_role_id']);
             if ($_SESSION['role_id'] > 0) {
-                loadUserPermissionsIntoSession($_SESSION['role_id'], true);
+                loadUserPermissionsIntoSession((int) $_SESSION['role_id'], true);
             } else {
                 $_SESSION['permissions'] = [];
                 $_SESSION['permissions_role_id'] = 0;
+            }
+            if ($_SESSION['role_id'] > 0) {
+                require_once __DIR__ . '/includes/department_head_helper.php';
+                if (function_exists('refreshHeadedDepartmentsSession')) {
+                    refreshHeadedDepartmentsSession();
+                }
             }
             header('Location: ' . app_url('dashboard.php'));
             exit;

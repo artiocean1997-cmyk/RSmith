@@ -25,7 +25,8 @@ function ensureRoleTables($conn = null)
 }
 
 /**
- * Sales Person role: Inquiry + Customers only (no masters/users/roles)
+ * Seed Sales Person defaults only when the role has zero permission rows.
+ * Never overwrite Admin edits from Roles & Access.
  */
 function ensureSalesPersonDefaultPermissions($conn = null)
 {
@@ -45,32 +46,17 @@ function ensureSalesPersonDefaultPermissions($conn = null)
         return;
     }
     $roleId = (int) $row['id'];
-    // Keep Sales matrix aligned (Admin can still edit later on Roles page)
     $chk = $conn->query(
         'SELECT COUNT(*) AS c FROM role_permissions WHERE role_id = ' . $roleId
     );
     $count = $chk ? (int) ($chk->fetch_assoc()['c'] ?? 0) : 0;
     if ($count > 0) {
-        // Ensure masters/users/roles stay off if only inquiry was seeded
-        $hasMasters = $conn->query(
-            "SELECT can_view FROM role_permissions
-             WHERE role_id = {$roleId} AND module_key = 'masters' AND department_id = 0 LIMIT 1"
-        );
-        $m = $hasMasters ? $hasMasters->fetch_assoc() : null;
-        if ($m && (int) ($m['can_view'] ?? 0) === 1) {
-            return; // Admin customized — leave as-is
-        }
-        if ($count >= 5) {
-            return;
-        }
+        return;
     }
     saveRolePermissionMatrix($roleId, 0, [
         'inquiry'   => ['view' => 1, 'add' => 1, 'edit' => 1, 'delete' => 1, 'personal_data' => 1, 'all_data' => 0],
         'customers' => ['view' => 1, 'add' => 1, 'edit' => 1, 'delete' => 0, 'personal_data' => 1, 'all_data' => 0],
         'quotation' => ['view' => 1, 'add' => 1, 'edit' => 1, 'delete' => 0, 'personal_data' => 1, 'all_data' => 0],
-        'masters'   => ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0],
-        'users'     => ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0],
-        'roles'     => ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0],
     ]);
 }
 
@@ -297,9 +283,11 @@ function saveRolePermissionMatrix($roleId, $departmentId, array $perms)
     $conn = getDBConnection();
     $conn->begin_transaction();
     try {
-        $conn->query(
+        if (!$conn->query(
             'DELETE FROM role_permissions WHERE role_id = ' . (int) $roleId . ' AND department_id = ' . (int) $departmentId
-        );
+        )) {
+            throw new RuntimeException('Could not clear old permissions: ' . $conn->error);
+        }
 
         foreach (getPermissionModules() as $key => $mod) {
             $p  = $perms[$key] ?? [];
@@ -314,12 +302,17 @@ function saveRolePermissionMatrix($roleId, $departmentId, array $perms)
                 continue;
             }
             $keyEsc = $conn->real_escape_string($key);
-            $conn->query(
+            $ok = $conn->query(
                 'INSERT INTO role_permissions
                     (role_id, module_key, department_id, can_view, can_add, can_edit, can_delete, can_personal_data, can_all_data)
                  VALUES ('
-                . (int) $roleId . ", '{$keyEsc}', " . (int) $departmentId . ', ' . (int) $v . ', ' . (int) $a . ', ' . (int) $e . ', ' . (int) $d . ', ' . (int) $pd . ', ' . (int) $ad . ')'
+                . (int) $roleId . ", '{$keyEsc}', " . (int) $departmentId . ', '
+                . (int) $v . ', ' . (int) $a . ', ' . (int) $e . ', ' . (int) $d . ', '
+                . (int) $pd . ', ' . (int) $ad . ')'
             );
+            if (!$ok) {
+                throw new RuntimeException('Could not save permission for ' . $key . ': ' . $conn->error);
+            }
         }
         $conn->commit();
 
@@ -1030,13 +1023,13 @@ function deleteStaffUser($id)
     if (!$user) {
         return ['ok' => false, 'error' => 'User not found.'];
     }
-    if ((int) ($user['role_id'] ?? 0) <= 0) {
-        // Prevent deleting last admin (no role_id = full access)
+    if (strtoupper(trim((string) ($user['username'] ?? ''))) === 'ADMIN') {
+        // Prevent deleting the ADMIN super-user
         $conn = getDBConnection();
         $c = 0;
         $res = $conn->query(
             "SELECT COUNT(*) AS c FROM users
-             WHERE status = 'active' AND (role_id IS NULL OR role_id = 0)
+             WHERE status = 'active' AND UPPER(TRIM(username)) = 'ADMIN'
                AND (employee_id IS NULL OR employee_id = 0)"
         );
         if ($res) {
@@ -1088,12 +1081,12 @@ function updateStaffUserStatus($id, $targetStatus)
         if (!empty($_SESSION['user_id']) && (int) $_SESSION['user_id'] === $id) {
             return ['ok' => false, 'error' => 'You cannot deactivate your own account.'];
         }
-        if ((int) ($user['role_id'] ?? 0) <= 0) {
+        if (strtoupper(trim((string) ($user['username'] ?? ''))) === 'ADMIN') {
             $conn = getDBConnection();
             $c = 0;
             $res = $conn->query(
                 "SELECT COUNT(*) AS c FROM users
-                 WHERE status = 'active' AND deleted_at IS NULL AND (role_id IS NULL OR role_id = 0)
+                 WHERE status = 'active' AND deleted_at IS NULL AND UPPER(TRIM(username)) = 'ADMIN'
                    AND (employee_id IS NULL OR employee_id = 0)"
             );
             if ($res) {
