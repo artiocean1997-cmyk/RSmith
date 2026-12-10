@@ -27,7 +27,9 @@ $monthStart = date('Y-m-01');
         <a href="<?php echo app_url('dashboard.php'); ?>" class="back-link"><i class="fa-solid fa-arrow-left"></i> Back</a>
         <div class="toolbar-actions crm-list-tools">
             <?php echo crmListFilterToggleHtml('attFilterToggle', 'attFilterCard'); ?>
+            <?php /* TEMP: Add / Mark Attendance button hidden
             <?php if ($canAdd): ?><a href="<?php echo app_url('attendance/add.php'); ?>" class="btn-primary"><i class="fa-solid fa-plus"></i> Mark Attendance</a><?php endif; ?>
+            */ ?>
         </div>
     </div>
     <div class="list-header"><div class="master-list-title"><div class="master-list-icon master-list-icon--teal"><i class="fa-solid fa-user-clock"></i></div><div><h1>Attendance</h1><p>Team attendance by date</p></div></div></div>
