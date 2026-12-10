@@ -119,7 +119,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <label for="app_update_url">App Update URL <span class="req">*</span></label>
                     <input type="url" id="app_update_url" name="app_update_url" class="form-control js-ac-field"
                            required maxlength="255"
-                           placeholder="https://play.google.com/store/apps/details?id=com.ocgst.invoice"
+                           placeholder="https://play.google.com/store/apps/details?id=com.rsmith.kitchenware"
                            value="<?php echo htmlspecialchars((string) ($current['app_update_url'] ?? '')); ?>">
                     <small class="form-help">Play Store / App Store link opened when user taps Update.</small>
                 </div>

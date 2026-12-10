@@ -117,7 +117,7 @@ Legend: **OK** = exists | **Partial** = exists but thinner | **Missing** = not i
 | **Accounts** | Account Ledger, Payment Receipt, Outstanding Report |
 | **Gate Pass** | Purpose Of Visit, Visitor Type, Visitor Gatepass |
 | **QR** | Set Point=Rupees, Quick QR Generator, QR withdrawal, QR Link Generate |
-| **Visitor / Expo** | Expo Category, Expo Management, Expo Visitor, Expo Marketing Slider |
+| **Visitor / Expo** | Expo Category, Expo Management, Expo Visitor |
 | **Tasks** | Task, Task Status |
 | **Import** | Import Inquiry/Product/Stock/Customer/Team Person |
 | **Reports / Tracking** | SalesOrder/Customer/ProductSales/EOD reports, Tracking Dashboard, Team Live Location, Recording List |

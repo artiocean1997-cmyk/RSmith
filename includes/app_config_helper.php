@@ -20,7 +20,7 @@ function getDefaultAppConfiguration()
         'maintenance_message' => 'Our app is currently under maintenance. We will be back shortly.',
         'is_update_required'  => false,
         'force_update'        => false,
-        'app_update_url'      => 'https://play.google.com/store/apps/details?id=com.ocgst.invoice',
+        'app_update_url'      => 'https://play.google.com/store/apps/details?id=com.rsmith.kitchenware',
     ];
 }
 
@@ -69,7 +69,7 @@ function getAppConfiguration($clientVersion = '')
             $cfg['maintenance_message'] = $msg !== '' ? $msg : 'Our app is currently under maintenance. We will be back shortly.';
             $cfg['is_update_required']  = (int) ($row['is_update_required'] ?? 0) === 1;
             $cfg['force_update']        = (int) ($row['force_update'] ?? 0) === 1;
-            $cfg['app_update_url']      = $url !== '' ? $url : 'https://play.google.com/store/apps/details?id=com.ocgst.invoice';
+            $cfg['app_update_url']      = $url !== '' ? $url : 'https://play.google.com/store/apps/details?id=com.rsmith.kitchenware';
         }
     }
 

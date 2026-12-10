@@ -107,10 +107,6 @@ folders.push({
         package_name: 'com.oceancrm.app',
       },
     }),
-    req('Get Expo Marketing Slider', 'POST', 'get-expo-marketing-slider', {
-      auth: false,
-      body: {},
-    }),
     req('Get Profile', 'POST', 'get-profile', { body: {} }),
     req('Update Profile', 'POST', 'update-profile', {
       body: {
@@ -602,15 +598,14 @@ folders.push({
 
 const collection = {
   info: {
-    _postman_id: 'ocean-crm-mobile-api-001',
-    name: 'Ocean CRM Mobile API',
+    _postman_id: 'rsmith-mobile-api-001',
+    name: 'RSmith Mobile API',
     description:
-      'Postman collection generated from Flutter API endpoints (ApiEndPoints).\n\n' +
+      'RSmith Mobile API — Flutter ApiEndPoints collection.\n\n' +
       'Base: {{base_url}}api/\n' +
       'Auth: Authorization: Bearer {{token}} (from Login)\n\n' +
-      'Local example: http://localhost/RSmith/\n' +
-      'Set collection variables: base_url, token, app_key\n\n' +
-      'Note: Some mobile routes may still be pending on server — use this as API contract + test suite.',
+      'Local: http://localhost/RSmith/\n' +
+      'Set collection variables: base_url, token, app_key',
     schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
   },
   variable: [
@@ -654,7 +649,7 @@ const collection = {
   ],
 };
 
-const out = path.join(__dirname, 'Ocean_CRM_Mobile_API.postman_collection.json');
+const out = path.join(__dirname, 'RSmith_Mobile_API.postman_collection.json');
 fs.writeFileSync(out, JSON.stringify(collection, null, 2), 'utf8');
 console.log('Wrote', out);
 console.log('Folders:', folders.length, '| Top items:', collection.item.length);

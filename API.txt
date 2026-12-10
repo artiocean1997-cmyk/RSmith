@@ -678,7 +678,130 @@ ERROR RESPONSES
       "min_version": "1.0.0",
       "latest_version": null,
       "is_maintenance_mode": false,
-      "maintenance_title": "Under Maintenance",
+      "maintenance_title": "Under Maintenance",static String get baseURL => "${AppConstants.apiBaseUrl}api/";
+static String get login => "${baseURL}login";
+static String get verifyAppKey => "${baseURL}verify-appkey";
+static String get activePunchInRecords => "${baseURL}active-punch-in-records";
+static String get punchInOut => "${baseURL}punch-in-out";
+static String get punchHistory => "${baseURL}punch-history";
+static String get leaveList => "${baseURL}leave/list";
+static String get leaveDelete => "${baseURL}leave/delete";
+static String get getPriceLists => "${baseURL}get-price-lists";
+static String get leaveTypeList => "${baseURL}leave/type/list";
+static String get leaveAddEdit => "${baseURL}leave/add_edit";
+static String get expenseList => "${baseURL}expense/list";
+static String get expenseCategoryList => "${baseURL}expense/category/list";
+static String get expenseSubCategoryList => "${baseURL}expense/sub-category/list";
+static String get expenseAddEdit => "${baseURL}expense/add_edit";
+static String get expenseDelete => "${baseURL}expense/delete";
+static String get getProfile => "${baseURL}get-profile";
+static String get updateProfile => "${baseURL}update-profile";
+static String get getCountry => "${baseURL}get-country";
+static String get getState => "${baseURL}get-state";
+static String get getCity => "${baseURL}get-city";
+static String get getArea => "${baseURL}get-area";
+static String get customerList => "${baseURL}customer/list";
+static String get customerTypeList => "${baseURL}customer/type/list";
+static String get customerAddEdit => "${baseURL}customer/add_edit";
+static String get customerDelete => "${baseURL}customer/delete";
+static String get getInquiryStatus => "${baseURL}get-inquiry-status";
+static String get getSourceOfInquiry => "${baseURL}get-source-of-inquiry";
+static String get getInquiryList => "${baseURL}inquiry/list";
+static String get deleteInquiry => "${baseURL}inquiry/delete";
+static String get getFollowupStatus => "${baseURL}get-followup-status";
+static String get getFollowupReason => "${baseURL}get-followup-reason";
+static String get getTeamPersonList => "${baseURL}team-person/list";
+static String get addEditInquiry => "${baseURL}inquiry/add_edit";
+static String get visitList => "${baseURL}visit/list";
+static String get visitDelete => "${baseURL}visit/delete";
+static String get visitStart => "${baseURL}visit/start";
+static String get visitEnd => "${baseURL}visit/end";
+static String get productCategoryList => "${baseURL}product-category/list";
+static String get productCategoryDelete => "${baseURL}product-category/delete";
+static String get productCategoryAddEdit => "${baseURL}product-category/add_edit";
+static String get productSubCategoryList => "${baseURL}product-sub-category/list";
+static String get productSubCategoryDelete => "${baseURL}product-sub-category/delete";
+static String get productSubCategoryAddEdit => "${baseURL}product-sub-category/add_edit";
+static String get productCategoryAllList => "${baseURL}product/category/list";
+static String get productSubCategoryAllList => "${baseURL}product/sub-category/list";
+static String get productVariantList => "${baseURL}product-variant/list";
+static String get productVariantDelete => "${baseURL}product-variant/delete";
+static String get productVariantAddEdit => "${baseURL}product-variant/add_edit";
+static String get taxList => "${baseURL}tax/list";
+static String get taxDelete => "${baseURL}tax/delete";
+static String get taxAddEdit => "${baseURL}tax/add_edit";
+static String get masterUnitList => "${baseURL}master-unit/list";
+static String get masterUnitDelete => "${baseURL}master-unit/delete";
+static String get masterUnitAddEdit => "${baseURL}master-unit/add_edit";
+static String get orderUnitList => "${baseURL}order-unit/list";
+static String get orderUnitDelete => "${baseURL}order-unit/delete";
+static String get orderUnitAddEdit => "${baseURL}order-unit/add_edit";
+static String get followUpList => "${baseURL}follow-up/list";
+static String get followUpResponseAdd => "${baseURL}follow-up/response-add";
+static String get followUpAddEdit => "${baseURL}follow-up/add_edit";
+static String get productList => "${baseURL}product/list";
+static String get productAddEdit => "${baseURL}product/add_edit";
+static String get rolePermissionList => "${baseURL}role-permission/list";
+static String get addCurrentLocation => "${baseURL}add-current-location";
+static String get expenseChart => "${baseURL}expense/chart";
+static String get checkAppVersion => "${baseURL}check-app-version";
+static String get uploadRecording => "${baseURL}recording/store";
+static String get followUpStatusUpdate => "${baseURL}follow-up/update-status";
+static String get getProductAndVariant => "${baseURL}get-product-and-variant";
+static String get getSalesOrderList  => "${baseURL}v2/sales-order/list";
+static String get addEditSalesOrder  => "${baseURL}v2/sales-order/add_edit";
+static String get getProductInfo  => "${baseURL}get-product-info";
+static String get getOrderStatusList  => "${baseURL}get-status";
+static String get getTransportBy  => "${baseURL}get-transportby";
+static String get getTransportDetails  => "${baseURL}get-transport-details";
+static String get getTerms  => "${baseURL}get-terms";
+static String get deleteSalesOrder  => "${baseURL}v2/sales-order/delete";
+static String get updateStatusSalesOrder  => "${baseURL}v2/sales-order/approve_status";
+static String get orderInvoicePdf  => "${baseURL}v2/sales-order/download_pdf";
+static String get getTermsInfo  => "${baseURL}get-terms-info";
+static String get saleOrderDetails  => "${baseURL}v2/sales-order/detail";
+static String get getQuotationList  => "${baseURL}v2/quotation/list";
+static String get deleteQuotation  => "${baseURL}v2/quotation/delete";
+static String get updateStatusQuotation  => "${baseURL}v2/quotation/approve_status";
+static String get quotationDetail  => "${baseURL}v2/quotation/detail";
+static String get addEditQuotation  => "${baseURL}v2/quotation/add_edit";
+
+//service
+static String get getServiceStatusList => "${baseURL}get-service-status";
+static String get getServicePriorityList => "${baseURL}get-service-priority";
+static String get getComplainTypeList => "${baseURL}get-complain-type";
+static String get getServiceRequestList => "${baseURL}service-request/list";
+static String get addEditServiceRequest =>
+    "${baseURL}service-request/add_edit";
+static String get deleteServiceRequest => "${baseURL}service-request/delete";
+static String get registeredByServiceRequest =>
+    "${baseURL}service-request/registered-by";
+static String get registrantsByServiceRequest =>
+    "${baseURL}service-request/registrants";
+static String get techniciansServiceRequest =>
+    "${baseURL}service-request/technicians";
+static String get serviceRequestDetails =>
+    "${baseURL}service-request/details";
+static String get serviceRequestCustomerHistoryList =>
+    "${baseURL}service-request/history";
+static String get serviceRequestHistoryList =>
+    "${baseURL}service-request/history-list";
+static String get resolveByVisit =>
+    "${baseURL}service-request/resolve-by-visit";
+static String get resolveByCall =>
+    "${baseURL}service-request/resolve-by-call";
+static String get revisitServiceRequest =>
+    "${baseURL}service-request/revisit";
+static String get sendOTP => "${baseURL}service-request/send-otp";
+static String get getPaymentMode => "${baseURL}get-payment-mode";
+static String get serviceRequestDashboard =>
+    "${baseURL}service-request/dashboard";
+static String get serviceRequestUpdateSerialPurchase =>
+    "${baseURL}service-request/update-serial-purchase";
+static String get getSparePartProductList =>
+    "${baseURL}spare-part/product-list";
+static String get getSourceOfComplaintList =>
+    "${baseURL}source-of-complaint/list";
       "maintenance_message": "Our app is currently under maintenance. We will be back shortly.",
       "is_update_required": false,
       "force_update": false,

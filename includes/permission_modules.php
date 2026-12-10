@@ -47,11 +47,12 @@ function getPermissionModules()
             'label' => 'Price List',
             'icon'  => 'fa-tags',
         ],
-        'packing_slips' => [
-            'key'   => 'packing_slips',
-            'label' => 'Packing Slip',
-            'icon'  => 'fa-box-open',
-        ],
+        // TEMP: Packing Slip disabled
+        // 'packing_slips' => [
+        //     'key'   => 'packing_slips',
+        //     'label' => 'Packing Slip',
+        //     'icon'  => 'fa-box-open',
+        // ],
         'vendors' => [
             'key'   => 'vendors',
             'label' => 'Vendors',

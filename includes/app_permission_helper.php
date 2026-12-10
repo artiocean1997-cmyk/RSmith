@@ -46,11 +46,12 @@ function getAppPermissionModules()
             'label' => 'Price List',
             'icon'  => 'fa-tags',
         ],
-        'packing_slips' => [
-            'key'   => 'packing_slips',
-            'label' => 'Packing Slip',
-            'icon'  => 'fa-box-open',
-        ],
+        // TEMP: Packing Slip disabled
+        // 'packing_slips' => [
+        //     'key'   => 'packing_slips',
+        //     'label' => 'Packing Slip',
+        //     'icon'  => 'fa-box-open',
+        // ],
         'product_category' => [
             'key'   => 'product_category',
             'label' => 'Product Category',

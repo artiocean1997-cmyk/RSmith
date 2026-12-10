@@ -86,6 +86,7 @@
         }
     });
 
+    /* TEMP: Packing Slip disabled
     jQuery('#btnCreatePackingSlip').on('click', function (e) {
         e.preventDefault();
         var checks = selectedChecks();
@@ -144,6 +145,7 @@
         document.body.appendChild(form);
         form.submit();
     });
+    */
 
     if (window.DISPATCH_TOAST_ERROR && window.toastr) {
         toastr.error(window.DISPATCH_TOAST_ERROR);

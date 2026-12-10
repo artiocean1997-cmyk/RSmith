@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 65; // expenses attachment + km_qty (sanity check)
+    return 66; // mobile API: attendance geo + visit start/end + user last location
 }
 
 /**
@@ -1742,7 +1742,7 @@ function getDbSchemaSql()
                 maintenance_message TEXT DEFAULT NULL,
                 is_update_required TINYINT(1) NOT NULL DEFAULT 0,
                 force_update TINYINT(1) NOT NULL DEFAULT 0,
-                app_update_url VARCHAR(255) NOT NULL DEFAULT 'https://play.google.com/store/apps/details?id=com.ocgst.invoice',
+                app_update_url VARCHAR(255) NOT NULL DEFAULT 'https://play.google.com/store/apps/details?id=com.rsmith.kitchenware',
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2115,6 +2115,14 @@ function dbIsSchemaCurrent(mysqli $conn)
     if (!in_array('brand_color', $coCols, true)) {
         return false;
     }
+    $attCols = dbTableColumns($conn, 'attendance');
+    if (!in_array('check_in_latitude', $attCols, true)) {
+        return false;
+    }
+    $visitCols = dbTableColumns($conn, 'visits');
+    if (!in_array('started_at', $visitCols, true) || !in_array('visit_status', $visitCols, true)) {
+        return false;
+    }
     $fuCols = dbTableColumns($conn, 'inquiry_follow_ups');
     return in_array('follow_up_reason_id', $fuCols, true)
         && in_array('follow_up_through', $fuCols, true)
@@ -2330,6 +2338,32 @@ function syncDatabase($conn = null, $withSeed = true)
     // Expenses — attachment + km qty
     dbAddColumnIfMissing($conn, 'expenses', 'km_qty', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER amount', $log);
     dbAddColumnIfMissing($conn, 'expenses', 'attachment', 'VARCHAR(255) DEFAULT NULL AFTER km_qty', $log);
+
+    // Attendance — mobile punch geo
+    dbAddColumnIfMissing($conn, 'attendance', 'check_in_latitude', 'VARCHAR(40) DEFAULT NULL AFTER remarks', $log);
+    dbAddColumnIfMissing($conn, 'attendance', 'check_in_longitude', 'VARCHAR(40) DEFAULT NULL AFTER check_in_latitude', $log);
+    dbAddColumnIfMissing($conn, 'attendance', 'check_in_address', 'VARCHAR(255) DEFAULT NULL AFTER check_in_longitude', $log);
+    dbAddColumnIfMissing($conn, 'attendance', 'check_out_latitude', 'VARCHAR(40) DEFAULT NULL AFTER check_in_address', $log);
+    dbAddColumnIfMissing($conn, 'attendance', 'check_out_longitude', 'VARCHAR(40) DEFAULT NULL AFTER check_out_latitude', $log);
+    dbAddColumnIfMissing($conn, 'attendance', 'check_out_address', 'VARCHAR(255) DEFAULT NULL AFTER check_out_longitude', $log);
+
+    // Visits — mobile start/end session
+    dbAddColumnIfMissing($conn, 'visits', 'visit_status', "VARCHAR(40) NOT NULL DEFAULT '' AFTER notes", $log);
+    dbAddColumnIfMissing($conn, 'visits', 'started_at', 'DATETIME NULL DEFAULT NULL AFTER visit_status', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'ended_at', 'DATETIME NULL DEFAULT NULL AFTER started_at', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'start_latitude', 'VARCHAR(40) DEFAULT NULL AFTER ended_at', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'start_longitude', 'VARCHAR(40) DEFAULT NULL AFTER start_latitude', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'start_address', 'VARCHAR(255) DEFAULT NULL AFTER start_longitude', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'end_latitude', 'VARCHAR(40) DEFAULT NULL AFTER start_address', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'end_longitude', 'VARCHAR(40) DEFAULT NULL AFTER end_latitude', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'end_address', 'VARCHAR(255) DEFAULT NULL AFTER end_longitude', $log);
+
+    // Users — last known mobile location
+    dbAddColumnIfMissing($conn, 'users', 'last_latitude', 'VARCHAR(40) DEFAULT NULL AFTER address', $log);
+    dbAddColumnIfMissing($conn, 'users', 'last_longitude', 'VARCHAR(40) DEFAULT NULL AFTER last_latitude', $log);
+    dbAddColumnIfMissing($conn, 'users', 'last_location_address', 'VARCHAR(255) DEFAULT NULL AFTER last_longitude', $log);
+    dbAddColumnIfMissing($conn, 'users', 'last_location_at', 'DATETIME NULL DEFAULT NULL AFTER last_location_address', $log);
+    dbAddColumnIfMissing($conn, 'company_settings', 'app_key', 'VARCHAR(100) DEFAULT NULL AFTER inquiry_attachment_types', $log);
 
     // users upgrades
     dbAddColumnIfMissing($conn, 'users', 'employee_code', 'VARCHAR(50) DEFAULT NULL AFTER full_name', $log);
@@ -2633,7 +2667,7 @@ function syncDatabase($conn = null, $withSeed = true)
     $conn->query(
         "INSERT INTO app_configurations
          (id, current_version, min_version, latest_version, is_maintenance_mode, maintenance_title, maintenance_message, is_update_required, force_update, app_update_url)
-         VALUES (1, '1.0.0', '1.0.0', NULL, 0, 'Under Maintenance', 'Our app is currently under maintenance. We will be back shortly.', 0, 0, 'https://play.google.com/store/apps/details?id=com.ocgst.invoice')
+         VALUES (1, '1.0.0', '1.0.0', NULL, 0, 'Under Maintenance', 'Our app is currently under maintenance. We will be back shortly.', 0, 0, 'https://play.google.com/store/apps/details?id=com.rsmith.kitchenware')
          ON DUPLICATE KEY UPDATE id = id"
     );
     $log[] = ['type' => 'ok', 'msg' => 'app_configurations default row ensured'];

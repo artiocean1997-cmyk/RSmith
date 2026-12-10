@@ -122,23 +122,37 @@ function apiParam($data, $key, $default = '')
     return $default;
 }
 
-/** Resolve endpoint action from ?action=... or PATH_INFO. */
+/**
+ * Normalize route action: leave/type/list | leave-type-list → leave_type_list
+ */
+function apiNormalizeRouteAction($action)
+{
+    $action = strtolower(trim(str_replace('\\', '/', (string) $action), '/'));
+    if ($action === '') {
+        return '';
+    }
+    $action = str_replace(['-', '/'], '_', $action);
+    $action = preg_replace('/_+/', '_', $action);
+    return trim((string) $action, '_');
+}
+
+/** Resolve endpoint action from ?action=... , PATH_INFO, or /api/... URI. */
 function apiResolveAction()
 {
-    $action = strtolower(trim((string) ($_GET['action'] ?? $_POST['action'] ?? '')));
-    if ($action !== '') {
-        return $action;
-    }
-    $path = (string) ($_SERVER['PATH_INFO'] ?? '');
-    $path = trim($path, '/');
-    if ($path !== '') {
-        $parts = explode('/', $path);
-        if (count($parts) >= 2) {
-            return strtolower(trim($parts[0] . '_' . $parts[1]));
+    $action = trim((string) ($_GET['action'] ?? $_POST['action'] ?? ''));
+    if ($action === '') {
+        $path = trim((string) ($_SERVER['PATH_INFO'] ?? ''), '/');
+        if ($path !== '') {
+            $action = $path;
         }
-        return strtolower(trim((string) ($parts[0] ?? '')));
     }
-    return '';
+    if ($action === '') {
+        $uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+        if (preg_match('#/api(?:\.php)?/(.+)$#i', $uri, $m)) {
+            $action = trim(explode('?', $m[1])[0], '/');
+        }
+    }
+    return apiNormalizeRouteAction($action);
 }
 
 /* ==========================================================================
@@ -665,8 +679,14 @@ function apiHandleIndex()
             'product_list'             => app_url('api/product/list'),
             'permissions'              => app_url('api/permissions'),
             'app_configuration'        => app_url('api/app-configuration'),
+            'leave_list'               => app_url('api/leave/list'),
+            'expense_list'             => app_url('api/expense/list'),
+            'customer_list'            => app_url('api/customer/list'),
+            'visit_list'               => app_url('api/visit/list'),
+            'v2_sales_order_list'      => app_url('api/v2/sales-order/list'),
+            'v2_quotation_list'        => app_url('api/v2/quotation/list'),
         ],
-        'docs' => 'API.txt',
+        'docs' => 'API.txt | RSmith_Mobile_API.postman_collection.json',
     ]);
 }
 
@@ -1062,15 +1082,27 @@ function apiHandleInquiryRestore(array $input)
 $action = apiResolveAction();
 $input = apiReadInput();
 
+// Flutter-friendly aliases → existing Ocean handlers
+$apiActionAliases = [
+    'get_inquiry_status'       => 'inquiry_status_list',
+    'get_followup_status'      => 'follow_up_status_list',
+    'get_follow_up_status'     => 'follow_up_status_list',
+    'get_source_of_inquiry'    => 'source_of_inquiry_list',
+    'check_app_version'        => 'app_configuration',
+    'role_permission_list'     => 'permissions',
+    'app_permissions'          => 'permissions',
+    'product_sub_category_list'=> 'product_subcategory_list',
+    'products_list'            => 'product_list',
+    'inquiry_source_list'      => 'source_of_inquiry_list',
+];
+if (isset($apiActionAliases[$action])) {
+    $action = $apiActionAliases[$action];
+}
+
 $inquiryMasterRoutes = [
     'inquiry_status_list'     => ['type' => 'inquiry_status',    'msg' => 'Inquiry status list fetched successfully.'],
-    'inquiry_status/list'     => ['type' => 'inquiry_status',    'msg' => 'Inquiry status list fetched successfully.'],
     'follow_up_status_list'   => ['type' => 'follow_up_status',  'msg' => 'Follow-up status list fetched successfully.'],
-    'follow_up_status/list'   => ['type' => 'follow_up_status',  'msg' => 'Follow-up status list fetched successfully.'],
     'source_of_inquiry_list'  => ['type' => 'source_of_inquiry', 'msg' => 'Source of inquiry list fetched successfully.'],
-    'source_of_inquiry/list'  => ['type' => 'source_of_inquiry', 'msg' => 'Source of inquiry list fetched successfully.'],
-    'inquiry_source_list'     => ['type' => 'source_of_inquiry', 'msg' => 'Source of inquiry list fetched successfully.'],
-    'inquiry_source/list'     => ['type' => 'source_of_inquiry', 'msg' => 'Source of inquiry list fetched successfully.'],
 ];
 
 if (isset($inquiryMasterRoutes[$action])) {
@@ -1085,7 +1117,6 @@ switch ($action) {
         break;
 
     case 'app_configuration':
-    case 'app-configuration':
         apiHandleAppConfiguration($input);
         break;
 
@@ -1098,51 +1129,43 @@ switch ($action) {
         break;
 
     case 'permissions':
-    case 'app_permissions':
-    case 'app-permissions':
         apiHandlePermissions($input);
         break;
 
     case 'product_category_list':
-    case 'product_category/list':
         apiHandleProductList('category', $input);
         break;
 
     case 'product_subcategory_list':
-    case 'product_subcategory/list':
         apiHandleProductList('subcategory', $input);
         break;
 
     case 'product_list':
-    case 'product/list':
-    case 'products_list':
-    case 'products/list':
         apiHandleProductList('product', $input);
         break;
 
     case 'inquiry_list':
-    case 'inquiry/list':
         apiHandleInquiryList($input);
         break;
 
     case 'inquiry_add_edit':
-    case 'inquiry/add_edit':
         apiHandleInquiryAddEdit($input);
         break;
 
     case 'inquiry_delete':
-    case 'inquiry/delete':
         apiHandleInquiryDelete($input);
         break;
 
     case 'inquiry_restore':
-    case 'inquiry/restore':
         apiHandleInquiryRestore($input);
         break;
 
     default:
-        apiJson(false, 'Unknown action. See API.txt for endpoints.', [
-            'action' => $action,
-            'docs'   => 'API.txt',
-        ], 404);
+        require_once __DIR__ . '/includes/api_mobile_extra.php';
+        if (!apiMobileDispatch($action, $input)) {
+            apiJson(false, 'Unknown action. See API.txt for endpoints.', [
+                'action' => $action,
+                'docs'   => 'API.txt',
+            ], 404);
+        }
 }

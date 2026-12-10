@@ -505,6 +505,7 @@ function resolveMasterTableName($keyOrTable)
         'product_subcategories' => 1, 'products' => 1, 'product_variants' => 1,
         'product_variant_masters' => 1,
         'expense_categories' => 1, 'expense_subcategories' => 1, 'leave_types' => 1,
+        'units' => 1, 'order_units' => 1, 'product_tax' => 1, 'sales_statuses' => 1,
     ];
     if (isset($bare[$keyOrTable])) {
         return 'master_' . $keyOrTable;

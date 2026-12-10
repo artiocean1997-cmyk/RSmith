@@ -76,4 +76,9 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^(permissions|app[-_]permissions)/?$ permissions.php [L,QSA]
+
+    # Flutter / mobile catch-all (leave, expense, visit, v2/*, get-*, etc.)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.+)$ _dispatch.php?__path=$1 [L,QSA]
 </IfModule>

@@ -1,14 +1,14 @@
 {
   "info": {
-    "_postman_id": "ocean-crm-api-001",
-    "name": "Ocean CRM API",
-    "description": "Ocean CRM API — Complete Postman Collection\n\nEndpoints:\n- GET|POST {{base_url}}/api/app-configuration (Public)\n- GET|POST {{base_url}}/api/permissions (Role-wise App Rights)\n- POST {{base_url}}/api/login (Auto-saves {{token}})\n- POST {{base_url}}/api/logout\n- GET|POST {{base_url}}/api/inquiry/list (Pagination + Counts + Attachment URL)\n- POST {{base_url}}/api/inquiry/add_edit (JSON or Multipart Form-Data with Attachment → Auto WebP)\n- POST {{base_url}}/api/inquiry/delete (Soft-delete)\n- POST {{base_url}}/api/inquiry/restore (Restore deleted)\n- GET|POST {{base_url}}/api/inquiry_status/list\n- GET|POST {{base_url}}/api/follow_up_status/list\n- GET|POST {{base_url}}/api/source_of_inquiry/list\n- GET|POST {{base_url}}/api/product_category/list\n- GET|POST {{base_url}}/api/product_subcategory/list\n- GET|POST {{base_url}}/api/product/list\n\nCollection variable `base_url`:\n- Local: http://localhost/Ocean%20Crm%20New\n- Live:  http://oceancrmnew-test.oceanhub.co.in",
+    "_postman_id": "rsmith-api-001",
+    "name": "RSmith API",
+    "description": "RSmith CRM — Complete Mobile API Postman Collection\n\nAuth: Authorization: Bearer {{token}} (Login auto-saves token)\nOptional header: Role: admin|sales_person\n\nEndpoints:\n- GET|POST {{base_url}}/api/app-configuration (Public)\n- GET|POST {{base_url}}/api/permissions\n- POST {{base_url}}/api/login\n- GET|POST {{base_url}}/api/logout\n- GET|POST {{base_url}}/api/inquiry/list\n- POST {{base_url}}/api/inquiry/add_edit\n- POST {{base_url}}/api/inquiry/delete\n- POST {{base_url}}/api/inquiry/restore\n- GET|POST {{base_url}}/api/inquiry_status/list\n- GET|POST {{base_url}}/api/follow_up_status/list\n- GET|POST {{base_url}}/api/source_of_inquiry/list\n- GET|POST {{base_url}}/api/product_category/list\n- GET|POST {{base_url}}/api/product_subcategory/list\n- GET|POST {{base_url}}/api/product/list\n\nCollection variable `base_url`:\n- Local: http://localhost/RSmith",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "base_url",
-      "value": "http://localhost/Ocean%20Crm%20New"
+      "value": "http://localhost/RSmith"
     },
     {
       "key": "token",
@@ -74,7 +74,7 @@
                   "value": "application/json; charset=utf-8"
                 }
               ],
-              "body": "{\n  \"status\": true,\n  \"message\": \"App configuration retrieved successfully.\",\n  \"data\": {\n    \"current_version\": \"1.0.0\",\n    \"min_version\": \"1.0.0\",\n    \"latest_version\": null,\n    \"is_maintenance_mode\": false,\n    \"maintenance_title\": \"Under Maintenance\",\n    \"maintenance_message\": \"Our app is currently under maintenance. We will be back shortly.\",\n    \"is_update_required\": false,\n    \"force_update\": false,\n    \"app_update_url\": \"https://play.google.com/store/apps/details?id=com.ocgst.invoice\"\n  }\n}"
+              "body": "{\n  \"status\": true,\n  \"message\": \"App configuration retrieved successfully.\",\n  \"data\": {\n    \"current_version\": \"1.0.0\",\n    \"min_version\": \"1.0.0\",\n    \"latest_version\": null,\n    \"is_maintenance_mode\": false,\n    \"maintenance_title\": \"Under Maintenance\",\n    \"maintenance_message\": \"Our app is currently under maintenance. We will be back shortly.\",\n    \"is_update_required\": false,\n    \"force_update\": false,\n    \"app_update_url\": \"https://play.google.com/store/apps/details?id=com.rsmith.kitchenware\"\n  }\n}"
             }
           ]
         }

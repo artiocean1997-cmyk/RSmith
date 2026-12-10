@@ -665,6 +665,7 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                             </small>
                         </div>
                     </div>
+                    <?php /* TEMP: Packing Slip disabled
                     <div class="col-md-4">
                         <div class="form-group">
                             <label for="packing_slip_no_prefix">Packing Slip No Prefix</label>
@@ -677,6 +678,7 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                             </small>
                         </div>
                     </div>
+                    */ ?>
                     <div class="col-md-4">
                         <div class="form-group">
                             <label for="price_list_no_prefix">Price List No Prefix</label>

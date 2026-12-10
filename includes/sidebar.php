@@ -37,49 +37,61 @@ $sidebarCompanyName = function_exists('getCompanyName') ? getCompanyName() : 'Oc
 
 $masterKeys = [
     'hub', 'departments', 'designations', 'countries', 'states', 'cities', 'areas',
-    'inquiry_statuses', 'follow_up_statuses', 'follow_up_reasons', 'inquiry_sources',
-    'customer_types', 'terms_conditions', 'transport_by', 'transporter_details',
-    'product_tax', 'product_categories', 'product_subcategories', 'product_variant_masters', 'products', 'product_variants',
-    'sales_statuses', 'packing_types', 'units', 'complain_types', 'product_combos', 'warehouses',
-    'expense_categories', 'expense_subcategories', 'leave_types',
+    'packing_types', 'product_combos',
 ];
 $mastersOpen = in_array($sidebarActive, $masterKeys, true);
-$marketingOpen = in_array($sidebarActive, ['inquiry', 'followups'], true);
-$customersOpen = in_array($sidebarActive, ['customers', 'visits', 'complains'], true);
+$marketingOpen = in_array($sidebarActive, [
+    'inquiry', 'followups',
+    'inquiry_statuses', 'follow_up_statuses', 'inquiry_sources', 'follow_up_reasons',
+], true);
+$customersOpen = in_array($sidebarActive, [
+    'customers', 'visits', 'complains',
+    'customer_types', 'complain_types',
+], true);
 $salesOpen = in_array($sidebarActive, [
-    'quotation', 'sales_orders', 'dispatch', 'price_list', 'packing_slips',
+    'quotation', 'sales_orders', 'dispatch', 'price_list',
+    'sales_statuses', 'terms_conditions', 'transport_by', 'transporter_details',
+    // 'packing_slips', // TEMP disabled
 ], true);
 $purchaseOpen = in_array($sidebarActive, ['vendors', 'purchase_orders', 'inwards'], true);
 $inventoryOpen = in_array($sidebarActive, [
     'product_stock', 'product_stock_history',
+    'warehouses', 'product_categories', 'product_subcategories', 'product_tax',
+    'product_variant_masters', 'products', 'units',
 ], true);
 $teamHrOpen = in_array($sidebarActive, [
     'staff_users', 'attendance', 'expenses', 'leave_applications',
+    'expense_categories', 'expense_subcategories', 'leave_types',
 ], true);
 $integrationsOpen = in_array($sidebarActive, ['integrations_indiamart', 'integrations_tradeindia', 'integrations_facebook'], true);
 $adminOpen = in_array($sidebarActive, ['roles', 'settings', 'dbsync', 'app_configuration'], true);
 
-$showMarketing = isAdmin() || canAccess('inquiry', 'view');
+$showMarketing = isAdmin() || canAccess('inquiry', 'view') || canAccess('masters', 'view');
 $showCustomers = isAdmin()
     || canAccess('customers', 'view')
     || canAccess('visits', 'view')
-    || canAccess('complains', 'view');
+    || canAccess('complains', 'view')
+    || canAccess('masters', 'view');
 $showSalesMgmt = isAdmin()
     || canAccess('quotation', 'view')
     || canAccess('sales_orders', 'view')
     || canAccess('dispatch', 'view')
     || canAccess('price_list', 'view')
-    || canAccess('packing_slips', 'view');
+    || canAccess('masters', 'view');
+    // || canAccess('packing_slips', 'view'); // TEMP: Packing Slip disabled
 $showPurchase = isAdmin()
     || canAccess('vendors', 'view')
     || canAccess('purchase_orders', 'view')
     || canAccess('inwards', 'view');
-$showInventory = isAdmin() || canAccess('product_stock', 'view');
+$showInventory = isAdmin()
+    || canAccess('product_stock', 'view')
+    || canAccess('masters', 'view');
 $showTeamHr = isAdmin()
     || canAccess('attendance', 'view')
     || canAccess('expenses', 'view')
     || canAccess('leave_applications', 'view')
-    || canAccess('users', 'view');
+    || canAccess('users', 'view')
+    || canAccess('masters', 'view');
 $showMasters = isAdmin() || canAccess('masters', 'view');
 $showIntegrations = isAdmin() || canAccess('integrations', 'view');
 
@@ -127,6 +139,7 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
                         <i class="fa-solid fa-chevron-down sidebar-acc-caret" aria-hidden="true"></i>
                     </button>
                     <div class="sidebar-submenu sidebar-submenu-scroll">
+                        <?php if (isAdmin() || canAccess('inquiry', 'view')): ?>
                         <a href="<?php echo app_url('inquiry/index.php'); ?>"
                            class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'inquiry' ? 'active' : ''; ?>">
                             <i class="fa-solid fa-clipboard-question"></i><span>Inquiry</span>
@@ -135,6 +148,25 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
                            class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'followups' ? 'active' : ''; ?>">
                             <i class="fa-solid fa-clock-rotate-left"></i><span>Follow Up</span>
                         </a>
+                        <?php endif; ?>
+                        <?php if (isAdmin() || canAccess('masters', 'view')): ?>
+                        <a href="<?php echo app_url('masters/inquiry_statuses/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'inquiry_statuses' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-tags"></i><span>Inquiry Status</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/follow_up_statuses/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'follow_up_statuses' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-clock-rotate-left"></i><span>Follow Up Status</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/inquiry_sources/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'inquiry_sources' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-bullhorn"></i><span>Source of Inquiry</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/follow_up_reasons/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'follow_up_reasons' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-comment-dots"></i><span>Follow Up Reason</span>
+                        </a>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <?php endif; ?>
@@ -169,6 +201,16 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
                         <a href="<?php echo app_url('complains/index.php'); ?>"
                            class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'complains' ? 'active' : ''; ?>">
                             <i class="fa-solid fa-headset"></i><span>Complains</span>
+                        </a>
+                        <?php endif; ?>
+                        <?php if (isAdmin() || canAccess('masters', 'view')): ?>
+                        <a href="<?php echo app_url('masters/complain_types/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'complain_types' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-triangle-exclamation"></i><span>Complain Type</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/customer_types/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'customer_types' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-user-tag"></i><span>Customer Type</span>
                         </a>
                         <?php endif; ?>
                     </div>
@@ -213,10 +255,30 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
                             <i class="fa-solid fa-tags"></i><span>Price List</span>
                         </a>
                         <?php endif; ?>
+                        <?php /* TEMP: Packing Slip disabled
                         <?php if (isAdmin() || canAccess('packing_slips', 'view')): ?>
                         <a href="<?php echo app_url('packing_slips/index.php'); ?>"
                            class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'packing_slips' ? 'active' : ''; ?>">
                             <i class="fa-solid fa-box-open"></i><span>Packing Slip</span>
+                        </a>
+                        <?php endif; ?>
+                        */ ?>
+                        <?php if (isAdmin() || canAccess('masters', 'view')): ?>
+                        <a href="<?php echo app_url('masters/sales_statuses/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'sales_statuses' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-truck-ramp-box"></i><span>Sales Status</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/terms_conditions/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'terms_conditions' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-file-contract"></i><span>Terms &amp; Conditions</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/transport_by/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'transport_by' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-truck"></i><span>Transport By</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/transporter_details/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'transporter_details' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-truck-fast"></i><span>Transporter Detail</span>
                         </a>
                         <?php endif; ?>
                     </div>
@@ -276,11 +338,41 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
                         <?php if (isAdmin() || canAccess('product_stock', 'view')): ?>
                         <a href="<?php echo app_url('product_stock/index.php'); ?>"
                            class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'product_stock' ? 'active' : ''; ?>">
-                            <i class="fa-solid fa-warehouse"></i><span>Product Stock</span>
+                            <i class="fa-solid fa-boxes-packing"></i><span>Product Stock</span>
                         </a>
                         <a href="<?php echo app_url('product_stock_history/index.php'); ?>"
                            class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'product_stock_history' ? 'active' : ''; ?>">
                             <i class="fa-solid fa-clock-rotate-left"></i><span>Product Stock History</span>
+                        </a>
+                        <?php endif; ?>
+                        <?php if (isAdmin() || canAccess('masters', 'view')): ?>
+                        <a href="<?php echo app_url('masters/warehouses/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'warehouses' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-warehouse"></i><span>Warehouse</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/product_categories/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'product_categories' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-layer-group"></i><span>Product Category</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/product_subcategories/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'product_subcategories' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-folder-tree"></i><span>Product Subcategory</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/product_tax/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'product_tax' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-percent"></i><span>Product Tax</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/product_variant_masters/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'product_variant_masters' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-layer-group"></i><span>Product Variant</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/products/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'products' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-cube"></i><span>Product</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/units/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'units' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-ruler"></i><span>Unit</span>
                         </a>
                         <?php endif; ?>
                     </div>
@@ -323,6 +415,20 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
                         <a href="<?php echo app_url('leave_applications/index.php'); ?>"
                            class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'leave_applications' ? 'active' : ''; ?>">
                             <i class="fa-solid fa-calendar-minus"></i><span>Leave Application</span>
+                        </a>
+                        <?php endif; ?>
+                        <?php if (isAdmin() || canAccess('masters', 'view')): ?>
+                        <a href="<?php echo app_url('masters/expense_categories/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'expense_categories' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-folder-open"></i><span>Expense Category</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/expense_subcategories/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'expense_subcategories' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-folder-tree"></i><span>Expense Subcategory</span>
+                        </a>
+                        <a href="<?php echo app_url('masters/leave_types/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'leave_types' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-umbrella-beach"></i><span>Leave Type</span>
                         </a>
                         <?php endif; ?>
                     </div>
@@ -412,10 +518,12 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
                            class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'settings' ? 'active' : ''; ?>">
                             <i class="fa-solid fa-building"></i><span>Company Settings</span>
                         </a>
+                        <?php /* TEMP: DB Sync menu hidden
                         <a href="<?php echo app_url('dbsync.php'); ?>"
                            class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'dbsync' ? 'active' : ''; ?>">
                             <i class="fa-solid fa-database"></i><span>DB Sync</span>
                         </a>
+                        */ ?>
                     </div>
                 </div>
                 <?php endif; ?>

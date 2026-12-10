@@ -9,7 +9,9 @@ requireAccess('dispatch', 'view');
 ensureDispatchTables();
 $canAdd = canAccess('dispatch', 'add');
 $canDelete = canAccess('dispatch', 'delete');
-$canPacking = function_exists('canAccess') && canAccess('packing_slips', 'add');
+// TEMP: Packing Slip disabled
+$canPacking = false;
+// $canPacking = function_exists('canAccess') && canAccess('packing_slips', 'add');
 $pageTitle = 'Dispatch';
 $extraCss = [
     'https://cdn.datatables.net/1.13.8/css/jquery.dataTables.min.css',
@@ -26,11 +28,13 @@ require_once __DIR__ . '/../includes/header.php';
         </a>
         <div class="toolbar-actions crm-list-tools">
             <?php echo crmListFilterToggleHtml('dispatchFilterToggle', 'dispatchFilterCard'); ?>
+            <?php /* TEMP: Packing Slip disabled
             <?php if ($canPacking): ?>
             <button type="button" id="btnCreatePackingSlip" class="btn-primary">
                 <i class="fa-solid fa-plus"></i> Create Packing Slip
             </button>
             <?php endif; ?>
+            */ ?>
             <?php if ($canAdd): ?>
             <a href="<?php echo app_url('dispatch/add.php'); ?>" class="btn-secondary">
                 <i class="fa-solid fa-truck"></i> Add Dispatch
@@ -80,8 +84,9 @@ require_once __DIR__ . '/../includes/header.php';
 </main>
 <script>
 window.DISPATCH_AJAX_URL = <?php echo json_encode(app_url('dispatch/ajax_list.php')); ?>;
-window.PACKING_SLIP_CREATE_URL = <?php echo json_encode(app_url('packing_slips/add.php')); ?>;
-window.PACKING_SLIP_BATCH_URL = <?php echo json_encode(app_url('packing_slips/create_batch.php')); ?>;
+// TEMP: Packing Slip disabled
+// window.PACKING_SLIP_CREATE_URL = <?php echo json_encode(app_url('packing_slips/add.php')); ?>;
+// window.PACKING_SLIP_BATCH_URL = <?php echo json_encode(app_url('packing_slips/create_batch.php')); ?>;
 <?php if (!empty($_SESSION['dispatch_toast_error'])): ?>
 window.DISPATCH_TOAST_ERROR = <?php echo json_encode((string) $_SESSION['dispatch_toast_error']); ?>;
 <?php unset($_SESSION['dispatch_toast_error']); endif; ?>

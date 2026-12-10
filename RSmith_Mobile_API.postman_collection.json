@@ -1,8 +1,8 @@
 {
   "info": {
-    "_postman_id": "ocean-crm-mobile-api-001",
-    "name": "Ocean CRM Mobile API",
-    "description": "Postman collection generated from Flutter API endpoints (ApiEndPoints).\n\nBase: {{base_url}}api/\nAuth: Authorization: Bearer {{token}} (from Login)\n\nLocal example: http://localhost/RSmith/\nSet collection variables: base_url, token, app_key\n\nNote: Some mobile routes may still be pending on server — use this as API contract + test suite.",
+    "_postman_id": "rsmith-mobile-api-001",
+    "name": "RSmith Mobile API",
+    "description": "RSmith Mobile API — Flutter ApiEndPoints collection.\n\nBase: {{base_url}}api/\nAuth: Authorization: Bearer {{token}} (from Login)\n\nLocal: http://localhost/RSmith/\nSet collection variables: base_url, token, app_key",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -181,44 +181,6 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"platform\": \"android\",\n  \"app_version\": \"1.0.0\",\n  \"package_name\": \"com.oceancrm.app\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Get Expo Marketing Slider",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}api/get-expo-marketing-slider",
-              "host": [
-                "{{base_url}}api"
-              ],
-              "path": [
-                "get-expo-marketing-slider"
-              ]
-            },
-            "description": "POST {{base_url}}api/get-expo-marketing-slider",
-            "body": {
-              "mode": "raw",
-              "raw": "{}",
               "options": {
                 "raw": {
                   "language": "json"
