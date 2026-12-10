@@ -229,8 +229,7 @@
     });
 
     jQuery('#inquiryFilterReset').on('click', function () {
-        var form = document.getElementById('inquiryFilterForm');
-        if (form) form.reset();
+        if (window.CrmListFilter) CrmListFilter.resetFormFields('#inquiryFilterForm');
         if (window.CrmLocationCascade && jQuery('#flt_state_id').length) {
             window.CrmLocationCascade.clearCache();
             window.CrmLocationCascade.bind({
@@ -241,40 +240,10 @@
                 emptyLabel: 'All'
             });
         }
-        filterState = {
-            country_id: '',
-            state_id: '',
-            city_id: '',
-            inquiry_source_id: '',
-            inquiry_status_id: '',
-            follow_up_status_id: '',
-            assign_to: '',
-            created_by: '',
-            record_status: 'active',
-            filter: '',
-            q: ''
-        };
         if (window.history && window.history.replaceState) {
             window.history.replaceState({}, document.title, window.location.pathname);
         }
-        if (jQuery('#flt_record_status').length) {
-            jQuery('#flt_record_status').val('active').trigger('change');
-        }
-        if (jQuery('#flt_inquiry_source_id').length) {
-            jQuery('#flt_inquiry_source_id').val('').trigger('change');
-        }
-        if (jQuery('#flt_inquiry_status_id').length) {
-            jQuery('#flt_inquiry_status_id').val('').trigger('change');
-        }
-        if (jQuery('#flt_follow_up_status_id').length) {
-            jQuery('#flt_follow_up_status_id').val('').trigger('change');
-        }
-        if (jQuery('#flt_assign_to').length) {
-            jQuery('#flt_assign_to').val('').trigger('change');
-        }
-        if (jQuery('#flt_created_by').length) {
-            jQuery('#flt_created_by').val('').trigger('change');
-        }
+        readFilters();
         table.ajax.reload();
     });
 

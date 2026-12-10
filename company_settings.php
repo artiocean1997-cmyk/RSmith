@@ -30,8 +30,31 @@ $current = [
     'employee_code_mode'   => 'auto',
     'customer_code_prefix' => 'CUST',
     'customer_code_mode'   => 'auto',
+    'vendor_code_prefix'   => 'VND',
     'quotation_no_prefix'  => 'QT',
     'quotation_no_mode'    => 'auto',
+    'sales_order_no_prefix'  => 'SO',
+    'sales_order_no_mode'    => 'auto',
+    'dispatch_no_prefix'     => 'DSP',
+    'dispatch_no_mode'       => 'auto',
+    'packing_slip_no_prefix' => 'PK',
+    'packing_slip_no_mode'   => 'auto',
+    'price_list_no_prefix'   => 'PL',
+    'price_list_no_mode'     => 'auto',
+    'visit_no_prefix'        => 'VT',
+    'visit_no_mode'          => 'auto',
+    'complain_no_prefix'     => 'CMP',
+    'complain_no_mode'       => 'auto',
+    'purchase_order_no_prefix' => 'PO',
+    'purchase_order_no_mode'   => 'auto',
+    'inward_no_prefix'         => 'INW',
+    'inward_no_mode'           => 'auto',
+    'stock_transfer_no_prefix' => 'ST',
+    'stock_transfer_no_mode'   => 'auto',
+    'expense_no_prefix'        => 'EXP',
+    'expense_no_mode'          => 'auto',
+    'leave_no_prefix'          => 'LV',
+    'leave_no_mode'            => 'auto',
     'phone_max_length'         => 15,
     'inquiry_attachment_types' => ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
     'header_details'           => '',
@@ -59,11 +82,34 @@ $applyCompanyRow = static function (array &$current, array $row) {
     $current['customer_code_prefix'] = $custPfx !== '' ? $custPfx : 'CUST';
     $custMode = strtolower(trim((string) ($row['customer_code_mode'] ?? 'auto')));
     $current['customer_code_mode'] = in_array($custMode, ['auto', 'manual'], true) ? $custMode : 'auto';
+    $vndPfx = strtoupper(trim((string) ($row['vendor_code_prefix'] ?? 'VND')));
+    $vndPfx = preg_replace('/[^A-Z0-9_-]/', '', $vndPfx);
+    $current['vendor_code_prefix'] = $vndPfx !== '' ? $vndPfx : 'VND';
     $quoPfx = strtoupper(trim((string) ($row['quotation_no_prefix'] ?? 'QT')));
     $quoPfx = preg_replace('/[^A-Z0-9_-]/', '', $quoPfx);
     $current['quotation_no_prefix'] = $quoPfx !== '' ? $quoPfx : 'QT';
     $quoMode = strtolower(trim((string) ($row['quotation_no_mode'] ?? 'auto')));
     $current['quotation_no_mode'] = in_array($quoMode, ['auto', 'manual'], true) ? $quoMode : 'auto';
+    $docNum = [
+        'sales_order_no' => 'SO',
+        'dispatch_no' => 'DSP',
+        'packing_slip_no' => 'PK',
+        'price_list_no' => 'PL',
+        'visit_no' => 'VT',
+        'complain_no' => 'CMP',
+        'purchase_order_no' => 'PO',
+        'inward_no' => 'INW',
+        'stock_transfer_no' => 'ST',
+        'expense_no' => 'EXP',
+        'leave_no' => 'LV',
+    ];
+    foreach ($docNum as $key => $def) {
+        $pfx = strtoupper(trim((string) ($row[$key . '_prefix'] ?? $def)));
+        $pfx = preg_replace('/[^A-Z0-9_-]/', '', $pfx);
+        $current[$key . '_prefix'] = $pfx !== '' ? $pfx : $def;
+        $mode = strtolower(trim((string) ($row[$key . '_mode'] ?? 'auto')));
+        $current[$key . '_mode'] = in_array($mode, ['auto', 'manual'], true) ? $mode : 'auto';
+    }
     $phoneMax = (int) ($row['phone_max_length'] ?? 15);
     if ($phoneMax < 5) {
         $phoneMax = 5;
@@ -81,7 +127,19 @@ $res = $conn->query(
     "SELECT company_name, login_logo, dashboard_logo, company_logo, favicon, letterhead,
             inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
             customer_code_prefix, customer_code_mode,
+            vendor_code_prefix,
             quotation_no_prefix, quotation_no_mode,
+            sales_order_no_prefix, sales_order_no_mode,
+            dispatch_no_prefix, dispatch_no_mode,
+            packing_slip_no_prefix, packing_slip_no_mode,
+            price_list_no_prefix, price_list_no_mode,
+            visit_no_prefix, visit_no_mode,
+            complain_no_prefix, complain_no_mode,
+            purchase_order_no_prefix, purchase_order_no_mode,
+            inward_no_prefix, inward_no_mode,
+            stock_transfer_no_prefix, stock_transfer_no_mode,
+            expense_no_prefix, expense_no_mode,
+            leave_no_prefix, leave_no_mode,
             phone_max_length, inquiry_attachment_types, header_details, footer_details
      FROM company_settings WHERE id = 1 LIMIT 1"
 );
@@ -168,37 +226,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($inquiryPrefix === '') {
         $inquiryPrefix = 'INQ';
     }
-    $inquiryMode = strtolower(trim((string) ($_POST['inquiry_no_mode'] ?? 'auto')));
-    if (!in_array($inquiryMode, ['auto', 'manual'], true)) {
-        $inquiryMode = 'auto';
-    }
+    // Modes removed from UI — always auto-generate
+    $inquiryMode = 'auto';
     $employeeCodePrefix = strtoupper(trim((string) ($_POST['employee_code_prefix'] ?? 'EMP')));
     $employeeCodePrefix = preg_replace('/[^A-Z0-9_-]/', '', $employeeCodePrefix);
     if ($employeeCodePrefix === '') {
         $employeeCodePrefix = 'EMP';
     }
-    $employeeCodeMode = strtolower(trim((string) ($_POST['employee_code_mode'] ?? 'auto')));
-    if (!in_array($employeeCodeMode, ['auto', 'manual'], true)) {
-        $employeeCodeMode = 'auto';
-    }
+    $employeeCodeMode = 'auto';
     $customerCodePrefix = strtoupper(trim((string) ($_POST['customer_code_prefix'] ?? 'CUST')));
     $customerCodePrefix = preg_replace('/[^A-Z0-9_-]/', '', $customerCodePrefix);
     if ($customerCodePrefix === '') {
         $customerCodePrefix = 'CUST';
     }
-    $customerCodeMode = strtolower(trim((string) ($_POST['customer_code_mode'] ?? 'auto')));
-    if (!in_array($customerCodeMode, ['auto', 'manual'], true)) {
-        $customerCodeMode = 'auto';
+    $customerCodeMode = 'auto';
+    $vendorCodePrefix = strtoupper(trim((string) ($_POST['vendor_code_prefix'] ?? 'VND')));
+    $vendorCodePrefix = preg_replace('/[^A-Z0-9_-]/', '', $vendorCodePrefix);
+    if ($vendorCodePrefix === '') {
+        $vendorCodePrefix = 'VND';
     }
     $quotationPrefix = strtoupper(trim((string) ($_POST['quotation_no_prefix'] ?? 'QT')));
     $quotationPrefix = preg_replace('/[^A-Z0-9_-]/', '', $quotationPrefix);
     if ($quotationPrefix === '') {
         $quotationPrefix = 'QT';
     }
-    $quotationMode = strtolower(trim((string) ($_POST['quotation_no_mode'] ?? 'auto')));
-    if (!in_array($quotationMode, ['auto', 'manual'], true)) {
-        $quotationMode = 'auto';
-    }
+    $quotationMode = 'auto';
+    $normDocPrefix = static function ($postKey, $default) {
+        $pfx = strtoupper(trim((string) ($_POST[$postKey] ?? $default)));
+        $pfx = preg_replace('/[^A-Z0-9_-]/', '', $pfx);
+        return $pfx !== '' ? $pfx : $default;
+    };
+    $salesOrderPrefix = $normDocPrefix('sales_order_no_prefix', 'SO');
+    $salesOrderMode = 'auto';
+    $dispatchPrefix = $normDocPrefix('dispatch_no_prefix', 'DSP');
+    $dispatchMode = 'auto';
+    $packingSlipPrefix = $normDocPrefix('packing_slip_no_prefix', 'PK');
+    $packingSlipMode = 'auto';
+    $priceListPrefix = $normDocPrefix('price_list_no_prefix', 'PL');
+    $priceListMode = 'auto';
+    $visitPrefix = $normDocPrefix('visit_no_prefix', 'VT');
+    $visitMode = 'auto';
+    $complainPrefix = $normDocPrefix('complain_no_prefix', 'CMP');
+    $complainMode = 'auto';
+    $purchaseOrderPrefix = $normDocPrefix('purchase_order_no_prefix', 'PO');
+    $purchaseOrderMode = 'auto';
+    $inwardPrefix = $normDocPrefix('inward_no_prefix', 'INW');
+    $inwardMode = 'auto';
+    $stockTransferPrefix = $normDocPrefix('stock_transfer_no_prefix', 'ST');
+    $stockTransferMode = 'auto';
+    $expensePrefix = $normDocPrefix('expense_no_prefix', 'EXP');
+    $expenseMode = 'auto';
+    $leavePrefix = $normDocPrefix('leave_no_prefix', 'LV');
+    $leaveMode = 'auto';
     $phoneMaxLength = (int) ($_POST['phone_max_length'] ?? 15);
     if ($phoneMaxLength < 5) {
         $phoneMaxLength = 5;
@@ -224,8 +303,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $current['employee_code_mode'] = $employeeCodeMode;
         $current['customer_code_prefix'] = $customerCodePrefix;
         $current['customer_code_mode'] = $customerCodeMode;
+        $current['vendor_code_prefix'] = $vendorCodePrefix;
         $current['quotation_no_prefix'] = $quotationPrefix;
         $current['quotation_no_mode'] = $quotationMode;
+        $current['sales_order_no_prefix'] = $salesOrderPrefix;
+        $current['sales_order_no_mode'] = $salesOrderMode;
+        $current['dispatch_no_prefix'] = $dispatchPrefix;
+        $current['dispatch_no_mode'] = $dispatchMode;
+        $current['packing_slip_no_prefix'] = $packingSlipPrefix;
+        $current['packing_slip_no_mode'] = $packingSlipMode;
+        $current['price_list_no_prefix'] = $priceListPrefix;
+        $current['price_list_no_mode'] = $priceListMode;
+        $current['visit_no_prefix'] = $visitPrefix;
+        $current['visit_no_mode'] = $visitMode;
+        $current['complain_no_prefix'] = $complainPrefix;
+        $current['complain_no_mode'] = $complainMode;
         $current['phone_max_length'] = $phoneMaxLength;
         $current['inquiry_attachment_types'] = $inquiryAttachmentTypesArr;
         $current['header_details'] = $headerDetails;
@@ -274,8 +366,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $current['employee_code_mode'] = $employeeCodeMode;
             $current['customer_code_prefix'] = $customerCodePrefix;
             $current['customer_code_mode'] = $customerCodeMode;
+            $current['vendor_code_prefix'] = $vendorCodePrefix;
             $current['quotation_no_prefix'] = $quotationPrefix;
             $current['quotation_no_mode'] = $quotationMode;
+            $current['sales_order_no_prefix'] = $salesOrderPrefix;
+            $current['sales_order_no_mode'] = $salesOrderMode;
+            $current['dispatch_no_prefix'] = $dispatchPrefix;
+            $current['dispatch_no_mode'] = $dispatchMode;
+            $current['packing_slip_no_prefix'] = $packingSlipPrefix;
+            $current['packing_slip_no_mode'] = $packingSlipMode;
+            $current['price_list_no_prefix'] = $priceListPrefix;
+            $current['price_list_no_mode'] = $priceListMode;
+            $current['visit_no_prefix'] = $visitPrefix;
+            $current['visit_no_mode'] = $visitMode;
+            $current['complain_no_prefix'] = $complainPrefix;
+            $current['complain_no_mode'] = $complainMode;
             $current['phone_max_length'] = $phoneMaxLength;
             $current['header_details'] = $headerDetails;
             $current['footer_details'] = $footerDetails;
@@ -294,6 +399,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $legacy = $dashLogo;
+            $brandColor = '';
+            if (function_exists('extractBrandColorFromLogo')) {
+                $logoForBrand = $dashLogo;
+                if ($logoForBrand === null || $logoForBrand === '') {
+                    $logoForBrand = 'assets/images/ocean-crm-logo.png';
+                }
+                $brandColor = extractBrandColorFromLogo($logoForBrand);
+                if ($brandColor === '' && function_exists('getDefaultBrandColor')) {
+                    $brandColor = getDefaultBrandColor();
+                }
+            }
             $esc = static function ($v) use ($conn) {
                 return $conn->real_escape_string((string) $v);
             };
@@ -303,6 +419,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      login_logo = '" . $esc($loginLogo) . "',
                      dashboard_logo = '" . $esc($dashLogo) . "',
                      company_logo = '" . $esc($legacy) . "',
+                     brand_color = '" . $esc($brandColor) . "',
                      favicon = '" . $esc($favicon) . "',
                      letterhead = '" . $esc($letterhead) . "',
                      inquiry_no_prefix = '" . $esc($inquiryPrefix) . "',
@@ -311,8 +428,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      employee_code_mode = '" . $esc($employeeCodeMode) . "',
                      customer_code_prefix = '" . $esc($customerCodePrefix) . "',
                      customer_code_mode = '" . $esc($customerCodeMode) . "',
+                     vendor_code_prefix = '" . $esc($vendorCodePrefix) . "',
                      quotation_no_prefix = '" . $esc($quotationPrefix) . "',
                      quotation_no_mode = '" . $esc($quotationMode) . "',
+                     sales_order_no_prefix = '" . $esc($salesOrderPrefix) . "',
+                     sales_order_no_mode = '" . $esc($salesOrderMode) . "',
+                     dispatch_no_prefix = '" . $esc($dispatchPrefix) . "',
+                     dispatch_no_mode = '" . $esc($dispatchMode) . "',
+                     packing_slip_no_prefix = '" . $esc($packingSlipPrefix) . "',
+                     packing_slip_no_mode = '" . $esc($packingSlipMode) . "',
+                     price_list_no_prefix = '" . $esc($priceListPrefix) . "',
+                     price_list_no_mode = '" . $esc($priceListMode) . "',
+                     visit_no_prefix = '" . $esc($visitPrefix) . "',
+                     visit_no_mode = '" . $esc($visitMode) . "',
+                     complain_no_prefix = '" . $esc($complainPrefix) . "',
+                     complain_no_mode = '" . $esc($complainMode) . "',
+                     purchase_order_no_prefix = '" . $esc($purchaseOrderPrefix) . "',
+                     purchase_order_no_mode = '" . $esc($purchaseOrderMode) . "',
+                     inward_no_prefix = '" . $esc($inwardPrefix) . "',
+                     inward_no_mode = '" . $esc($inwardMode) . "',
+                     stock_transfer_no_prefix = '" . $esc($stockTransferPrefix) . "',
+                     stock_transfer_no_mode = '" . $esc($stockTransferMode) . "',
+                     expense_no_prefix = '" . $esc($expensePrefix) . "',
+                     expense_no_mode = '" . $esc($expenseMode) . "',
+                     leave_no_prefix = '" . $esc($leavePrefix) . "',
+                     leave_no_mode = '" . $esc($leaveMode) . "',
                      phone_max_length = " . (int) $phoneMaxLength . ",
                      inquiry_attachment_types = '" . $esc($inquiryAttachmentTypesCsv) . "',
                      header_details = '" . $esc($headerDetails) . "',
@@ -337,8 +477,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $current['employee_code_mode'] = $employeeCodeMode;
             $current['customer_code_prefix'] = $customerCodePrefix;
             $current['customer_code_mode'] = $customerCodeMode;
+            $current['vendor_code_prefix'] = $vendorCodePrefix;
             $current['quotation_no_prefix'] = $quotationPrefix;
             $current['quotation_no_mode'] = $quotationMode;
+            $current['sales_order_no_prefix'] = $salesOrderPrefix;
+            $current['sales_order_no_mode'] = $salesOrderMode;
+            $current['dispatch_no_prefix'] = $dispatchPrefix;
+            $current['dispatch_no_mode'] = $dispatchMode;
+            $current['packing_slip_no_prefix'] = $packingSlipPrefix;
+            $current['packing_slip_no_mode'] = $packingSlipMode;
+            $current['price_list_no_prefix'] = $priceListPrefix;
+            $current['price_list_no_mode'] = $priceListMode;
+            $current['visit_no_prefix'] = $visitPrefix;
+            $current['visit_no_mode'] = $visitMode;
+            $current['complain_no_prefix'] = $complainPrefix;
+            $current['complain_no_mode'] = $complainMode;
             $current['phone_max_length'] = $phoneMaxLength;
             $current['inquiry_attachment_types'] = $inquiryAttachmentTypesArr;
             $current['header_details'] = $headerDetails;
@@ -354,7 +507,14 @@ if (isset($_GET['saved']) && $_GET['saved'] == '1') {
         "SELECT company_name, login_logo, dashboard_logo, company_logo, favicon, letterhead,
                 inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
                 customer_code_prefix, customer_code_mode,
+                vendor_code_prefix,
                 quotation_no_prefix, quotation_no_mode,
+                sales_order_no_prefix, sales_order_no_mode,
+                dispatch_no_prefix, dispatch_no_mode,
+                packing_slip_no_prefix, packing_slip_no_mode,
+                price_list_no_prefix, price_list_no_mode,
+                visit_no_prefix, visit_no_mode,
+                complain_no_prefix, complain_no_mode,
                 phone_max_length, inquiry_attachment_types, header_details, footer_details
          FROM company_settings WHERE id = 1 LIMIT 1"
     );
@@ -384,8 +544,9 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
 
 <main class="dashboard-main">
     <div class="page-toolbar">
+        <h1 class="page-form-title"><?php echo htmlspecialchars($pageTitle); ?></h1>
         <a href="dashboard.php" class="back-link">
-            <i class="fa-solid fa-arrow-left"></i> Back to Dashboard
+            <i class="fa-solid fa-arrow-left"></i> Back
         </a>
     </div>
 
@@ -421,20 +582,6 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                     </div>
                     <div class="col-md-4">
                         <div class="form-group">
-                            <label for="inquiry_no_mode">Inquiry No Mode</label>
-                            <select id="inquiry_no_mode" name="inquiry_no_mode" class="form-control js-select2">
-                                <?php $inqMode = (string) ($current['inquiry_no_mode'] ?? 'auto'); ?>
-                                <option value="auto" <?php echo $inqMode === 'auto' ? 'selected' : ''; ?>>Auto Generate</option>
-                                <option value="manual" <?php echo $inqMode === 'manual' ? 'selected' : ''; ?>>Manual</option>
-                            </select>
-                            <small class="form-help">
-                                <strong>Auto</strong> — system creates Inquiry No.<br>
-                                <strong>Manual</strong> — user enters on form.
-                            </small>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="form-group">
                             <label for="phone_max_length">Phone Max Length</label>
                             <input type="number" id="phone_max_length" name="phone_max_length" class="form-control"
                                    min="5" max="40" step="1"
@@ -459,20 +606,6 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                     </div>
                     <div class="col-md-4">
                         <div class="form-group">
-                            <label for="employee_code_mode">Employee Code Mode</label>
-                            <select id="employee_code_mode" name="employee_code_mode" class="form-control js-select2">
-                                <?php $empMode = (string) ($current['employee_code_mode'] ?? 'auto'); ?>
-                                <option value="auto" <?php echo $empMode === 'auto' ? 'selected' : ''; ?>>Auto Generate</option>
-                                <option value="manual" <?php echo $empMode === 'manual' ? 'selected' : ''; ?>>Manual</option>
-                            </select>
-                            <small class="form-help">
-                                <strong>Auto</strong> — system creates Employee Code.<br>
-                                <strong>Manual</strong> — user enters on form.
-                            </small>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="form-group">
                             <label for="customer_code_prefix">Customer Code Prefix</label>
                             <input type="text" id="customer_code_prefix" name="customer_code_prefix" class="form-control force-upper"
                                    maxlength="20"
@@ -483,18 +616,15 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                             </small>
                         </div>
                     </div>
-
                     <div class="col-md-4">
                         <div class="form-group">
-                            <label for="customer_code_mode">Customer Code Mode</label>
-                            <select id="customer_code_mode" name="customer_code_mode" class="form-control js-select2">
-                                <?php $custMode = (string) ($current['customer_code_mode'] ?? 'auto'); ?>
-                                <option value="auto" <?php echo $custMode === 'auto' ? 'selected' : ''; ?>>Auto Generate</option>
-                                <option value="manual" <?php echo $custMode === 'manual' ? 'selected' : ''; ?>>Manual</option>
-                            </select>
+                            <label for="vendor_code_prefix">Vendor Code Prefix</label>
+                            <input type="text" id="vendor_code_prefix" name="vendor_code_prefix" class="form-control force-upper"
+                                   maxlength="20"
+                                   value="<?php echo htmlspecialchars($current['vendor_code_prefix'] ?? 'VND'); ?>"
+                                   placeholder="VND">
                             <small class="form-help">
-                                <strong>Auto</strong> — system creates Customer Code.<br>
-                                <strong>Manual</strong> — user enters on form.
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['vendor_code_prefix'] ?? 'VND') . '-' . date('Y') . '-0001'); ?></strong>
                             </small>
                         </div>
                     </div>
@@ -510,17 +640,136 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                             </small>
                         </div>
                     </div>
+
                     <div class="col-md-4">
                         <div class="form-group">
-                            <label for="quotation_no_mode">Quotation No Mode</label>
-                            <select id="quotation_no_mode" name="quotation_no_mode" class="form-control js-select2">
-                                <?php $quoMode = (string) ($current['quotation_no_mode'] ?? 'auto'); ?>
-                                <option value="auto" <?php echo $quoMode === 'auto' ? 'selected' : ''; ?>>Auto Generate</option>
-                                <option value="manual" <?php echo $quoMode === 'manual' ? 'selected' : ''; ?>>Manual</option>
-                            </select>
+                            <label for="sales_order_no_prefix">Sales Order No Prefix</label>
+                            <input type="text" id="sales_order_no_prefix" name="sales_order_no_prefix" class="form-control force-upper"
+                                   maxlength="20"
+                                   value="<?php echo htmlspecialchars($current['sales_order_no_prefix'] ?? 'SO'); ?>"
+                                   placeholder="SO">
                             <small class="form-help">
-                                <strong>Auto</strong> — system creates Quotation No.<br>
-                                <strong>Manual</strong> — user enters on form.
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['sales_order_no_prefix'] ?? 'SO') . '-' . date('Y') . '-0001'); ?></strong>
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="dispatch_no_prefix">Dispatch No Prefix</label>
+                            <input type="text" id="dispatch_no_prefix" name="dispatch_no_prefix" class="form-control force-upper"
+                                   maxlength="20"
+                                   value="<?php echo htmlspecialchars($current['dispatch_no_prefix'] ?? 'DSP'); ?>"
+                                   placeholder="DSP">
+                            <small class="form-help">
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['dispatch_no_prefix'] ?? 'DSP') . '-' . date('Y') . '-0001'); ?></strong>
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="packing_slip_no_prefix">Packing Slip No Prefix</label>
+                            <input type="text" id="packing_slip_no_prefix" name="packing_slip_no_prefix" class="form-control force-upper"
+                                   maxlength="20"
+                                   value="<?php echo htmlspecialchars($current['packing_slip_no_prefix'] ?? 'PK'); ?>"
+                                   placeholder="PK">
+                            <small class="form-help">
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['packing_slip_no_prefix'] ?? 'PK') . '-' . date('Y') . '-0001'); ?></strong>
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="price_list_no_prefix">Price List No Prefix</label>
+                            <input type="text" id="price_list_no_prefix" name="price_list_no_prefix" class="form-control force-upper"
+                                   maxlength="20"
+                                   value="<?php echo htmlspecialchars($current['price_list_no_prefix'] ?? 'PL'); ?>"
+                                   placeholder="PL">
+                            <small class="form-help">
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['price_list_no_prefix'] ?? 'PL') . '-' . date('Y') . '-0001'); ?></strong>
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="visit_no_prefix">Visit No Prefix</label>
+                            <input type="text" id="visit_no_prefix" name="visit_no_prefix" class="form-control force-upper"
+                                   maxlength="20"
+                                   value="<?php echo htmlspecialchars($current['visit_no_prefix'] ?? 'VT'); ?>"
+                                   placeholder="VT">
+                            <small class="form-help">
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['visit_no_prefix'] ?? 'VT') . '-' . date('Y') . '-0001'); ?></strong>
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="complain_no_prefix">Complain No Prefix</label>
+                            <input type="text" id="complain_no_prefix" name="complain_no_prefix" class="form-control force-upper"
+                                   maxlength="20"
+                                   value="<?php echo htmlspecialchars($current['complain_no_prefix'] ?? 'CMP'); ?>"
+                                   placeholder="CMP">
+                            <small class="form-help">
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['complain_no_prefix'] ?? 'CMP') . '-' . date('Y') . '-0001'); ?></strong>
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="purchase_order_no_prefix">Purchase Order No Prefix</label>
+                            <input type="text" id="purchase_order_no_prefix" name="purchase_order_no_prefix" class="form-control force-upper"
+                                   maxlength="20"
+                                   value="<?php echo htmlspecialchars($current['purchase_order_no_prefix'] ?? 'PO'); ?>"
+                                   placeholder="PO">
+                            <small class="form-help">
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['purchase_order_no_prefix'] ?? 'PO') . '-' . date('Y') . '-0001'); ?></strong>
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="inward_no_prefix">Inward No Prefix</label>
+                            <input type="text" id="inward_no_prefix" name="inward_no_prefix" class="form-control force-upper"
+                                   maxlength="20"
+                                   value="<?php echo htmlspecialchars($current['inward_no_prefix'] ?? 'INW'); ?>"
+                                   placeholder="INW">
+                            <small class="form-help">
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['inward_no_prefix'] ?? 'INW') . '-' . date('Y') . '-0001'); ?></strong>
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="stock_transfer_no_prefix">Stock Transfer No Prefix</label>
+                            <input type="text" id="stock_transfer_no_prefix" name="stock_transfer_no_prefix" class="form-control force-upper"
+                                   maxlength="20"
+                                   value="<?php echo htmlspecialchars($current['stock_transfer_no_prefix'] ?? 'ST'); ?>"
+                                   placeholder="ST">
+                            <small class="form-help">
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['stock_transfer_no_prefix'] ?? 'ST') . '-' . date('Y') . '-0001'); ?></strong>
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="expense_no_prefix">Expense No Prefix</label>
+                            <input type="text" id="expense_no_prefix" name="expense_no_prefix" class="form-control force-upper"
+                                   maxlength="20"
+                                   value="<?php echo htmlspecialchars($current['expense_no_prefix'] ?? 'EXP'); ?>"
+                                   placeholder="EXP">
+                            <small class="form-help">
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['expense_no_prefix'] ?? 'EXP') . '-' . date('Y') . '-0001'); ?></strong>
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="leave_no_prefix">Leave No Prefix</label>
+                            <input type="text" id="leave_no_prefix" name="leave_no_prefix" class="form-control force-upper"
+                                   maxlength="20"
+                                   value="<?php echo htmlspecialchars($current['leave_no_prefix'] ?? 'LV'); ?>"
+                                   placeholder="LV">
+                            <small class="form-help">
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['leave_no_prefix'] ?? 'LV') . '-' . date('Y') . '-0001'); ?></strong>
                             </small>
                         </div>
                     </div>

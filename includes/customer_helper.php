@@ -130,10 +130,14 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
     $id = (int) $id;
     $userId = (int) $userId;
     $customerTypeId = (int) ($data['customer_type_id'] ?? 0);
+    $priceListId = (int) ($data['price_list_id'] ?? 0);
     $customerName = trim((string) ($data['customer_name'] ?? ''));
     $companyName = trim((string) ($data['company_name'] ?? ''));
     $contactPerson = trim((string) ($data['contact_person'] ?? ''));
-    $gstin = strtoupper(trim((string) ($data['gstin'] ?? '')));
+    if (!function_exists('normalizeGstin')) {
+        require_once __DIR__ . '/gstin_helper.php';
+    }
+    $gstin = normalizeGstin($data['gstin'] ?? '');
     $email = trim((string) ($data['email'] ?? ''));
     $phone = trim((string) ($data['phone'] ?? ''));
     $whatsapp = trim((string) ($data['whatsapp'] ?? ''));
@@ -149,6 +153,10 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
 
     if ($customerName === '') {
         return ['ok' => false, 'error' => 'Customer Name is required.', 'id' => $id];
+    }
+    $gstinErr = gstinValidationError($gstin);
+    if ($gstinErr !== '') {
+        return ['ok' => false, 'error' => $gstinErr, 'id' => $id];
     }
 
     if (!function_exists('getInquiryPhoneMaxLength')) {
@@ -201,8 +209,10 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
         $sq = static function ($s) use ($conn) {
             return "'" . $conn->real_escape_string((string) $s) . "'";
         };
+        $hasPlCol = in_array('price_list_id', dbTableColumns($conn, 'customers'), true);
         $sql = 'UPDATE customers SET customer_code=' . $sq($customerCode)
             . ', customer_type_id=' . (int) $customerTypeId
+            . ($hasPlCol ? (', price_list_id=' . (int) $priceListId) : '')
             . ', customer_name=' . $sq($customerName)
             . ', company_name=' . $sq($companyName)
             . ', contact_person=' . $sq($contactPerson)
@@ -240,14 +250,17 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
     $sq = static function ($s) use ($conn) {
         return "'" . $conn->real_escape_string((string) $s) . "'";
     };
-    $sql = 'INSERT INTO customers
-         (customer_code, customer_type_id, customer_name, company_name, contact_person, gstin,
+    $hasPlCol = in_array('price_list_id', dbTableColumns($conn, 'customers'), true);
+    $insertCols = 'customer_code, customer_type_id'
+        . ($hasPlCol ? ', price_list_id' : '')
+        . ', customer_name, company_name, contact_person, gstin,
           email, phone, whatsapp, country_id, state_id, city_id, area_id, address,
           billing_address, shipping_address, remarks,
-          inquiry_id, created_by, updated_by, status)
-         VALUES ('
+          inquiry_id, created_by, updated_by, status';
+    $sql = 'INSERT INTO customers (' . $insertCols . ') VALUES ('
         . $sq($customerCode) . ','
         . (int) $customerTypeId . ','
+        . ($hasPlCol ? ((int) $priceListId . ',') : '')
         . $sq($customerName) . ','
         . $sq($companyName) . ','
         . $sq($contactPerson) . ','
@@ -565,7 +578,6 @@ function customerAjaxListJson()
             $viewUrl = app_url('customers/view.php?id=' . $id);
             $editUrl = app_url('customers/edit.php?id=' . $id);
             $delUrl = app_url('customers/delete.php?id=' . $id);
-            $restoreUrl = app_url('customers/restore.php?id=' . $id);
 
             $typeName = $typesMap[(int) ($row['customer_type_id'] ?? 0)] ?? '';
             $cityName = $cities[(int) ($row['city_id'] ?? 0)] ?? '';
@@ -585,13 +597,6 @@ function customerAjaxListJson()
                     $menuItems .= '<a href="' . htmlspecialchars($delUrl) . '" class="crm-action-item is-danger btn-delete" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
                         . '<i class="fa-solid fa-trash"></i><span>Delete</span></a>';
                 }
-            } else {
-                $menuItems .= '<span class="crm-action-item is-muted" role="menuitem">'
-                    . '<i class="fa-solid fa-ban"></i><span>Inactive</span></span>';
-                if ($canDelete) {
-                    $menuItems .= '<a href="' . htmlspecialchars($restoreUrl) . '" class="crm-action-item is-success btn-restore" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
-                        . '<i class="fa-solid fa-rotate-left"></i><span>Restore</span></a>';
-                }
             }
 
             if ($menuItems === '') {
@@ -603,6 +608,15 @@ function customerAjaxListJson()
                     . '<div class="crm-action-dropdown" role="menu" hidden>' . $menuItems . '</div></div>';
             }
 
+            if (!function_exists('crmRecordStatusToggleHtml')) {
+                require_once __DIR__ . '/record_status_helper.php';
+            }
+            $recordStatusCell = crmRecordStatusToggleHtml($id, $isActive, [
+                'can_toggle' => $canDelete,
+                'activate_url' => app_url('customers/restore.php?id=' . $id),
+                'deactivate_url' => app_url('customers/delete.php?id=' . $id),
+            ]);
+
             $data[] = [
                 '<span class="crm-sr">' . ($sr++) . '</span>',
                 '<span class="code-badge">' . htmlspecialchars((string) $row['customer_code']) . '</span>',
@@ -611,6 +625,7 @@ function customerAjaxListJson()
                 htmlspecialchars((string) (($row['company_name'] ?? '') !== '' ? $row['company_name'] : '—')),
                 htmlspecialchars((string) (($row['phone'] ?? '') !== '' ? $row['phone'] : '—')),
                 htmlspecialchars((string) ($cityName !== '' ? $cityName : '—')),
+                $recordStatusCell,
                 $actions,
             ];
     }

@@ -30,14 +30,104 @@ if ($id > 0) {
 
 $data = collectMasterPostData($master, $_POST);
 
+$conn = getDBConnection();
+
+// Expense subcategory — normalize type-specific amounts
+if (($master['key'] ?? '') === 'expense_subcategories') {
+    $etype = strtolower(trim((string) ($data['expense_type'] ?? 'general')));
+    if (!in_array($etype, ['general', 'kilometer', 'food'], true)) {
+        $etype = 'general';
+    }
+    $data['expense_type'] = $etype;
+    $data['is_image_required'] = !empty($data['is_image_required']) ? 1 : 0;
+    if ($etype === 'general') {
+        $data['per_km_rate'] = 0;
+        $data['fix_amount'] = 0;
+    } elseif ($etype === 'kilometer') {
+        $data['min_amount'] = 0;
+        $data['max_amount'] = 0;
+        $data['fix_amount'] = 0;
+    } else { // food
+        $data['min_amount'] = 0;
+        $data['max_amount'] = 0;
+        $data['per_km_rate'] = 0;
+    }
+}
+
 // Auto-fill gst_rate from product_tax_id for products master
 if (!empty($data['product_tax_id'])) {
-    $conn = getDBConnection();
     $taxRow = $conn->query("SELECT rate FROM master_product_tax WHERE id = " . (int) $data['product_tax_id'])->fetch_assoc();
     $data['gst_rate'] = $taxRow ? (float) $taxRow['rate'] : 0;
 }
 
-$error = validateMasterData($master, $data);
+// Sync order unit → display_unit_id + legacy `unit` text (SO/quotation use this)
+if (($master['key'] ?? '') === 'products' && !empty($data['order_unit_id'])) {
+    $orderUnitId = (int) $data['order_unit_id'];
+    $data['display_unit_id'] = $orderUnitId;
+    $uRes = $conn->query('SELECT name FROM master_units WHERE id = ' . $orderUnitId . " AND status = 'active' LIMIT 1");
+    if ($uRes && ($uRow = $uRes->fetch_assoc())) {
+        $data['unit'] = trim((string) ($uRow['name'] ?? ''));
+    }
+}
+
+// Product attachment upload (no company field)
+foreach ($master['fields'] as $field) {
+    if (($field['type'] ?? '') !== 'file') {
+        continue;
+    }
+    $fname = (string) ($field['name'] ?? '');
+    if ($fname === '' || empty($_FILES[$fname]) || !is_array($_FILES[$fname])) {
+        continue;
+    }
+    $file = $_FILES[$fname];
+    if ((int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        continue;
+    }
+    if ((int) ($file['error'] ?? 0) !== UPLOAD_ERR_OK) {
+        $error = 'Attachment upload failed.';
+        if ($ajax) {
+            jsonResponse(['ok' => false, 'message' => $error], 422);
+        }
+        die(htmlspecialchars($error));
+    }
+    $orig = (string) ($file['name'] ?? '');
+    $ext = strtolower(pathinfo($orig, PATHINFO_EXTENSION));
+    $allowed = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+    if ($ext === '' || !in_array($ext, $allowed, true)) {
+        $error = 'Attachment type not allowed. Use: ' . implode(', ', $allowed);
+        if ($ajax) {
+            jsonResponse(['ok' => false, 'message' => $error], 422);
+        }
+        die(htmlspecialchars($error));
+    }
+    $dirRel = 'uploads/products';
+    $dirAbs = __DIR__ . '/../../' . $dirRel;
+    if (!is_dir($dirAbs)) {
+        @mkdir($dirAbs, 0775, true);
+    }
+    $safe = 'prod_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+    $destAbs = $dirAbs . '/' . $safe;
+    if (!move_uploaded_file((string) $file['tmp_name'], $destAbs)) {
+        $error = 'Could not save attachment.';
+        if ($ajax) {
+            jsonResponse(['ok' => false, 'message' => $error], 500);
+        }
+        die(htmlspecialchars($error));
+    }
+    $data[$fname] = $dirRel . '/' . $safe;
+}
+
+$error = validateMasterData($master, $data, $id);
+if ($error === '' && ($master['key'] ?? '') === 'products') {
+    $error = validateProductVariantsGrid($_POST);
+}
+if ($error === '' && ($master['key'] ?? '') === 'expense_subcategories') {
+    $empIds = $_POST['employee_ids'] ?? [];
+    if (!is_array($empIds)) {
+        $empIds = $empIds !== '' && $empIds !== null ? [$empIds] : [];
+    }
+    $error = validateExpenseSubcategoryEmployees($data, $empIds, $id);
+}
 
 if ($error !== '') {
     if ($ajax) {
@@ -56,8 +146,33 @@ if (!$result['ok']) {
     die(htmlspecialchars($msg) . ' <a href="javascript:history.back()">Go Back</a>');
 }
 
+if (($master['key'] ?? '') === 'expense_subcategories' && function_exists('saveExpenseSubcategoryEmployees')) {
+    $empIds = $_POST['employee_ids'] ?? [];
+    if (!is_array($empIds)) {
+        $empIds = $empIds !== '' && $empIds !== null ? [$empIds] : [];
+    }
+    saveExpenseSubcategoryEmployees((int) ($result['id'] ?? 0), $empIds);
+}
+
 if (($master['key'] ?? '') === 'products' && function_exists('saveProductVariantsGrid')) {
-    saveProductVariantsGrid(getDBConnection(), (int) ($result['id'] ?? 0), $_POST);
+    $savedProductId = (int) ($result['id'] ?? 0);
+    saveProductVariantsGrid($conn, $savedProductId, $_POST);
+    // Sync product code/price from first active variant for SO/quotation fallbacks
+    if ($savedProductId > 0) {
+        $vFirst = $conn->query(
+            'SELECT code, price FROM master_product_variants
+             WHERE product_id = ' . $savedProductId . " AND status = 'active'
+             ORDER BY sort_order ASC, id ASC LIMIT 1"
+        );
+        if ($vFirst && ($vr = $vFirst->fetch_assoc())) {
+            $codeEsc = $conn->real_escape_string(trim((string) ($vr['code'] ?? '')));
+            $priceSql = number_format((float) ($vr['price'] ?? 0), 2, '.', '');
+            $conn->query(
+                "UPDATE master_products SET code = '{$codeEsc}', price = {$priceSql}, updated_by = " . (int) auditUserId()
+                . ' WHERE id = ' . $savedProductId
+            );
+        }
+    }
 }
 
 $msgKey = $id > 0 ? 'updated' : 'added';

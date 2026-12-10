@@ -30,6 +30,7 @@ $colKeys = ['sr'];
 foreach ($master['list_columns'] as $col) {
     $colKeys[] = $col['key'];
 }
+$colKeys[] = 'status';
 $colKeys[] = 'action';
 $actionColIndex = count($colKeys) - 1;
 
@@ -113,7 +114,7 @@ foreach (getActiveMasterRows('products', 'name ASC') as $r) {
 
     <div class="list-header">
         <div class="master-list-title">
-            <div class="master-list-icon" style="--master-icon-bg: <?php echo htmlspecialchars($master['color']); ?>;">
+            <div class="master-list-icon">
                 <i class="fa-solid <?php echo htmlspecialchars($master['icon']); ?>"></i>
             </div>
             <div>
@@ -187,15 +188,16 @@ foreach (getActiveMasterRows('products', 'name ASC') as $r) {
     </div>
     <?php endif; ?>
 
-    <div class="data-card data-card-pad">
-        <div class="table-wrap">
-            <table id="mastersTable" class="display data-table crm-dt-table nowrap w-full">
+    <div class="data-card data-card-pad crm-dt-shell">
+        <div class="table-wrap crm-dt-wrap">
+            <table id="mastersTable" class="display data-table crm-dt-table w-full<?php echo !empty($master['list_class']) ? ' ' . htmlspecialchars((string) $master['list_class']) : ''; ?>">
                 <thead>
                     <tr>
                         <th>Sr.</th>
                         <?php foreach ($master['list_columns'] as $col): ?>
                             <th><?php echo htmlspecialchars($col['label']); ?></th>
                         <?php endforeach; ?>
+                        <th>Status</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -221,12 +223,16 @@ foreach (getActiveMasterRows('products', 'name ASC') as $r) {
     window.LOCATION_OPTIONS_URL = <?php echo json_encode(app_url('api/location/options.php')); ?>;
     window.MASTER_CAN_DELETE = <?php echo !empty($canMasterDelete) ? 'true' : 'false'; ?>;
     window.MASTER_KEY = <?php echo json_encode((string) ($master['key'] ?? '')); ?>;
+    window.MASTER_SORTABLE = <?php echo !empty($master['sortable']) && !empty($canMasterEdit) ? 'true' : 'false'; ?>;
+    window.MASTER_REORDER_URL = <?php echo json_encode(app_url('masters/ajax_reorder.php')); ?>;
+    window.MASTER_STATUS_URL = <?php echo json_encode(app_url('masters/ajax_status.php?key=' . rawurlencode((string) ($master['key'] ?? '')))); ?>;
 </script>
 <?php
 $extraJs = [
     'https://code.jquery.com/jquery-3.7.1.min.js',
     'https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
+    'https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js',
     'assets/js/location_cascade.js',
     'assets/js/masters_list.js',
 ];

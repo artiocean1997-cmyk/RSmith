@@ -400,7 +400,7 @@ $assignUsers = getInquiryUserOptions();
             </button>
         </div>
         <div class="fu-modal-info" id="fuRespInfo"></div>
-        <formid="fuResponseForm" autocomplete="off" class="p-16">
+        <form id="fuResponseForm" autocomplete="off" class="p-16">
             <input type="hidden" name="action" value="add_response">
             <input type="hidden" name="inquiry_id" id="fuRespInquiryId" value="0">
             <input type="hidden" name="id" id="fuRespFuId" value="0">

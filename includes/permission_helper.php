@@ -782,8 +782,9 @@ function getStaffUserById($id)
     ensureRoleTables();
     $conn = getDBConnection();
     $res = $conn->query(
-        "SELECT id, username, password, full_name, employee_code, email, phone, department_id, role_id, reports_to,
-                designation_id, country_id, state_id, city_id, area_id, address, status, employee_id
+        "SELECT id, username, password, suggested_password, full_name, employee_code, email, phone,
+                department_id, role_id, reports_to, designation_id, country_id, state_id, city_id, area_id,
+                address, status, employee_id
          FROM users
          WHERE id = " . (int) $id . ' AND (employee_id IS NULL OR employee_id = 0)
          LIMIT 1'
@@ -958,7 +959,25 @@ function saveStaffUser(array $data, $id = 0)
                  status = '{$statusEsc}', updated_by = " . (int) $actorId;
 
     if ($id > 0) {
+        // Never re-hash an existing bcrypt/argon hash pasted back from the edit form.
+        if ($password !== '' && function_exists('looksLikePasswordHash') && looksLikePasswordHash($password)) {
+            $password = '';
+        }
+        $updatePassword = false;
         if ($password !== '') {
+            $curHash = '';
+            $hashRes = $conn->query('SELECT password FROM users WHERE id = ' . (int) $id . ' LIMIT 1');
+            if ($hashRes && ($hr = $hashRes->fetch_assoc())) {
+                $curHash = (string) ($hr['password'] ?? '');
+            }
+            // Same plain password already stored — skip re-hash to avoid needless churn.
+            if ($curHash !== '' && password_verify($password, $curHash)) {
+                $updatePassword = false;
+            } else {
+                $updatePassword = true;
+            }
+        }
+        if ($updatePassword) {
             $sugSql = '';
             if (strtolower($username) !== 'admin' && function_exists('generateSuggestedPassword')) {
                 $sugSql = ", suggested_password = '" . $esc(generateSuggestedPassword($password)) . "'";

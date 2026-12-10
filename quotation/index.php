@@ -117,6 +117,7 @@ if (isset($_GET['msg'])) {
                         <th>Items</th>
                         <th>GST Amt</th>
                         <th>Total</th>
+                        <th>Status</th>
                         <th>Action</th>
                     </tr>
                 </thead>

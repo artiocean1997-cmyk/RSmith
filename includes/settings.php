@@ -40,12 +40,36 @@ function getCompanySettings()
         'employee_code_mode'   => 'auto',
         'customer_code_prefix' => 'CUST',
         'customer_code_mode'   => 'auto',
+        'vendor_code_prefix'   => 'VND',
         'quotation_no_prefix'  => 'QT',
         'quotation_no_mode'    => 'auto',
+        'sales_order_no_prefix'  => 'SO',
+        'sales_order_no_mode'    => 'auto',
+        'dispatch_no_prefix'     => 'DSP',
+        'dispatch_no_mode'       => 'auto',
+        'packing_slip_no_prefix' => 'PK',
+        'packing_slip_no_mode'   => 'auto',
+        'price_list_no_prefix'   => 'PL',
+        'price_list_no_mode'     => 'auto',
+        'visit_no_prefix'        => 'VT',
+        'visit_no_mode'          => 'auto',
+        'complain_no_prefix'     => 'CMP',
+        'complain_no_mode'       => 'auto',
+        'purchase_order_no_prefix' => 'PO',
+        'purchase_order_no_mode'   => 'auto',
+        'inward_no_prefix'         => 'INW',
+        'inward_no_mode'           => 'auto',
+        'stock_transfer_no_prefix' => 'ST',
+        'stock_transfer_no_mode'   => 'auto',
+        'expense_no_prefix'        => 'EXP',
+        'expense_no_mode'          => 'auto',
+        'leave_no_prefix'          => 'LV',
+        'leave_no_mode'            => 'auto',
         'phone_max_length'         => 15,
         'inquiry_attachment_types' => 'jpg,jpeg,png,webp,pdf',
         'header_details'           => '',
         'footer_details'           => '',
+        'brand_color'              => '',
     ];
 
     $conn = @getDBConnection();
@@ -59,8 +83,21 @@ function getCompanySettings()
         "SELECT company_name, company_logo, login_logo, dashboard_logo, favicon, letterhead,
                 inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
                 customer_code_prefix, customer_code_mode,
+                vendor_code_prefix,
                 quotation_no_prefix, quotation_no_mode,
-                phone_max_length, inquiry_attachment_types, header_details, footer_details
+                sales_order_no_prefix, sales_order_no_mode,
+                dispatch_no_prefix, dispatch_no_mode,
+                packing_slip_no_prefix, packing_slip_no_mode,
+                price_list_no_prefix, price_list_no_mode,
+                visit_no_prefix, visit_no_mode,
+                complain_no_prefix, complain_no_mode,
+                purchase_order_no_prefix, purchase_order_no_mode,
+                inward_no_prefix, inward_no_mode,
+                stock_transfer_no_prefix, stock_transfer_no_mode,
+                expense_no_prefix, expense_no_mode,
+                leave_no_prefix, leave_no_mode,
+                phone_max_length, inquiry_attachment_types, header_details, footer_details,
+                brand_color
          FROM company_settings WHERE id = 1 LIMIT 1"
     );
 
@@ -100,11 +137,34 @@ function getCompanySettings()
         $settings['customer_code_prefix'] = $custPrefix !== '' ? $custPrefix : 'CUST';
         $custMode = strtolower(trim((string) ($row['customer_code_mode'] ?? 'auto')));
         $settings['customer_code_mode'] = in_array($custMode, ['auto', 'manual'], true) ? $custMode : 'auto';
+        $vndPrefix = strtoupper(trim((string) ($row['vendor_code_prefix'] ?? 'VND')));
+        $vndPrefix = preg_replace('/[^A-Z0-9_-]/', '', $vndPrefix);
+        $settings['vendor_code_prefix'] = $vndPrefix !== '' ? $vndPrefix : 'VND';
         $quoPrefix = strtoupper(trim((string) ($row['quotation_no_prefix'] ?? 'QT')));
         $quoPrefix = preg_replace('/[^A-Z0-9_-]/', '', $quoPrefix);
         $settings['quotation_no_prefix'] = $quoPrefix !== '' ? $quoPrefix : 'QT';
         $quoMode = strtolower(trim((string) ($row['quotation_no_mode'] ?? 'auto')));
         $settings['quotation_no_mode'] = in_array($quoMode, ['auto', 'manual'], true) ? $quoMode : 'auto';
+        $docNumDefaults = [
+            'sales_order_no' => 'SO',
+            'dispatch_no' => 'DSP',
+            'packing_slip_no' => 'PK',
+            'price_list_no' => 'PL',
+            'visit_no' => 'VT',
+            'complain_no' => 'CMP',
+            'purchase_order_no' => 'PO',
+            'inward_no' => 'INW',
+            'stock_transfer_no' => 'ST',
+            'expense_no' => 'EXP',
+            'leave_no' => 'LV',
+        ];
+        foreach ($docNumDefaults as $docKey => $docDef) {
+            $pfx = strtoupper(trim((string) ($row[$docKey . '_prefix'] ?? $docDef)));
+            $pfx = preg_replace('/[^A-Z0-9_-]/', '', $pfx);
+            $settings[$docKey . '_prefix'] = $pfx !== '' ? $pfx : $docDef;
+            $mode = strtolower(trim((string) ($row[$docKey . '_mode'] ?? 'auto')));
+            $settings[$docKey . '_mode'] = in_array($mode, ['auto', 'manual'], true) ? $mode : 'auto';
+        }
         $phoneMax = (int) ($row['phone_max_length'] ?? 15);
         if ($phoneMax < 5) {
             $phoneMax = 5;
@@ -116,6 +176,8 @@ function getCompanySettings()
         $settings['inquiry_attachment_types'] = implode(',', normalizeInquiryAttachmentTypes($row['inquiry_attachment_types'] ?? ''));
         $settings['header_details'] = trim((string) ($row['header_details'] ?? ''));
         $settings['footer_details'] = trim((string) ($row['footer_details'] ?? ''));
+        $bc = normalizeBrandColorHex($row['brand_color'] ?? '');
+        $settings['brand_color'] = $bc;
     }
 
     return $settings;
@@ -188,7 +250,7 @@ function getInquiryNoMode()
 
 function isInquiryNoAuto()
 {
-    return getInquiryNoMode() === 'auto';
+    return true;
 }
 
 /**
@@ -214,7 +276,7 @@ function getEmployeeCodeMode()
 
 function isEmployeeCodeAuto()
 {
-    return getEmployeeCodeMode() === 'auto';
+    return true;
 }
 
 /**
@@ -240,7 +302,23 @@ function getCustomerCodeMode()
 
 function isCustomerCodeAuto()
 {
-    return getCustomerCodeMode() === 'auto';
+    return true;
+}
+
+/**
+ * Vendor code prefix (e.g. VND → VND-2026-0001)
+ */
+function getVendorCodePrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['vendor_code_prefix'] ?? 'VND')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'VND';
+}
+
+function isVendorCodeAuto()
+{
+    return true;
 }
 
 /**
@@ -266,7 +344,157 @@ function getQuotationNoMode()
 
 function isQuotationNoAuto()
 {
-    return getQuotationNoMode() === 'auto';
+    return true;
+}
+
+function getSalesOrderNoPrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['sales_order_no_prefix'] ?? 'SO')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'SO';
+}
+
+function getSalesOrderNoMode()
+{
+    $settings = getCompanySettings();
+    $mode = strtolower(trim((string) ($settings['sales_order_no_mode'] ?? 'auto')));
+    return in_array($mode, ['auto', 'manual'], true) ? $mode : 'auto';
+}
+
+function isSalesOrderNoAuto()
+{
+    return true;
+}
+
+function getDispatchNoPrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['dispatch_no_prefix'] ?? 'DSP')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'DSP';
+}
+
+function isDispatchNoAuto()
+{
+    return true;
+}
+
+function getPackingSlipNoPrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['packing_slip_no_prefix'] ?? 'PK')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'PK';
+}
+
+function isPackingSlipNoAuto()
+{
+    return true;
+}
+
+function getPriceListNoPrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['price_list_no_prefix'] ?? 'PL')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'PL';
+}
+
+function isPriceListNoAuto()
+{
+    return true;
+}
+
+function getVisitNoPrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['visit_no_prefix'] ?? 'VT')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'VT';
+}
+
+function isVisitNoAuto()
+{
+    return true;
+}
+
+function getComplainNoPrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['complain_no_prefix'] ?? 'CMP')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'CMP';
+}
+
+function isComplainNoAuto()
+{
+    return true;
+}
+
+function getPurchaseOrderNoPrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['purchase_order_no_prefix'] ?? 'PO')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'PO';
+}
+
+function isPurchaseOrderNoAuto()
+{
+    return true;
+}
+
+function getInwardNoPrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['inward_no_prefix'] ?? 'INW')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'INW';
+}
+
+function isInwardNoAuto()
+{
+    return true;
+}
+
+function getStockTransferNoPrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['stock_transfer_no_prefix'] ?? 'ST')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'ST';
+}
+
+function isStockTransferNoAuto()
+{
+    return true;
+}
+
+function getExpenseNoPrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['expense_no_prefix'] ?? 'EXP')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'EXP';
+}
+
+function isExpenseNoAuto()
+{
+    return true;
+}
+
+function getLeaveNoPrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['leave_no_prefix'] ?? 'LV')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'LV';
+}
+
+function isLeaveNoAuto()
+{
+    return true;
 }
 
 /**
@@ -469,4 +697,300 @@ function isCustomLogo($path)
     return !empty($path)
         && !in_array($path, $defaults, true)
         && file_exists(__DIR__ . '/../' . $path);
+}
+
+/**
+ * Normalize #RRGGBB brand color.
+ */
+function normalizeBrandColorHex($hex)
+{
+    $hex = trim((string) $hex);
+    if ($hex === '') {
+        return '';
+    }
+    if ($hex[0] !== '#') {
+        $hex = '#' . $hex;
+    }
+    if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $hex)) {
+        return '';
+    }
+    return strtolower($hex);
+}
+
+/**
+ * Default brand fallback (R-Smith orange / company.php).
+ */
+function getDefaultBrandColor()
+{
+    if (defined('COMPANY_BRAND_COLOR')) {
+        $c = normalizeBrandColorHex(COMPANY_BRAND_COLOR);
+        if ($c !== '') {
+            return $c;
+        }
+    }
+    return '#ea5e20';
+}
+
+/**
+ * Resolve absolute filesystem path for a relative logo path.
+ */
+function resolveCompanyAssetPath($relativePath)
+{
+    $relativePath = ltrim(str_replace('\\', '/', (string) $relativePath), '/');
+    if ($relativePath === '') {
+        return '';
+    }
+    $abs = realpath(__DIR__ . '/../' . $relativePath);
+    if ($abs === false || !is_file($abs)) {
+        $abs = __DIR__ . '/../' . $relativePath;
+        if (!is_file($abs)) {
+            return '';
+        }
+    }
+    return $abs;
+}
+
+/**
+ * Extract dominant saturated brand color from a logo image (png/jpg/webp/gif).
+ */
+function extractBrandColorFromLogo($relativePath)
+{
+    $abs = resolveCompanyAssetPath($relativePath);
+    if ($abs === '' || !function_exists('imagecreatetruecolor')) {
+        return '';
+    }
+
+    $ext = strtolower(pathinfo($abs, PATHINFO_EXTENSION));
+    $im = null;
+    if ($ext === 'png' && function_exists('imagecreatefrompng')) {
+        $im = @imagecreatefrompng($abs);
+    } elseif (($ext === 'jpg' || $ext === 'jpeg') && function_exists('imagecreatefromjpeg')) {
+        $im = @imagecreatefromjpeg($abs);
+    } elseif ($ext === 'webp' && function_exists('imagecreatefromwebp')) {
+        $im = @imagecreatefromwebp($abs);
+    } elseif ($ext === 'gif' && function_exists('imagecreatefromgif')) {
+        $im = @imagecreatefromgif($abs);
+    }
+    if (!$im) {
+        return '';
+    }
+
+    $w = imagesx($im);
+    $h = imagesy($im);
+    if ($w < 2 || $h < 2) {
+        imagedestroy($im);
+        return '';
+    }
+
+    $step = max(1, (int) floor(min($w, $h) / 80));
+    $buckets = [];
+    for ($y = 0; $y < $h; $y += $step) {
+        for ($x = 0; $x < $w; $x += $step) {
+            $rgba = imagecolorat($im, $x, $y);
+            $a = ($rgba >> 24) & 0x7F;
+            if ($a > 40) {
+                continue;
+            }
+            $r = ($rgba >> 16) & 0xFF;
+            $g = ($rgba >> 8) & 0xFF;
+            $b = $rgba & 0xFF;
+
+            // Skip near-black / near-white / gray
+            if ($r < 35 && $g < 35 && $b < 35) {
+                continue;
+            }
+            if ($r > 235 && $g > 235 && $b > 235) {
+                continue;
+            }
+            $max = max($r, $g, $b);
+            $min = min($r, $g, $b);
+            if (($max - $min) < 35) {
+                continue;
+            }
+
+            $rq = (int) (round($r / 12) * 12);
+            $gq = (int) (round($g / 12) * 12);
+            $bq = (int) (round($b / 12) * 12);
+            $key = $rq . ':' . $gq . ':' . $bq;
+            if (!isset($buckets[$key])) {
+                $buckets[$key] = ['n' => 0, 'r' => 0, 'g' => 0, 'b' => 0, 'sat' => 0];
+            }
+            $buckets[$key]['n']++;
+            $buckets[$key]['r'] += $r;
+            $buckets[$key]['g'] += $g;
+            $buckets[$key]['b'] += $b;
+            $buckets[$key]['sat'] += ($max - $min);
+        }
+    }
+    imagedestroy($im);
+
+    if ($buckets === []) {
+        return '';
+    }
+
+    $best = null;
+    $bestScore = -1;
+    foreach ($buckets as $c) {
+        $score = ($c['n'] * 1.0) + ($c['sat'] / max(1, $c['n'])) * 0.35;
+        if ($score > $bestScore) {
+            $bestScore = $score;
+            $best = $c;
+        }
+    }
+    if (!$best || $best['n'] < 1) {
+        return '';
+    }
+
+    $r = (int) round($best['r'] / $best['n']);
+    $g = (int) round($best['g'] / $best['n']);
+    $b = (int) round($best['b'] / $best['n']);
+    return sprintf('#%02x%02x%02x', $r, $g, $b);
+}
+
+/**
+ * Mix hex color toward white ($amount 0..1).
+ */
+function mixBrandColorTowardWhite($hex, $amount)
+{
+    $hex = normalizeBrandColorHex($hex);
+    if ($hex === '') {
+        return '#ffffff';
+    }
+    $amount = max(0, min(1, (float) $amount));
+    $r = hexdec(substr($hex, 1, 2));
+    $g = hexdec(substr($hex, 3, 2));
+    $b = hexdec(substr($hex, 5, 2));
+    $r = (int) round($r + (255 - $r) * $amount);
+    $g = (int) round($g + (255 - $g) * $amount);
+    $b = (int) round($b + (255 - $b) * $amount);
+    return sprintf('#%02x%02x%02x', $r, $g, $b);
+}
+
+/**
+ * Darken hex color by ratio 0..1.
+ */
+function darkenBrandColor($hex, $amount)
+{
+    $hex = normalizeBrandColorHex($hex);
+    if ($hex === '') {
+        return getDefaultBrandColor();
+    }
+    $amount = max(0, min(1, (float) $amount));
+    $r = (int) round(hexdec(substr($hex, 1, 2)) * (1 - $amount));
+    $g = (int) round(hexdec(substr($hex, 3, 2)) * (1 - $amount));
+    $b = (int) round(hexdec(substr($hex, 5, 2)) * (1 - $amount));
+    return sprintf('#%02x%02x%02x', $r, $g, $b);
+}
+
+/**
+ * Persist brand_color on company_settings.
+ */
+function saveCompanyBrandColor($hex)
+{
+    $hex = normalizeBrandColorHex($hex);
+    if ($hex === '') {
+        return false;
+    }
+    $conn = @getDBConnection();
+    if (!$conn) {
+        return false;
+    }
+    ensureCompanySettingsSchema($conn);
+    $cols = dbTableColumns($conn, 'company_settings');
+    if (!in_array('brand_color', $cols, true)) {
+        return false;
+    }
+    $esc = $conn->real_escape_string($hex);
+    $ok = $conn->query("UPDATE company_settings SET brand_color = '{$esc}' WHERE id = 1");
+    return (bool) $ok;
+}
+
+/**
+ * Recompute brand_color from dashboard logo and save.
+ */
+function syncBrandColorFromDashboardLogo($dashboardLogoPath = null)
+{
+    if ($dashboardLogoPath === null || $dashboardLogoPath === '') {
+        $dashboardLogoPath = getDashboardLogo();
+    }
+    $extracted = extractBrandColorFromLogo($dashboardLogoPath);
+    if ($extracted === '') {
+        $extracted = getDefaultBrandColor();
+    }
+    saveCompanyBrandColor($extracted);
+    return $extracted;
+}
+
+/**
+ * Active company brand color (from dashboard logo / stored setting).
+ */
+function getBrandColor()
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+
+    $settings = getCompanySettings();
+    $stored = normalizeBrandColorHex($settings['brand_color'] ?? '');
+    if ($stored !== '') {
+        $cached = $stored;
+        return $cached;
+    }
+
+    $extracted = extractBrandColorFromLogo($settings['dashboard_logo'] ?? '');
+    if ($extracted === '') {
+        $extracted = getDefaultBrandColor();
+    } else {
+        // Backfill DB so next requests stay cheap
+        saveCompanyBrandColor($extracted);
+    }
+    $cached = $extracted;
+    return $cached;
+}
+
+/**
+ * CSS custom properties derived from brand color.
+ *
+ * @return array<string,string>
+ */
+function getBrandThemeCssVars()
+{
+    $brand = getBrandColor();
+    $dark = darkenBrandColor($brand, 0.16);
+    $soft = mixBrandColorTowardWhite($brand, 0.90);
+    $hover = mixBrandColorTowardWhite($brand, 0.94);
+    $r = hexdec(substr($brand, 1, 2));
+    $g = hexdec(substr($brand, 3, 2));
+    $b = hexdec(substr($brand, 5, 2));
+    $rgb = $r . ', ' . $g . ', ' . $b;
+
+    return [
+        '--brand' => $brand,
+        '--brand-dark' => $dark,
+        '--brand-soft' => $soft,
+        '--brand-hover' => $hover,
+        '--brand-accent-soft' => $soft,
+        '--brand-rgb' => $rgb,
+        '--cta' => $brand,
+        '--cta-dark' => $dark,
+        '--cta-soft' => $soft,
+        '--cta-gradient' => "linear-gradient(135deg, {$brand} 0%, {$dark} 100%)",
+        '--cta-shadow' => "0 8px 18px rgba({$rgb}, .35)",
+        '--brand-glow' => "rgba({$rgb}, 0.35)",
+        '--brand-deep' => $dark,
+    ];
+}
+
+/**
+ * Echo <style> override so theme follows dashboard logo color.
+ */
+function renderBrandThemeCss()
+{
+    $vars = getBrandThemeCssVars();
+    echo "<style id=\"crm-brand-theme\">:root{";
+    foreach ($vars as $k => $v) {
+        echo $k . ':' . $v . ';';
+    }
+    echo "}</style>\n";
 }

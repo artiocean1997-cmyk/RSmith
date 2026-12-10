@@ -31,6 +31,26 @@ function getAppPermissionModules()
             'label' => 'Quotation',
             'icon'  => 'fa-file-invoice-dollar',
         ],
+        'sales_orders' => [
+            'key'   => 'sales_orders',
+            'label' => 'Sales Orders',
+            'icon'  => 'fa-cart-shopping',
+        ],
+        'dispatch' => [
+            'key'   => 'dispatch',
+            'label' => 'Dispatch',
+            'icon'  => 'fa-truck',
+        ],
+        'price_list' => [
+            'key'   => 'price_list',
+            'label' => 'Price List',
+            'icon'  => 'fa-tags',
+        ],
+        'packing_slips' => [
+            'key'   => 'packing_slips',
+            'label' => 'Packing Slip',
+            'icon'  => 'fa-box-open',
+        ],
         'product_category' => [
             'key'   => 'product_category',
             'label' => 'Product Category',

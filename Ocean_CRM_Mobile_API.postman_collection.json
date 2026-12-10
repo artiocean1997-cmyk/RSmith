@@ -1,0 +1,3958 @@
+{
+  "info": {
+    "_postman_id": "ocean-crm-mobile-api-001",
+    "name": "Ocean CRM Mobile API",
+    "description": "Postman collection generated from Flutter API endpoints (ApiEndPoints).\n\nBase: {{base_url}}api/\nAuth: Authorization: Bearer {{token}} (from Login)\n\nLocal example: http://localhost/RSmith/\nSet collection variables: base_url, token, app_key\n\nNote: Some mobile routes may still be pending on server — use this as API contract + test suite.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost/RSmith/"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "app_key",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Login (save token)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "try {",
+              "  var json = pm.response.json();",
+              "  var token = (json && (json.token || (json.data && json.data.token))) || '';",
+              "  if (token) { pm.collectionVariables.set('token', token); }",
+              "} catch (e) {}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"ADMIN\",\n  \"password\": \"your_password\",\n  \"device_details\": \"postman\",\n  \"device_token\": \"\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}api/login",
+          "host": [
+            "{{base_url}}api"
+          ],
+          "path": [
+            "login"
+          ]
+        },
+        "description": "Run first — auto-saves {{token}} from response."
+      },
+      "response": []
+    },
+    {
+      "name": "01 Auth & Profile",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/login",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "description": "POST login — saves token.\nRequired: username, password\nOptional: device_details, device_token",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"ADMIN\",\n  \"password\": \"your_password\",\n  \"device_details\": \"android-app\",\n  \"device_token\": \"fcm_token_here\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verify App Key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/verify-appkey",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "verify-appkey"
+              ]
+            },
+            "description": "POST {{base_url}}api/verify-appkey",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"app_key\": \"{{app_key}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Check App Version",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/check-app-version",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "check-app-version"
+              ]
+            },
+            "description": "POST {{base_url}}api/check-app-version",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"platform\": \"android\",\n  \"app_version\": \"1.0.0\",\n  \"package_name\": \"com.oceancrm.app\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Expo Marketing Slider",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-expo-marketing-slider",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-expo-marketing-slider"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-expo-marketing-slider",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Profile",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-profile",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-profile"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-profile",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/update-profile",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "update-profile"
+              ]
+            },
+            "description": "POST {{base_url}}api/update-profile",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"John Doe\",\n  \"email\": \"john@example.com\",\n  \"phone\": \"9876543210\",\n  \"address\": \"Rajkot\",\n  \"country_id\": 1,\n  \"state_id\": 1,\n  \"city_id\": 1,\n  \"area_id\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Add Current Location",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/add-current-location",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "add-current-location"
+              ]
+            },
+            "description": "POST {{base_url}}api/add-current-location",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitude\": \"22.3039\",\n  \"longitude\": \"70.8022\",\n  \"address\": \"Rajkot, Gujarat\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Role Permission List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/role-permission/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "role-permission",
+                "list"
+              ]
+            },
+            "description": "POST {{base_url}}api/role-permission/list",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 Attendance (Punch)",
+      "item": [
+        {
+          "name": "Active Punch In Records",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/active-punch-in-records",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "active-punch-in-records"
+              ]
+            },
+            "description": "POST {{base_url}}api/active-punch-in-records",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Punch In / Out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/punch-in-out",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "punch-in-out"
+              ]
+            },
+            "description": "type: in | out",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"in\",\n  \"latitude\": \"22.3039\",\n  \"longitude\": \"70.8022\",\n  \"address\": \"Office - Rajkot\",\n  \"remark\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Punch History",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/punch-history",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "punch-history"
+              ]
+            },
+            "description": "POST {{base_url}}api/punch-history",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"from_date\": \"2026-12-01\",\n  \"to_date\": \"2026-12-31\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 Leave",
+      "item": [
+        {
+          "name": "Leave List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/leave/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "leave",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\",\n  \"status\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Leave Type List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/leave/type/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "leave",
+                "type",
+                "list"
+              ]
+            },
+            "description": "POST {{base_url}}api/leave/type/list",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Leave Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/leave/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "leave",
+                "add_edit"
+              ]
+            },
+            "description": "id=0 for add, id>0 for edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"leave_type_id\": 1,\n  \"from_date\": \"2026-12-15\",\n  \"to_date\": \"2026-12-16\",\n  \"days\": 2,\n  \"reason\": \"Personal work\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Leave Delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/leave/delete",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "leave",
+                "delete"
+              ]
+            },
+            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 Expense",
+      "item": [
+        {
+          "name": "Expense List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/expense/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "expense",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\",\n  \"from_date\": \"\",\n  \"to_date\": \"\",\n  \"status\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Expense Category List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/expense/category/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "expense",
+                "category",
+                "list"
+              ]
+            },
+            "description": "POST {{base_url}}api/expense/category/list",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Expense Sub Category List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/expense/sub-category/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "expense",
+                "sub-category",
+                "list"
+              ]
+            },
+            "description": "POST {{base_url}}api/expense/sub-category/list",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Expense Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/expense/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "expense",
+                "add_edit"
+              ]
+            },
+            "description": "POST {{base_url}}api/expense/add_edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"expense_date\": \"2026-12-09\",\n  \"category_id\": 1,\n  \"sub_category_id\": 1,\n  \"amount\": 500,\n  \"remark\": \"Travel\",\n  \"attachment\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Expense Delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/expense/delete",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "expense",
+                "delete"
+              ]
+            },
+            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Expense Chart",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/expense/chart",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "expense",
+                "chart"
+              ]
+            },
+            "description": "POST {{base_url}}api/expense/chart",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"month\": 12,\n  \"year\": 2026\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05 Location",
+      "item": [
+        {
+          "name": "Get Country",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-country",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-country"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-country",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get State",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-state",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-state"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-state",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"country_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get City",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-city",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-city"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-city",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"state_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Area",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-area",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-area"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-area",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "06 Customer",
+      "item": [
+        {
+          "name": "Customer List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/customer/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "customer",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\",\n  \"customer_type_id\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Customer Type List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/customer/type/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "customer",
+                "type",
+                "list"
+              ]
+            },
+            "description": "POST {{base_url}}api/customer/type/list",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Customer Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/customer/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "customer",
+                "add_edit"
+              ]
+            },
+            "description": "POST {{base_url}}api/customer/add_edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"customer_type_id\": 1,\n  \"customer_name\": \"Test Customer\",\n  \"company_name\": \"Test Company\",\n  \"email\": \"customer@example.com\",\n  \"phone\": \"9876543210\",\n  \"whatsapp\": \"9876543210\",\n  \"gstin\": \"\",\n  \"address\": \"Rajkot\",\n  \"pincode\": \"360001\",\n  \"country_id\": 1,\n  \"state_id\": 1,\n  \"city_id\": 1,\n  \"area_id\": 0,\n  \"price_list_id\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Customer Delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/customer/delete",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "customer",
+                "delete"
+              ]
+            },
+            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "07 Inquiry",
+      "item": [
+        {
+          "name": "Inquiry List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/inquiry/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "inquiry",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\",\n  \"inquiry_status_id\": 0,\n  \"follow_up_status_id\": 0,\n  \"inquiry_source_id\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Inquiry Status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-inquiry-status",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-inquiry-status"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-inquiry-status",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Source Of Inquiry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-source-of-inquiry",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-source-of-inquiry"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-source-of-inquiry",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Followup Status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-followup-status",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-followup-status"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-followup-status",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Followup Reason",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-followup-reason",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-followup-reason"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-followup-reason",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Team Person List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/team-person/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "team-person",
+                "list"
+              ]
+            },
+            "description": "POST {{base_url}}api/team-person/list",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Inquiry Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/inquiry/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "inquiry",
+                "add_edit"
+              ]
+            },
+            "description": "POST {{base_url}}api/inquiry/add_edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"inquiry_no\": \"\",\n  \"inquiry_date\": \"2026-12-09\",\n  \"customer_name\": \"Lead Name\",\n  \"company_name\": \"Lead Co\",\n  \"email\": \"\",\n  \"phone\": \"9876543210\",\n  \"whatsapp\": \"9876543210\",\n  \"country_id\": 1,\n  \"state_id\": 1,\n  \"city_id\": 1,\n  \"area_id\": 0,\n  \"address\": \"\",\n  \"requirement_details\": \"Need quotation\",\n  \"inquiry_status_id\": 1,\n  \"follow_up_status_id\": 0,\n  \"inquiry_source_id\": 1,\n  \"follow_up_date\": \"2026-12-10\",\n  \"assign_to\": 0,\n  \"customer_id\": 0,\n  \"products\": [\n    {\n      \"product_id\": 1,\n      \"variant_id\": 0,\n      \"qty\": 1,\n      \"unit\": \"Pcs\",\n      \"rate\": 0\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Inquiry Delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/inquiry/delete",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "inquiry",
+                "delete"
+              ]
+            },
+            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "08 Follow Up",
+      "item": [
+        {
+          "name": "Follow Up List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/follow-up/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "follow-up",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\",\n  \"follow_up_status_id\": 0,\n  \"assign_to\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Follow Up Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/follow-up/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "follow-up",
+                "add_edit"
+              ]
+            },
+            "description": "POST {{base_url}}api/follow-up/add_edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"inquiry_id\": 1,\n  \"follow_up_date\": \"2026-12-10\",\n  \"follow_up_status_id\": 1,\n  \"follow_up_reason_id\": 1,\n  \"remarks\": \"Called customer\",\n  \"next_follow_up_date\": \"2026-12-12\",\n  \"assign_to\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Follow Up Response Add",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/follow-up/response-add",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "follow-up",
+                "response-add"
+              ]
+            },
+            "description": "POST {{base_url}}api/follow-up/response-add",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"follow_up_id\": 1,\n  \"response\": \"Customer interested\",\n  \"follow_up_status_id\": 1,\n  \"next_follow_up_date\": \"2026-12-12\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Follow Up Status Update",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/follow-up/update-status",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "follow-up",
+                "update-status"
+              ]
+            },
+            "description": "POST {{base_url}}api/follow-up/update-status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1,\n  \"follow_up_status_id\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "09 Visit",
+      "item": [
+        {
+          "name": "Visit List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/visit/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "visit",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\",\n  \"from_date\": \"\",\n  \"to_date\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Visit Start",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/visit/start",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "visit",
+                "start"
+              ]
+            },
+            "description": "POST {{base_url}}api/visit/start",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_id\": 1,\n  \"purpose\": \"Demo\",\n  \"latitude\": \"22.3039\",\n  \"longitude\": \"70.8022\",\n  \"address\": \"Customer site\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Visit End",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/visit/end",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "visit",
+                "end"
+              ]
+            },
+            "description": "POST {{base_url}}api/visit/end",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1,\n  \"latitude\": \"22.3039\",\n  \"longitude\": \"70.8022\",\n  \"address\": \"Customer site\",\n  \"remarks\": \"Visit completed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Visit Delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/visit/delete",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "visit",
+                "delete"
+              ]
+            },
+            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "10 Product Masters",
+      "item": [
+        {
+          "name": "Product Category List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/product-category/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "product-category",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Product Category Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/product-category/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "product-category",
+                "add_edit"
+              ]
+            },
+            "description": "POST {{base_url}}api/product-category/add_edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"name\": \"Industrial Machinery\",\n  \"sort_order\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Product Category Delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/product-category/delete",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "product-category",
+                "delete"
+              ]
+            },
+            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Product Sub Category List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/product-sub-category/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "product-sub-category",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\",\n  \"product_category_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Product Sub Category Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/product-sub-category/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "product-sub-category",
+                "add_edit"
+              ]
+            },
+            "description": "POST {{base_url}}api/product-sub-category/add_edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"product_category_id\": 1,\n  \"name\": \"Air Compressors\",\n  \"sort_order\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Product Sub Category Delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/product-sub-category/delete",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "product-sub-category",
+                "delete"
+              ]
+            },
+            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Product Category All List (dropdown)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/product/category/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "product",
+                "category",
+                "list"
+              ]
+            },
+            "description": "POST {{base_url}}api/product/category/list",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Product Sub Category All List (dropdown)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/product/sub-category/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "product",
+                "sub-category",
+                "list"
+              ]
+            },
+            "description": "POST {{base_url}}api/product/sub-category/list",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_category_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Product Variant Master List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/product-variant/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "product-variant",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Product Variant Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/product-variant/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "product-variant",
+                "add_edit"
+              ]
+            },
+            "description": "POST {{base_url}}api/product-variant/add_edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"name\": \"Without Variant\",\n  \"sort_order\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Product Variant Delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/product-variant/delete",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "product-variant",
+                "delete"
+              ]
+            },
+            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Tax List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/tax/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "tax",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Tax Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/tax/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "tax",
+                "add_edit"
+              ]
+            },
+            "description": "POST {{base_url}}api/tax/add_edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"name\": \"GST 18%\",\n  \"rate\": 18,\n  \"sort_order\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Tax Delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/tax/delete",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "tax",
+                "delete"
+              ]
+            },
+            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Master Unit List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/master-unit/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "master-unit",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Master Unit Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/master-unit/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "master-unit",
+                "add_edit"
+              ]
+            },
+            "description": "POST {{base_url}}api/master-unit/add_edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"name\": \"Pcs\",\n  \"sort_order\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Master Unit Delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/master-unit/delete",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "master-unit",
+                "delete"
+              ]
+            },
+            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Order Unit List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/order-unit/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "order-unit",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Order Unit Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/order-unit/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "order-unit",
+                "add_edit"
+              ]
+            },
+            "description": "POST {{base_url}}api/order-unit/add_edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"name\": \"Box\",\n  \"sort_order\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Order Unit Delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/order-unit/delete",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "order-unit",
+                "delete"
+              ]
+            },
+            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Product List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/product/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "product",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\",\n  \"product_category_id\": 0,\n  \"product_subcategory_id\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Product Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/product/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "product",
+                "add_edit"
+              ]
+            },
+            "description": "POST {{base_url}}api/product/add_edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"product_category_id\": 1,\n  \"product_subcategory_id\": 1,\n  \"name\": \"10 HP Industrial Air Compressor\",\n  \"product_tax_id\": 1,\n  \"order_unit_id\": 1,\n  \"hsn\": \"8414\",\n  \"min_stock_qty\": 0,\n  \"max_stock_qty\": 0,\n  \"variants\": [\n    {\n      \"id\": 0,\n      \"name\": \"Standard 10 HP\",\n      \"code\": \"VAR-002-A\",\n      \"price\": 10000,\n      \"min_stock_qty\": 10,\n      \"max_stock_qty\": 100\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Product And Variant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-product-and-variant",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-product-and-variant"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-product-and-variant",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_category_id\": 0,\n  \"product_subcategory_id\": 0,\n  \"search\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Product Info",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-product-info",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-product-info"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-product-info",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": 1,\n  \"variant_id\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Price Lists",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-price-lists",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-price-lists"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-price-lists",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "11 Sales Helpers",
+      "item": [
+        {
+          "name": "Get Order Status List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-status",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-status"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-status",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Transport By",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-transportby",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-transportby"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-transportby",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Transport Details",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-transport-details",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-transport-details"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-transport-details",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Terms",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-terms",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-terms"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-terms",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Terms Info",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/get-terms-info",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "get-terms-info"
+              ]
+            },
+            "description": "POST {{base_url}}api/get-terms-info",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "12 Quotation (v2)",
+      "item": [
+        {
+          "name": "Quotation List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/v2/quotation/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "v2",
+                "quotation",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\",\n  \"status\": \"\",\n  \"from_date\": \"\",\n  \"to_date\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Quotation Detail",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/v2/quotation/detail",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "v2",
+                "quotation",
+                "detail"
+              ]
+            },
+            "description": "POST {{base_url}}api/v2/quotation/detail",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Quotation Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/v2/quotation/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "v2",
+                "quotation",
+                "add_edit"
+              ]
+            },
+            "description": "POST {{base_url}}api/v2/quotation/add_edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"quotation_date\": \"2026-12-09\",\n  \"customer_id\": 1,\n  \"inquiry_id\": 0,\n  \"apply_gst\": 1,\n  \"transport_by\": \"\",\n  \"transporter_detail\": \"\",\n  \"transport_charges\": 0,\n  \"freight_charges\": 0,\n  \"terms_conditions\": \"\",\n  \"remarks\": \"\",\n  \"billing_address\": \"\",\n  \"shipping_address\": \"\",\n  \"items\": [\n    {\n      \"product_id\": 1,\n      \"variant_id\": 0,\n      \"product_name\": \"Sample Product\",\n      \"hsn\": \"\",\n      \"unit\": \"Pcs\",\n      \"qty\": 1,\n      \"rate\": 1000,\n      \"gst_rate\": 18,\n      \"description\": \"\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Quotation Approve Status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/v2/quotation/approve_status",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "v2",
+                "quotation",
+                "approve_status"
+              ]
+            },
+            "description": "POST {{base_url}}api/v2/quotation/approve_status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1,\n  \"status\": \"approve\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Quotation Delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/v2/quotation/delete",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "v2",
+                "quotation",
+                "delete"
+              ]
+            },
+            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "13 Sales Order (v2)",
+      "item": [
+        {
+          "name": "Sales Order List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/v2/sales-order/list",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "v2",
+                "sales-order",
+                "list"
+              ]
+            },
+            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\",\n  \"status\": \"\",\n  \"from_date\": \"\",\n  \"to_date\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Sales Order Detail",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/v2/sales-order/detail",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "v2",
+                "sales-order",
+                "detail"
+              ]
+            },
+            "description": "POST {{base_url}}api/v2/sales-order/detail",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Sales Order Add/Edit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/v2/sales-order/add_edit",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "v2",
+                "sales-order",
+                "add_edit"
+              ]
+            },
+            "description": "POST {{base_url}}api/v2/sales-order/add_edit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"sales_order_date\": \"2026-12-09\",\n  \"customer_id\": 1,\n  \"quotation_id\": 0,\n  \"inquiry_id\": 0,\n  \"apply_gst\": 1,\n  \"transport_by\": \"\",\n  \"transporter_detail\": \"\",\n  \"transport_charges\": 0,\n  \"freight_charges\": 0,\n  \"terms_conditions\": \"\",\n  \"remarks\": \"\",\n  \"billing_address\": \"\",\n  \"shipping_address\": \"\",\n  \"items\": [\n    {\n      \"product_id\": 1,\n      \"variant_id\": 0,\n      \"product_name\": \"Sample Product\",\n      \"hsn\": \"\",\n      \"unit\": \"Pcs\",\n      \"qty\": 1,\n      \"rate\": 1000,\n      \"gst_rate\": 18,\n      \"description\": \"\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Sales Order Approve Status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/v2/sales-order/approve_status",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "v2",
+                "sales-order",
+                "approve_status"
+              ]
+            },
+            "description": "Change sales status (e.g. Pending → Approve)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1,\n  \"status\": \"approve\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Sales Order Delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/v2/sales-order/delete",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "v2",
+                "sales-order",
+                "delete"
+              ]
+            },
+            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Sales Order Download PDF",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/v2/sales-order/download_pdf",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "v2",
+                "sales-order",
+                "download_pdf"
+              ]
+            },
+            "description": "POST {{base_url}}api/v2/sales-order/download_pdf",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "14 Recording",
+      "item": [
+        {
+          "name": "Upload Recording",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "inquiry_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "follow_up_id",
+                  "value": "0",
+                  "type": "text"
+                },
+                {
+                  "key": "duration",
+                  "value": "30",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "Audio recording file"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}api/recording/store",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "recording",
+                "store"
+              ]
+            },
+            "description": "Multipart upload for call recording"
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

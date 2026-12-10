@@ -51,8 +51,9 @@ require_once __DIR__ . '/../includes/header.php';
 
 <main class="dashboard-main">
     <div class="page-toolbar">
+        <h1 class="page-form-title"><?php echo htmlspecialchars($pageTitle); ?></h1>
         <a href="<?php echo app_url('roles/index.php'); ?>" class="back-link">
-            <i class="fa-solid fa-arrow-left"></i> Back to Roles
+            <i class="fa-solid fa-arrow-left"></i> Back
         </a>
     </div>
 

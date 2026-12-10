@@ -59,10 +59,10 @@
             dataSrc: 'data'
         },
         columnDefs: [
-            { orderable: false, searchable: false, targets: [0, 7] },
-            { className: 'text-center', targets: [0, 7] },
+            { orderable: false, searchable: false, targets: [0, 7, 8] },
+            { className: 'text-center', targets: [0, 7, 8] },
             { width: '42px', targets: 0 },
-            { width: '78px', targets: 7 }
+            { width: '78px', targets: 8 }
         ],
         language: {
             search: '',
@@ -235,8 +235,7 @@
         table.ajax.reload();
     });
     jQuery('#customerFilterReset').on('click', function () {
-        var form = document.getElementById('customerFilterForm');
-        if (form) form.reset();
+        if (window.CrmListFilter) CrmListFilter.resetFormFields('#customerFilterForm');
         if (window.CrmLocationCascade) {
             window.CrmLocationCascade.clearCache();
             window.CrmLocationCascade.bind({
@@ -247,9 +246,7 @@
                 emptyLabel: 'All'
             });
         }
-        filterState = { customer_type_id: '', country_id: '', state_id: '', city_id: '', record_status: 'active', q: '' };
-        if (jQuery('#flt_record_status').length) jQuery('#flt_record_status').val('active').trigger('change');
-        if (jQuery('#flt_customer_type_id').length) jQuery('#flt_customer_type_id').val('').trigger('change');
+        readFilters();
         table.ajax.reload();
     });
 

@@ -10,19 +10,19 @@ todos:
     status: completed
   - id: phase-b-sales
     content: "Phase B: Sales Orders, Dispatch, Price List, Packing (after Quotation)"
-    status: pending
+    status: completed
   - id: phase-c-customer-ops
     content: "Phase C: Visit, Complain Type/Complain; product Unit/Order Unit/Combo gaps"
-    status: pending
+    status: completed
   - id: phase-d-purchase-inventory
     content: "Phase D: Vendor, PO, Inward, Stock, Stock Transfer, Warehouse"
-    status: pending
+    status: completed
   - id: phase-e-team-hr
     content: "Phase E: Team Attendance, Expense, Leave (Team Person maps to Users)"
-    status: pending
+    status: completed
   - id: phase-f-optional
-    content: "Phase F (optional): Job Work, Accounts, Gate Pass, QR, Expo, Tasks, Reports, Tracking"
-    status: pending
+    content: "Phase F (optional): SKIPPED for now — Job Work, Accounts, Gate Pass, QR, Expo, Tasks, Reports, Tracking"
+    status: cancelled
 ---
 
 # PRD + Full Module Plan: Single Company CRM (NOT SaaS)
@@ -162,23 +162,31 @@ flowchart TB
 
 **Files:** `users/index.php`, `users/ajax_list.php`, `assets/js/user_list.js`, `includes/permission_helper.php`, `includes/dbsync.php`, `users/edit.php`, `users/save.php`, `README.md`
 
-### Phase B — Complete Sales chain
+### Phase B — Complete Sales chain ✅
 Sales Orders → Dispatch → Price List → Sales Status → Packing Type/Slip.  
-Reuse Quotation patterns (`quotation/`).
+Reuse Quotation patterns (`quotation/`). Schema **v46**; sidebar Sales Management; company numbering SO/DSP/PK/PL.
 
-### Phase C — Customer ops + product gaps
-Visit, Complain Type/Complain; Unit, Order Unit, Product Combo masters.
+**Files:** `sales_orders/`, `dispatch/`, `price_list/`, `packing_slips/`, `masters/sales_statuses/`, `masters/packing_types/`, helpers, `includes/dbsync.php`, `includes/sidebar.php`, `company_settings.php`, `includes/settings.php`
 
-### Phase D — Purchase + Inventory
-Warehouse; Vendor; Purchase Order; Inward; Product Stock + history; Stock Transfer; Share Stock (if needed).
+### Phase C — Customer ops + product gaps ✅
+Visit, Complain Type/Complain; Unit, Order Unit, Product Combo masters. Schema **v47**; numbering VT/CMP.
 
-### Phase E — Team / HR
-Map Team Person → existing Users; add Attendance, Expense (+ masters), Leave Type/Application.
+**Files:** `visits/`, `complains/`, `masters/units|order_units|complain_types|product_combos/`, helpers, sidebar Customers submenu
 
-### Phase F — Optional / later (confirm per company need)
-Job Work, Accounts, Gate Pass, QR, Expo/Visitor Book, Tasks, Imports, advanced Reports, Live Tracking/Recording, HRMS link.
+### Phase D — Purchase + Inventory ✅
+Warehouse; Vendor; Purchase Order; Inward; Product Stock + history; Stock Transfer. Schema **v48**; numbering PO/INW/ST. Share Stock skipped.
 
-**Default build order:** A (done) → B → C → D → E; F only if approved per subgroup.
+**Files:** `vendors/`, `purchase_orders/`, `inwards/`, `product_stock/`, `stock_transfers/`, `masters/warehouses/`, helpers, Purchase + Inventory sidebars
+
+### Phase E — Team / HR ✅
+Team Person → Users; Attendance, Expense (+ masters), Leave Type/Application. Schema **v49**; numbering EXP/LV.
+
+**Files:** `attendance/`, `expenses/`, `leave_applications/`, `masters/expense_categories|expense_subcategories|leave_types/`, helpers, Team/HR sidebar
+
+### Phase F — Optional / SKIPPED (for now)
+Job Work, Accounts, Gate Pass, QR, Expo/Visitor Book, Tasks, Imports, advanced Reports, Live Tracking/Recording, HRMS link — **not building unless re-approved**.
+
+**Default build order:** A–E **done**; F skipped.
 
 ---
 
@@ -197,4 +205,4 @@ Job Work, Accounts, Gate Pass, QR, Expo/Visitor Book, Tasks, Imports, advanced R
 
 ## Next action
 
-Say **“Approve — start Phase B”** to begin Sales Orders / Dispatch / Price List / Packing, or change phase order / skip groups (e.g. QR/Expo forever).
+Core single-company modules **A–E complete** (schema **v49**). Say **“Approve — start Phase F”** only if you want Job Work / Accounts / Gate Pass / QR / Expo / etc.

@@ -113,6 +113,12 @@ if ($formFlash !== []) {
 $customerOptions = getQuotationCustomerOptions();
 $productOptions = getQuotationProductOptions();
 
+// Prefill GSTIN from selected customer (add / inquiry convert)
+$prefillCid = (int) ($row['customer_id'] ?? 0);
+if ($prefillCid > 0 && trim((string) ($row['gstin'] ?? '')) === '' && !empty($customerOptions[$prefillCid]['gstin'])) {
+    $row['gstin'] = (string) $customerOptions[$prefillCid]['gstin'];
+}
+
 $pageTitle = 'Add Quotation';
 $extraCss = [
     'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css',
@@ -123,20 +129,13 @@ $sidebarActive = 'quotation';
 require_once __DIR__ . '/../includes/header.php';
 ?>
 <main class="dashboard-main">
-    <div class="page-toolbar flex-between">
+    <div class="page-toolbar">
+        <h1 class="page-form-title"><?php echo htmlspecialchars($pageTitle); ?></h1>
         <a href="<?php echo app_url('quotation/index.php'); ?>" class="back-link">
-            <i class="fa-solid fa-arrow-left"></i> Back to Quotation
+            <i class="fa-solid fa-arrow-left"></i> Back
         </a>
     </div>
-    <div class="list-header">
-        <div class="master-list-title">
-            <div class="master-list-icon master-list-icon--teal"><i class="fa-solid fa-file-circle-plus"></i></div>
-            <div>
-                <h1>Add Quotation</h1>
-                <p>Select customer &amp; add product items</p>
-            </div>
-        </div>
-    </div>
+
     <div class="data-card data-card-pad">
         <?php require __DIR__ . '/_form.php'; ?>
     </div>

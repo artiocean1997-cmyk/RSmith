@@ -47,8 +47,16 @@ require_once __DIR__ . '/../config/app.php';
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="<?php echo app_url('assets/js/date_format.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/date_format.js'); ?>"></script>
     <?php if (!empty($extraJs) && is_array($extraJs)): ?>
-        <?php foreach ($extraJs as $js): ?>
-            <?php
+        <?php
+        $needsCrmDt = false;
+        foreach ($extraJs as $jsCheck) {
+            if (strpos((string) $jsCheck, 'dataTables') !== false || strpos((string) $jsCheck, '_list.js') !== false) {
+                $needsCrmDt = true;
+                break;
+            }
+        }
+        $crmDtInjected = false;
+        foreach ($extraJs as $js):
             if (strpos($js, 'jquery') !== false && strpos($js, 'dataTables') === false) {
                 continue;
             }
@@ -62,8 +70,21 @@ require_once __DIR__ . '/../config/app.php';
             }
             ?>
             <script src="<?php echo htmlspecialchars($src); ?>"></script>
-        <?php endforeach; ?>
+            <?php
+            if ($needsCrmDt && !$crmDtInjected && strpos((string) $js, 'dataTables') !== false) {
+                $crmDtPath = __DIR__ . '/../assets/js/crm_datatable.js';
+                echo '<script src="' . htmlspecialchars(app_url('assets/js/crm_datatable.js')) . '?v=' . (int) @filemtime($crmDtPath) . '"></script>' . "\n";
+                $crmDtInjected = true;
+            }
+        endforeach;
+        if ($needsCrmDt && !$crmDtInjected) {
+            $crmDtPath = __DIR__ . '/../assets/js/crm_datatable.js';
+            echo '<script src="' . htmlspecialchars(app_url('assets/js/crm_datatable.js')) . '?v=' . (int) @filemtime($crmDtPath) . '"></script>' . "\n";
+        }
+        ?>
     <?php endif; ?>
+    <script src="<?php echo app_url('assets/js/crm_list_filter.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/crm_list_filter.js'); ?>"></script>
+    <script src="<?php echo app_url('assets/js/crm_record_status.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/crm_record_status.js'); ?>"></script>
     <script src="<?php echo app_url('assets/js/global_toast.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/global_toast.js'); ?>"></script>
     <script>
         // Ensure every dropdown has Select2 after page scripts (filters/forms/DataTables)

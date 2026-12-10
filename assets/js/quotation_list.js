@@ -33,10 +33,10 @@
             dataSrc: 'data'
         },
         columnDefs: [
-            { orderable: false, searchable: false, targets: [0, 10] },
-            { className: 'text-center', targets: [0, 7, 10] },
+            { orderable: false, searchable: false, targets: [0, 10, 11] },
+            { className: 'text-center', targets: [0, 7, 10, 11] },
             { width: '42px', targets: 0 },
-            { width: '78px', targets: 10 }
+            { width: '78px', targets: 11 }
         ],
         language: {
             search: '',
@@ -200,9 +200,8 @@
     });
 
     jQuery('#quotationFilterReset').on('click', function () {
-        filterState = { record_status: 'active', q: '' };
-        if (jQuery('#flt_record_status').length) jQuery('#flt_record_status').val('active');
-        jQuery('#flt_q').val('');
+        if (window.CrmListFilter) CrmListFilter.resetFormFields('#quotationFilterForm');
+        readFilters();
         table.ajax.reload();
     });
 

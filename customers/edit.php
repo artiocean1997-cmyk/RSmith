@@ -4,11 +4,13 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
 require_once __DIR__ . '/../includes/customer_helper.php';
 require_once __DIR__ . '/../includes/master_helper.php';
+require_once __DIR__ . '/../includes/price_list_helper.php';
 require_once __DIR__ . '/../includes/settings.php';
 
 requireLogin();
 ensureCustomerTables();
 ensureMasterTables();
+ensurePriceListTables();
 
 $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 if ($id <= 0) {
@@ -43,6 +45,7 @@ if ($formFlash !== []) {
 
 $countries = getMasterSelectOptions('countries');
 $customerTypes = getCustomerTypeOptions();
+$priceListOptions = getPriceListSelectOptions();
 $formCascade = ['states' => [], 'cities' => [], 'areas' => []];
 
 $toastMsg = '';
@@ -61,9 +64,10 @@ $sidebarActive = 'customers';
 require_once __DIR__ . '/../includes/header.php';
 ?>
 <main class="dashboard-main">
-    <div class="page-toolbar flex-between">
+    <div class="page-toolbar">
+        <h1 class="page-form-title"><?php echo htmlspecialchars($pageTitle); ?></h1>
         <a href="<?php echo app_url('customers/index.php'); ?>" class="back-link">
-            <i class="fa-solid fa-arrow-left"></i> Back to Customers
+            <i class="fa-solid fa-arrow-left"></i> Back
         </a>
         <div class="toolbar-actions">
             <?php if ((int) ($row['inquiry_id'] ?? 0) > 0): ?>
@@ -78,15 +82,7 @@ require_once __DIR__ . '/../includes/header.php';
             <?php endif; ?>
         </div>
     </div>
-    <div class="list-header">
-        <div class="master-list-title">
-            <div class="master-list-icon master-list-icon--brand"><i class="fa-solid fa-user-pen"></i></div>
-            <div>
-                <h1>Edit Customer</h1>
-                <p><?php echo htmlspecialchars((string) ($row['customer_code'] ?? '')); ?></p>
-            </div>
-        </div>
-    </div>
+
     <div class="data-card data-card-pad">
         <?php require __DIR__ . '/_form.php'; ?>
     </div>
@@ -101,8 +97,10 @@ window.CRM_TOAST_MAP = {
 </script>
 <?php
 $extraJs = [
+    'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
     'https://cdn.jsdelivr.net/npm/autosize@4.0.2/dist/autosize.min.js',
     'assets/js/location_cascade.js',
+    'assets/js/gstin_input.js',
     'assets/js/customer_form.js',
 ];
 require_once __DIR__ . '/../includes/footer.php';

@@ -1,6 +1,6 @@
 <?php
 /**
- * Follow-Ups — All follow-ups list (All / Active / Inactive)
+ * Follow-Ups — Inquiry follow-up list (collapsible filters)
  */
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../includes/auth.php';
@@ -9,6 +9,7 @@ require_once __DIR__ . '/../includes/permission_helper.php';
 require_once __DIR__ . '/../includes/inquiry_helper.php';
 require_once __DIR__ . '/../includes/master_helper.php';
 require_once __DIR__ . '/../includes/followup_helper.php';
+require_once __DIR__ . '/../includes/list_filter_ui.php';
 
 requireLogin();
 requireAccess('inquiry', 'view');
@@ -134,6 +135,15 @@ function fuListFormatDt($date, $time = '')
 }
 ?>
 <main class="dashboard-main">
+    <div class="page-toolbar flex-between">
+        <a href="<?php echo app_url('dashboard.php'); ?>" class="back-link">
+            <i class="fa-solid fa-arrow-left"></i> Back to Dashboard
+        </a>
+        <div class="toolbar-actions crm-list-tools">
+            <?php echo crmListFilterToggleHtml('fuFilterToggle', 'fuFilterCard'); ?>
+        </div>
+    </div>
+
     <div class="list-header">
         <div class="master-list-title">
             <div class="master-list-icon master-list-icon--brand">
@@ -146,29 +156,33 @@ function fuListFormatDt($date, $time = '')
         </div>
     </div>
 
-    <?php if ($canDelete): ?>
-    <div class="flex-wrap-gap-8 mb-12">
-        <?php
-        $rsFilters = ['all' => 'All', 'active' => 'Active', 'inactive' => 'Inactive'];
-        foreach ($rsFilters as $rk => $rl):
-            $qs = $_GET;
-            $qs['record_status'] = $rk;
-            $href = app_url('inquiry/followups.php?' . http_build_query($qs));
-            $cls = $recordStatus === $rk ? 'btn-primary' : 'btn-secondary';
-        ?>
-            <a href="<?php echo htmlspecialchars($href); ?>" class="btn-sm <?php echo $cls; ?>"><?php echo htmlspecialchars($rl); ?></a>
-        <?php endforeach; ?>
-    </div>
-    <?php endif; ?>
-
-    <div class="data-card data-card-pad crm-filter-card mb-16">
-        <form method="get" class="crm-filter-bar" autocomplete="off">
-            <input type="hidden" name="record_status" value="<?php echo htmlspecialchars($recordStatus); ?>">
+    <?php
+    $hasActiveFilters = ($filterStatus !== 'upcoming')
+        || $filterInqStatusId > 0
+        || $filterFuStatusId > 0
+        || ($canDelete && $recordStatus !== 'active');
+    ?>
+    <div class="data-card data-card-pad crm-filter-card" id="fuFilterCard"<?php echo $hasActiveFilters ? '' : ' hidden'; ?>>
+        <form method="get" class="crm-filter-bar" id="fuFilterForm" autocomplete="off">
             <div class="crm-row">
+                <?php if ($canDelete): ?>
+                <div class="col-md-3">
+                    <div class="form-group crm-filter-item">
+                        <label for="flt_record_status">Status</label>
+                        <select id="flt_record_status" name="record_status" class="form-control">
+                            <option value="all" <?php echo $recordStatus === 'all' ? 'selected' : ''; ?>>All</option>
+                            <option value="active" <?php echo $recordStatus === 'active' ? 'selected' : ''; ?>>Active</option>
+                            <option value="inactive" <?php echo $recordStatus === 'inactive' ? 'selected' : ''; ?>>Inactive</option>
+                        </select>
+                    </div>
+                </div>
+                <?php else: ?>
+                <input type="hidden" name="record_status" value="active">
+                <?php endif; ?>
                 <div class="col-md-3">
                     <div class="form-group crm-filter-item">
                         <label for="flt_status">Period</label>
-                        <select id="flt_status" name="status" class="form-control">
+                        <select id="flt_status" name="status" class="form-control" data-reset-value="upcoming">
                             <option value="all" <?php echo $filterStatus === 'all' ? 'selected' : ''; ?>>All</option>
                             <option value="today" <?php echo $filterStatus === 'today' ? 'selected' : ''; ?>>Today</option>
                             <option value="upcoming" <?php echo $filterStatus === 'upcoming' ? 'selected' : ''; ?>>Upcoming</option>
@@ -204,7 +218,7 @@ function fuListFormatDt($date, $time = '')
                 </div>
                 <div class="col-md-3 crm-filter-actions">
                     <button type="submit" class="btn-primary"><i class="fa-solid fa-filter"></i> Apply</button>
-                    <a href="<?php echo app_url('inquiry/followups.php?record_status=' . urlencode($recordStatus)); ?>" class="btn-secondary"><i class="fa-solid fa-rotate-left"></i> Reset</a>
+                    <button type="button" class="btn-secondary" id="fuFilterReset"><i class="fa-solid fa-rotate-left"></i> Reset</button>
                 </div>
             </div>
         </form>
@@ -358,7 +372,7 @@ function fuListFormatDt($date, $time = '')
             </button>
         </div>
         <div class="fu-modal-info" id="fuBoardRespInfo"></div>
-        <formid="fuBoardResponseForm" autocomplete="off" class="p-16">
+        <form id="fuBoardResponseForm" autocomplete="off" class="p-16">
             <input type="hidden" name="action" value="add_response">
             <input type="hidden" name="inquiry_id" id="fuBoardRespInquiryId" value="0">
             <input type="hidden" name="id" id="fuBoardRespFuId" value="0">
@@ -425,6 +439,14 @@ jQuery(function ($) {
             dom: '<"crm-dt-toolbar"<"crm-dt-left"l><"crm-dt-right"f>>rt<"crm-dt-footer"<"crm-dt-info"i><"crm-dt-pager"p>>'
         });
     }
+
+    $('#fuFilterReset').on('click', function () {
+        if (window.CrmListFilter) {
+            CrmListFilter.resetFormFields('#fuFilterForm');
+        }
+        var form = document.getElementById('fuFilterForm');
+        if (form) form.submit();
+    });
 
     var $modal = $('#fuBoardResponseModal');
     if (!$modal.length) return;

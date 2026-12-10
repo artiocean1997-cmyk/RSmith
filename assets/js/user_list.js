@@ -164,16 +164,8 @@
     });
 
     $('#userFilterReset').on('click', function () {
-        $('#flt_q').val('');
-        $('#flt_department_id').val('').trigger('change');
+        if (window.CrmListFilter) CrmListFilter.resetFormFields('#userFilterForm');
         fillDesignations('', '');
-        $('#flt_designation_id').val('');
-        $('#flt_role_id').val('');
-        $('#flt_reports_to').val('');
-        $('#flt_record_status').val('all');
-        if (window.CrmSelect2 && typeof window.CrmSelect2.rebind === 'function') {
-            window.CrmSelect2.rebind($('#userFilterForm select.js-select2'));
-        }
         readFilters();
         table.ajax.reload();
     });

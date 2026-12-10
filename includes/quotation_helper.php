@@ -130,6 +130,71 @@ function getQuotationCustomerOptions()
     return $out;
 }
 
+/**
+ * Global product display name: "Name - Variant (CODE)" / "Name (CODE)".
+ */
+function formatCrmProductLabel($productName, $variantName = '', $code = '')
+{
+    $name = trim((string) $productName);
+    $variant = trim((string) $variantName);
+    $code = trim((string) $code);
+    $label = $name;
+    if ($variant !== '') {
+        $label = $label !== '' ? ($label . ' - ' . $variant) : $variant;
+    }
+    if ($code !== '') {
+        $label = $label !== '' ? ($label . ' (' . $code . ')') : $code;
+    }
+    return $label !== '' ? $label : '—';
+}
+
+/**
+ * Build display label from product option row (+ optional variant row).
+ *
+ * @param array $product
+ * @param array|null $variant
+ */
+function crmProductOptionLabel(array $product, $variant = null)
+{
+    $name = (string) ($product['name'] ?? '');
+    if (is_array($variant) && $variant !== []) {
+        $vName = (string) ($variant['name'] ?? '');
+        $code = trim((string) ($variant['code'] ?? ''));
+        if ($code === '') {
+            $code = trim((string) ($product['code'] ?? ''));
+        }
+        return formatCrmProductLabel($name, $vName, $code);
+    }
+    return formatCrmProductLabel($name, '', (string) ($product['code'] ?? ''));
+}
+
+/**
+ * Resolve label for an existing line (prefers stored name, else options map).
+ *
+ * @param array<int, array> $productOptions
+ */
+function crmProductLineLabel($productId, $variantId, array $productOptions, $storedName = '')
+{
+    $storedName = trim((string) $storedName);
+    if ($storedName !== '') {
+        return $storedName;
+    }
+    $productId = (int) $productId;
+    $variantId = (int) $variantId;
+    $product = $productOptions[$productId] ?? null;
+    if (!is_array($product)) {
+        return $productId > 0 ? ('#' . $productId) : '—';
+    }
+    if ($variantId > 0) {
+        foreach ((array) ($product['variants'] ?? []) as $vr) {
+            if ((int) ($vr['id'] ?? 0) === $variantId) {
+                return (string) ($vr['label'] ?? crmProductOptionLabel($product, $vr));
+            }
+        }
+    }
+    return (string) ($product['label'] ?? crmProductOptionLabel($product));
+}
+
 function getQuotationProductOptions()
 {
     $conn = getDBConnection();
@@ -163,14 +228,12 @@ function getQuotationProductOptions()
     }
     if ($res) {
         while ($row = $res->fetch_assoc()) {
-            $label = (string) $row['name'];
+            $name = (string) $row['name'];
             $code = trim((string) ($row['code'] ?? ''));
-            if ($code !== '') {
-                $label .= ' (' . $code . ')';
-            }
             $out[(int) $row['id']] = [
-                'label'       => $label,
-                'name'        => (string) $row['name'],
+                'label'       => formatCrmProductLabel($name, '', $code),
+                'name'        => $name,
+                'code'        => $code,
                 'hsn'         => trim((string) ($row['hsn'] ?? '')),
                 'unit'        => trim((string) ($row['unit'] ?? '')),
                 'price'       => (float) ($row['price'] ?? 0),
@@ -193,12 +256,14 @@ function getQuotationProductOptions()
                 if (!isset($out[$pid])) {
                     continue;
                 }
-                $out[$pid]['variants'][] = [
+                $variant = [
                     'id'    => (int) $vr['id'],
                     'name'  => trim((string) ($vr['name'] ?? '')),
                     'code'  => trim((string) ($vr['code'] ?? '')),
                     'price' => (float) ($vr['price'] ?? 0),
                 ];
+                $variant['label'] = crmProductOptionLabel($out[$pid], $variant);
+                $out[$pid]['variants'][] = $variant;
             }
         }
     }
@@ -320,10 +385,9 @@ function saveQuotationItems($quotationId, array $data, $userId = 0)
         $gstRate = isset($productMap[$pid]) ? (float) ($productMap[$pid]['gst_rate'] ?? 0) : 0;
         $taxAmount = ($taxEnabled && $gstRate > 0) ? round($amount * $gstRate / 100, 2) : 0;
         $taxTotal += $taxAmount;
-        $pName = isset($productMap[$pid]) ? (string) $productMap[$pid]['name'] : '';
-        if ($variantRow !== null && $variantRow['name'] !== '') {
-            $pName .= ' — ' . $variantRow['name'];
-        }
+        $pName = isset($productMap[$pid])
+            ? crmProductOptionLabel($productMap[$pid], $variantRow)
+            : '';
         $hsn = isset($hsns[$i]) ? trim((string) $hsns[$i]) : '';
         if ($hsn === '' && isset($productMap[$pid])) {
             $hsn = (string) ($productMap[$pid]['hsn'] ?? '');
@@ -701,7 +765,6 @@ function quotationAjaxListJson()
             $viewUrl = app_url('quotation/view.php?id=' . $id);
             $editUrl = app_url('quotation/edit.php?id=' . $id);
             $delUrl = app_url('quotation/delete.php?id=' . $id);
-            $restoreUrl = app_url('quotation/restore.php?id=' . $id);
             $escLabel = htmlspecialchars((string) $label);
 
             $menuItems = '';
@@ -726,15 +789,6 @@ function quotationAjaxListJson()
                 $menuItems .= '<a href="' . htmlspecialchars($printUrl) . '" class="crm-action-item" role="menuitem" target="_blank">'
                     . '<i class="fa-solid fa-print"></i><span>Print</span></a>';
             }
-            if (!$isActive) {
-                $menuItems .= '<span class="crm-action-item is-muted" role="menuitem">'
-                    . '<i class="fa-solid fa-ban"></i><span>Inactive</span></span>';
-                if ($canDelete) {
-                    $menuItems .= '<a href="' . htmlspecialchars($restoreUrl) . '" class="crm-action-item is-success btn-restore" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
-                        . '<i class="fa-solid fa-rotate-left"></i><span>Restore</span></a>';
-                }
-            }
-
             if ($menuItems === '') {
                 $actions = '<span class="crm-cell-empty">—</span>';
             } else {
@@ -752,6 +806,15 @@ function quotationAjaxListJson()
                     . htmlspecialchars($inqNo) . '</a>'
                 : '<span class="crm-cell-empty">—</span>';
 
+            if (!function_exists('crmRecordStatusToggleHtml')) {
+                require_once __DIR__ . '/record_status_helper.php';
+            }
+            $recordStatusCell = crmRecordStatusToggleHtml($id, $isActive, [
+                'can_toggle' => $canDelete,
+                'activate_url' => app_url('quotation/restore.php?id=' . $id),
+                'deactivate_url' => app_url('quotation/delete.php?id=' . $id),
+            ]);
+
             $data[] = [
                 '<span class="crm-sr">' . ($sr++) . '</span>',
                 '<span class="code-badge">' . htmlspecialchars((string) $row['quotation_no']) . '</span>',
@@ -763,6 +826,7 @@ function quotationAjaxListJson()
                 '<span class="crm-badge">' . (int) ($row['item_count'] ?? 0) . '</span>',
                 htmlspecialchars(number_format((float) ($row['tax_total'] ?? 0), 2)),
                 '<strong>' . htmlspecialchars(number_format((float) ($row['grand_total'] ?? 0), 2)) . '</strong>',
+                $recordStatusCell,
                 $actions,
             ];
         }

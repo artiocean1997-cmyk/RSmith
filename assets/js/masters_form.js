@@ -113,12 +113,71 @@
         );
     }
 
+    function parseWhenAttr(raw) {
+        if (!raw) return null;
+        try {
+            return JSON.parse(raw);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function whenMatches(rules) {
+        if (!rules || typeof rules !== 'object') return true;
+        var keys = Object.keys(rules);
+        for (var i = 0; i < keys.length; i++) {
+            var dep = keys[i];
+            var want = rules[dep];
+            var $dep = jQuery('#fld_' + dep);
+            var got = $dep.length ? String($dep.val() || '') : '';
+            if (Array.isArray(want)) {
+                if (want.map(String).indexOf(got) < 0) return false;
+            } else if (got !== String(want)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function applyShowWhen() {
+        if (!window.jQuery) return;
+        jQuery(form).find('.form-group[data-show-when]').each(function () {
+            var $wrap = jQuery(this);
+            var rules = parseWhenAttr($wrap.attr('data-show-when'));
+            var show = whenMatches(rules);
+            $wrap.toggle(show);
+            $wrap.find('input, select, textarea').each(function () {
+                var el = this;
+                if (el.type === 'hidden' && el.name && !el.classList.contains('js-select2')) {
+                    // keep hidden companions (checkbox 0) enabled only when shown
+                }
+                el.disabled = !show;
+                if (!show) {
+                    el.removeAttribute('required');
+                }
+            });
+            if (show) {
+                var reqRules = parseWhenAttr($wrap.attr('data-required-when'));
+                if (reqRules && whenMatches(reqRules)) {
+                    $wrap.find('input:not([type="hidden"]):not([type="checkbox"]), select, textarea').attr('required', 'required');
+                }
+            }
+        });
+    }
+
     if (window.jQuery) {
         jQuery(function () {
             refreshFormCascade(true);
             jQuery('#fld_product_category_id').on('change', function () {
                 refreshFormCascade(false);
             });
+            applyShowWhen();
+            jQuery(form).on('change', 'select, input', function () {
+                if (this.id === 'fld_expense_type' || jQuery(this).closest('.form-group[data-show-when]').length) {
+                    applyShowWhen();
+                }
+            });
+            jQuery('#fld_expense_type').on('change', applyShowWhen);
         });
     }
 
@@ -152,6 +211,7 @@
         });
         if (ckMissing) return;
 
+        applyShowWhen();
         if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
             return;
         }
@@ -182,11 +242,9 @@
             .then(function (pack) {
                 var data = pack.data || {};
                 if (data.ok) {
-                    toast('success', data.message || 'Saved successfully.');
+                    // One toast only — list page global_toast.js shows via ?msg=
                     var go = data.redirect || form.getAttribute('data-list-url');
-                    setTimeout(function () {
-                        window.location.href = go || document.referrer || './';
-                    }, 450);
+                    window.location.href = go || document.referrer || './';
                     return;
                 }
                 toast('error', data.message || 'Save failed.');

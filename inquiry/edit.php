@@ -99,23 +99,13 @@ if ($formFlash !== []) {
 $formCascade = ['states' => [], 'cities' => [], 'areas' => []];
 ?>
 <main class="dashboard-main">
-    <div class="page-toolbar flex-between">
+    <div class="page-toolbar">
+        <h1 class="page-form-title"><?php echo htmlspecialchars($pageTitle); ?></h1>
         <a href="<?php echo app_url('inquiry/index.php'); ?>" class="back-link">
-            <i class="fa-solid fa-arrow-left"></i> Back to Inquiry List
+            <i class="fa-solid fa-arrow-left"></i> Back
         </a>
     </div>
 
-    <div class="list-header">
-        <div class="master-list-title">
-            <div class="master-list-icon master-list-icon--brand">
-                <i class="fa-solid fa-clipboard-question"></i>
-            </div>
-            <div>
-                <h1>Edit Inquiry</h1>
-                <p><?php echo htmlspecialchars((string) ($row['inquiry_no'] ?? '')); ?></p>
-            </div>
-        </div>
-    </div>
 
     <div class="data-card data-card-pad">
         <?php require __DIR__ . '/_form.php'; ?>

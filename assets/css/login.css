@@ -1,13 +1,15 @@
 /* =====================================================
    Ocean CRM — Login
-   Brand amber #e08a0a / ink / white · Admin + Employee
+   Brand R-Smith orange var(--brand) / ink / white · Admin + Employee
    ===================================================== */
 
 :root {
-    --brand: #e08a0a;
-    --brand-deep: #c77708;
-    --brand-soft: #FFF6E8;
-    --brand-glow: rgba(224, 138, 10, 0.35);
+    --brand: #ea5e20;
+    --brand-rgb: 234, 94, 32;
+    --brand-deep: #c94d15;
+    --brand-dark: #c94d15;
+    --brand-soft: #FFF1EB;
+    --brand-glow: rgba(234, 94, 32, 0.35);
     --brand-accent: #0F172A;
     --ink: #1f2937;
     --muted: #6b7280;
@@ -24,7 +26,7 @@ html, body { height: 100%; }
     min-height: 100vh;
     min-height: 100dvh;
     font-family: "Manrope", "Segoe UI", sans-serif;
-    font-size: 17px;
+    font-size: 15.5px;
     line-height: 1.55;
     color: var(--ink);
     overflow-x: hidden;
@@ -41,7 +43,7 @@ html, body { height: 100%; }
     overflow-x: hidden;
     overflow-y: visible;
     background:
-        radial-gradient(ellipse 90% 60% at 50% -10%, rgba(224, 138, 10, 0.18), transparent 55%),
+        radial-gradient(ellipse 90% 60% at 50% -10%, rgba(var(--brand-rgb), 0.18), transparent 55%),
         radial-gradient(ellipse 50% 40% at 100% 100%, rgba(15, 23, 42, 0.1), transparent 50%),
         linear-gradient(165deg, #F7F9FF 0%, #EEF3FF 45%, #E8EEFF 100%);
 }
@@ -59,7 +61,7 @@ html, body { height: 100%; }
     height: 420px;
     top: -8%;
     left: -6%;
-    background: rgba(224, 138, 10, 0.26);
+    background: rgba(var(--brand-rgb), 0.26);
 }
 
 .login-bg-glow-b {
@@ -98,7 +100,7 @@ html, body { height: 100%; }
     height: 320px;
     top: 38%;
     left: 58%;
-    background: rgba(224, 138, 10, 0.22);
+    background: rgba(var(--brand-rgb), 0.22);
     animation: bgGlowOrbit 18s ease-in-out infinite;
 }
 
@@ -114,7 +116,7 @@ html, body { height: 100%; }
     left: -60%;
     width: 50%;
     height: 200%;
-    background: linear-gradient(90deg, transparent, rgba(224, 138, 10, 0.06), transparent);
+    background: linear-gradient(90deg, transparent, rgba(var(--brand-rgb), 0.06), transparent);
     transform: rotate(18deg);
     animation: bgSweep 9s ease-in-out infinite;
     pointer-events: none;
@@ -130,16 +132,27 @@ html, body { height: 100%; }
 .bio-wm {
     position: absolute;
     pointer-events: none;
-    opacity: 0.09;
+    opacity: 0.14;
     z-index: 0;
 }
-.bio-wm-1 { width: 160px; height: 160px; top: 4%; right: 3%; animation: bioFloat 10s ease-in-out infinite; }
-.bio-wm-2 { width: 72px; height: 100px; top: 22%; left: 4%; animation: bioFloat 12s ease-in-out -2s infinite; }
-.bio-wm-3 { width: 64px; height: 64px; bottom: 28%; right: 10%; animation: bioFloat 9s ease-in-out -4s infinite; }
+.bio-wm-1 { width: 160px; height: 160px; top: 4%; right: 2%; animation: bioFloatLive 3.5s ease-in-out infinite; }
+.bio-wm-2 { width: 92px; height: 92px; top: 24%; left: 7%; animation: bioFloatLive 4s ease-in-out -1s infinite; }
+.bio-wm-3 { width: 58px; height: 58px; bottom: 18%; right: 7%; animation: bioFloatLive 3.2s ease-in-out -1.5s infinite; }
+.bio-wm-4 { width: 46px; height: 46px; top: 14%; left: 30%; animation: bioSpinLive 4.5s linear infinite; }
+.bio-wm-5 { width: 44px; height: 44px; top: 43%; right: 5%; animation: bioFloatLive 3.8s ease-in-out -1.2s infinite; }
+.bio-wm-6 { width: 24px; height: 24px; top: 34%; left: 23%; opacity: 0.38; animation: bioSpinLive 3s linear infinite reverse; }
 
-@keyframes bioFloat {
-    0%, 100% { translate: 0 0; }
-    50% { translate: 0 -12px; }
+@keyframes bioFloatLive {
+    0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+    25% { transform: translate(8px, -14px) rotate(4deg) scale(1.04); }
+    50% { transform: translate(0, -22px) rotate(0deg) scale(1.06); }
+    75% { transform: translate(-8px, -10px) rotate(-4deg) scale(1.02); }
+}
+
+@keyframes bioSpinLive {
+    from { transform: rotate(0deg) scale(1); }
+    50% { transform: rotate(180deg) scale(1.08); }
+    to { transform: rotate(360deg) scale(1); }
 }
 
 .bio-belt-scene {
@@ -147,17 +160,268 @@ html, body { height: 100%; }
     left: 0;
     right: 0;
     bottom: 0;
-    height: 128px;
+    height: 112px;
     display: flex;
     align-items: flex-end;
     pointer-events: none;
-    z-index: 1;
+    z-index: 5;
     overflow: hidden;
-    padding: 0 8px 8px;
-    background: linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.55) 35%, rgba(230, 244, 245, 0.92) 100%);
-    backdrop-filter: blur(8px);
-    border-top: 1px solid rgba(224, 138, 10, 0.12);
-    box-shadow: 0 -12px 40px rgba(0, 64, 74, 0.06);
+    padding: 0 24px 10px;
+    background: linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.45) 55%, rgba(255, 255, 255, 0.85) 100%);
+}
+
+/* Left tanks & dispenser */
+.bio-tanks {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    padding-right: 48px;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+    z-index: 3;
+}
+.bio-tank {
+    position: relative;
+    border: 2.5px solid var(--brand-dark);
+    border-radius: 14px 14px 20px 20px;
+    background: rgba(255, 255, 255, 0.9);
+    overflow: hidden;
+}
+.bio-tank-lg { width: 42px; height: 64px; }
+.bio-tank-sm { width: 34px; height: 50px; }
+.bio-tank-liquid {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 56%;
+    background: linear-gradient(180deg, rgba(var(--brand-rgb), 0.45), rgba(var(--brand-rgb), 0.85));
+    animation: bioTankWave 4s ease-in-out infinite alternate;
+}
+.bio-tank-stirrer {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 2.5px;
+    height: 70%;
+    background: var(--brand-dark);
+}
+.bio-tank-stirrer::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 22px;
+    height: 2px;
+    background: rgba(var(--brand-rgb), 0.35);
+    border-radius: 2px;
+}
+.bio-tank-stirrer::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 14px;
+    height: 3.5px;
+    background: var(--brand-dark);
+    border-radius: 2px;
+}
+@keyframes bioTankWave {
+    from { height: 50%; }
+    to { height: 64%; }
+}
+.bio-pipe {
+    position: absolute;
+    right: 4px;
+    top: 18px;
+    width: 48px;
+    height: 6px;
+    border: 1.5px solid var(--brand-dark);
+    border-radius: 4px;
+    background: repeating-linear-gradient(90deg, var(--brand-dark) 0 6px, #e2e8f0 6px 12px);
+}
+.bio-nozzle {
+    position: absolute;
+    right: -10px;
+    top: -10px;
+    width: 12px;
+    height: 18px;
+    background: var(--brand-dark);
+    border-radius: 4px 4px 6px 6px;
+}
+.bio-nozzle::before {
+    content: "";
+    position: absolute;
+    left: -5px;
+    top: 0;
+    width: 8px;
+    height: 6px;
+    background: var(--brand-dark);
+    border-radius: 2px 0 0 2px;
+}
+.bio-drop {
+    position: absolute;
+    right: 2px;
+    top: 18px;
+    width: 4px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--brand);
+    animation: bioDropFall 0.55s ease-in infinite;
+}
+@keyframes bioDropFall {
+    0% { transform: translateY(0); opacity: 0.9; }
+    80% { transform: translateY(22px); opacity: 0.9; }
+    100% { transform: translateY(26px); opacity: 0; }
+}
+
+/* Belt packages (Commercial Induction Cooking Range) */
+.bio-belt-pkg {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    flex-shrink: 0;
+    margin: 0 72px;
+}
+/* Commercial Induction Stock Pot (Stainless + Green Panel + Legs) */
+.bio-pkg-ind-pot {
+    width: 28px;
+    height: 32px;
+    margin-bottom: 4px;
+    border: 1.5px solid #475569;
+    border-radius: 3px 3px 4px 4px;
+    background: linear-gradient(90deg, #cbd5e1 0%, #f8fafc 45%, #94a3b8 100%);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+.bio-pkg-ind-pot::before {
+    content: "";
+    position: absolute;
+    top: -4px;
+    left: -2px;
+    right: -2px;
+    height: 3px;
+    background: #64748b;
+    border-radius: 2px;
+}
+.bio-pkg-ind-pot::after {
+    content: "";
+    position: absolute;
+    bottom: -4px;
+    left: 4px;
+    right: 4px;
+    height: 4px;
+    border-left: 3px solid #475569;
+    border-right: 3px solid #475569;
+}
+.bio-pkg-ind-pot span {
+    position: absolute;
+    bottom: 4px;
+    left: 3px;
+    right: 3px;
+    height: 6px;
+    border-radius: 1.5px;
+    background: #15803d;
+}
+/* Commercial Induction Wok Range (Stainless + Backsplash + Legs) */
+.bio-pkg-ind-wok {
+    width: 34px;
+    height: 26px;
+    margin-bottom: 4px;
+    border: 1.5px solid #475569;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #cbd5e1 0%, #f8fafc 50%, #94a3b8 100%);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+.bio-pkg-ind-wok::before {
+    content: "";
+    position: absolute;
+    top: -9px;
+    left: -1.5px;
+    right: -1.5px;
+    height: 9px;
+    background: linear-gradient(90deg, #e2e8f0, #cbd5e1);
+    border: 1.5px solid #475569;
+    border-bottom: none;
+    border-radius: 2px 2px 0 0;
+}
+.bio-pkg-ind-wok::after {
+    content: "";
+    position: absolute;
+    bottom: -4px;
+    left: 4px;
+    right: 4px;
+    height: 4px;
+    border-left: 3px solid #475569;
+    border-right: 3px solid #475569;
+}
+.bio-pkg-ind-wok span {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    right: 6px;
+    height: 5px;
+    border-radius: 1px;
+    background: #1e293b;
+    border-bottom: 2px solid #dc2626;
+}
+.bio-pkg-box {
+    width: 26px;
+    height: 24px;
+    border-radius: 3px;
+    background: #d6b89c;
+    border: 1.5px solid #b59170;
+    box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.06);
+}
+
+/* Right QC Scanner Gate */
+.bio-qc-gate {
+    position: absolute;
+    right: 54px;
+    bottom: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex-shrink: 0;
+    z-index: 4;
+    pointer-events: none;
+}
+.bio-qc-badge {
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #16a34a;
+    color: #fff;
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    margin-bottom: 2px;
+}
+.bio-qc-frame {
+    position: relative;
+    width: 44px;
+    height: 54px;
+    border: 2.5px solid #334155;
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+    background: rgba(22, 163, 74, 0.06);
+    overflow: hidden;
+}
+.bio-qc-laser {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    height: 2px;
+    background: #22c55e;
+    box-shadow: 0 0 8px #22c55e;
+    animation: bioQcScan 0.6s ease-in-out infinite alternate;
+}
+@keyframes bioQcScan {
+    from { top: 10px; }
+    to { top: 42px; }
 }
 
 .bio-desk {
@@ -175,7 +439,7 @@ html, body { height: 100%; }
     width: 64px;
     height: 40px;
     border-radius: 50%;
-    background: rgba(224, 138, 10, 0.28);
+    background: rgba(var(--brand-rgb), 0.28);
     filter: blur(10px);
     animation: bioGlowPulse 2.4s ease-in-out infinite;
 }
@@ -188,7 +452,7 @@ html, body { height: 100%; }
     background: #1e293b;
     border-radius: 6px 6px 2px 2px;
     border: 2px solid #334155;
-    box-shadow: 0 0 16px rgba(224, 138, 10, 0.35);
+    box-shadow: 0 0 16px rgba(var(--brand-rgb), 0.35);
 }
 .bio-monitor-screen {
     display: grid;
@@ -266,7 +530,7 @@ html, body { height: 100%; }
     height: 2px;
     background: repeating-linear-gradient(90deg, rgba(230, 244, 245, 0.75) 0 18px, transparent 18px 36px);
     background-size: 36px 2px;
-    animation: bioBeltDash 1.2s linear infinite;
+    animation: bioBeltDash 0.55s linear infinite;
 }
 @keyframes bioBeltDash {
     to { background-position: 36px 0; }
@@ -279,7 +543,7 @@ html, body { height: 100%; }
     display: flex;
     gap: 22px;
     width: max-content;
-    animation: bioBeltMove 90s linear infinite;
+    animation: bioBeltMove 4s linear infinite;
 }
 @keyframes bioBeltMove {
     from { transform: translateX(-50%); }
@@ -295,7 +559,7 @@ html, body { height: 100%; }
     padding: 6px 8px 4px;
     border-radius: 14px;
     background: rgba(255, 255, 255, 0.72);
-    border: 1px solid rgba(224, 138, 10, 0.12);
+    border: 1px solid rgba(var(--brand-rgb), 0.12);
     box-shadow: 0 4px 14px rgba(0, 64, 74, 0.08);
 }
 .bio-bi-ico {
@@ -307,7 +571,7 @@ html, body { height: 100%; }
     flex-shrink: 0;
     border-radius: 12px;
     background: linear-gradient(160deg, #fff, var(--brand-soft));
-    border: 1.5px solid rgba(224, 138, 10, 0.28);
+    border: 1.5px solid rgba(var(--brand-rgb), 0.28);
     color: var(--brand);
     font-size: 18px;
     line-height: 1;
@@ -365,9 +629,9 @@ html, body { height: 100%; }
 }
 .bio-bi-6 .bio-bi-ico,
 .bio-bi-7 .bio-bi-ico {
-    background: linear-gradient(160deg, #fff, #FFF6E8);
+    background: linear-gradient(160deg, #fff, var(--brand-soft));
     color: var(--brand);
-    border-color: rgba(224, 138, 10, 0.35);
+    border-color: rgba(var(--brand-rgb), 0.35);
 }
 
 .bio-gate {
@@ -386,7 +650,7 @@ html, body { height: 100%; }
 .bio-gate-arch {
     width: 72px;
     height: 48px;
-    border: 3px solid #e08a0a;
+    border: 3px solid var(--brand);
     border-bottom: none;
     border-radius: 40px 40px 0 0;
     display: grid;
@@ -396,7 +660,7 @@ html, body { height: 100%; }
     letter-spacing: 0.14em;
     color: var(--brand);
     background: rgba(230, 244, 245, 0.65);
-    box-shadow: 0 0 18px rgba(224, 138, 10, 0.25);
+    box-shadow: 0 0 18px rgba(var(--brand-rgb), 0.25);
 }
 .bio-gate-badge {
     font-size: 9px;
@@ -451,7 +715,7 @@ html, body { height: 100%; }
     overflow: visible;
     background:
         linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.35) 28%, rgba(232, 242, 244, 0.95) 100%);
-    border-top: 1px solid rgba(224, 138, 10, 0.1);
+    border-top: 1px solid rgba(var(--brand-rgb), 0.1);
 }
 .bio-belt-products .bio-belt {
     margin-bottom: 8px;
@@ -490,10 +754,10 @@ html, body { height: 100%; }
     display: grid;
     place-items: center;
     border-radius: 14px;
-    background: linear-gradient(145deg, #e08a0a, #c77708);
+    background: linear-gradient(145deg, var(--brand), var(--brand-dark));
     color: #fff;
     font-size: 18px;
-    box-shadow: 0 8px 20px rgba(224, 138, 10, 0.35);
+    box-shadow: 0 8px 20px rgba(var(--brand-rgb), 0.35);
 }
 .bio-lane-lab strong {
     font-size: 10px;
@@ -513,7 +777,7 @@ html, body { height: 100%; }
     background: var(--brand);
     border-radius: 999px;
     padding: 4px 12px;
-    box-shadow: 0 4px 12px rgba(224, 138, 10, 0.25);
+    box-shadow: 0 4px 12px rgba(var(--brand-rgb), 0.25);
 }
 .bio-lane-qc span:last-child {
     background: #059669;
@@ -530,7 +794,7 @@ html, body { height: 100%; }
 }
 .bio-belt-products .bio-belt-item {
     background: #fff;
-    border: 1px solid rgba(224, 138, 10, 0.16);
+    border: 1px solid rgba(var(--brand-rgb), 0.16);
     box-shadow: 0 8px 18px rgba(0, 64, 74, 0.12);
     min-width: 92px;
     padding: 8px 10px 6px;
@@ -539,14 +803,14 @@ html, body { height: 100%; }
     width: 42px;
     height: 42px;
     border-radius: 12px;
-    background: linear-gradient(160deg, #ffffff, #FFF6E8);
-    border: 1.5px solid rgba(224, 138, 10, 0.35);
+    background: linear-gradient(160deg, #ffffff, var(--brand-soft));
+    border: 1.5px solid rgba(var(--brand-rgb), 0.35);
     color: var(--brand);
 }
 .bio-belt-products .bio-bi-ico {
     color: var(--brand) !important;
     background: #fff !important;
-    border-color: rgba(224, 138, 10, 0.4) !important;
+    border-color: rgba(var(--brand-rgb), 0.4) !important;
 }
 .bio-belt-products .bio-bi-ico svg {
     width: 20px;
@@ -605,7 +869,7 @@ html, body { height: 100%; }
         0 28px 60px rgba(0, 64, 74, 0.12),
         0 8px 24px rgba(15, 23, 42, 0.06),
         inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    border: 1px solid rgba(224, 138, 10, 0.14);
+    border: 1px solid rgba(var(--brand-rgb), 0.14);
     overflow: hidden;
 }
 
@@ -629,7 +893,7 @@ html, body { height: 100%; }
     width: 220px;
     height: 220px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(224, 138, 10, 0.1), transparent 70%);
+    background: radial-gradient(circle, rgba(var(--brand-rgb), 0.1), transparent 70%);
     pointer-events: none;
     z-index: 0;
 }
@@ -650,7 +914,7 @@ html, body { height: 100%; }
     border: 0;
     border-radius: 999px;
     padding: 6px 12px;
-    box-shadow: 0 6px 16px rgba(224, 138, 10, 0.3);
+    box-shadow: 0 6px 16px rgba(var(--brand-rgb), 0.3);
     animation: badgeIn 0.7s ease 0.45s both;
 }
 
@@ -788,7 +1052,7 @@ html, body { height: 100%; }
     gap: 12px;
     margin-top: 7px;
     font-family: "Manrope", sans-serif;
-    font-size: 17px;
+    font-size: 15.5px;
     font-weight: 800;
     letter-spacing: 0.3em;
     color: var(--brand-accent);
@@ -930,7 +1194,7 @@ html, body { height: 100%; }
 
 .login-role input:checked + .login-role-box {
     border-color: var(--brand);
-    background: linear-gradient(180deg, #FFF9F0, #fff);
+    background: linear-gradient(180deg, var(--brand-hover), #fff);
     box-shadow: 0 8px 22px var(--brand-glow);
     transform: translateY(-2px);
 }
@@ -948,7 +1212,7 @@ html, body { height: 100%; }
 }
 
 .login-role:hover .login-role-box {
-    border-color: rgba(224, 138, 10, 0.45);
+    border-color: rgba(var(--brand-rgb), 0.45);
 }
 
 .login-input-wrap {
@@ -988,7 +1252,7 @@ html, body { height: 100%; }
 .login-input-wrap:focus-within input {
     border-color: var(--brand);
     background: #fff;
-    box-shadow: 0 0 0 4px rgba(224, 138, 10, 0.12);
+    box-shadow: 0 0 0 4px rgba(var(--brand-rgb), 0.12);
     transform: translateY(-1px);
 }
 
@@ -1016,7 +1280,7 @@ html, body { height: 100%; }
 .login-pwd-toggle:hover,
 .login-pwd-toggle:focus-visible {
     color: var(--brand);
-    background: rgba(224, 138, 10, 0.1);
+    background: rgba(var(--brand-rgb), 0.1);
     outline: none;
 }
 
@@ -1035,8 +1299,8 @@ html, body { height: 100%; }
     font: 700 13px/1 "Manrope", sans-serif;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    background: #e08a0a;
-    box-shadow: 0 8px 18px rgba(224, 138, 10, .35);
+    background: var(--brand);
+    box-shadow: 0 8px 18px rgba(var(--brand-rgb), .35);
     position: relative;
     overflow: hidden;
     opacity: 1;
@@ -1056,8 +1320,8 @@ html, body { height: 100%; }
 .login-btn:hover {
     filter: brightness(1.05);
     border-color: transparent;
-    background: #c77708;
-    box-shadow: 0 12px 24px rgba(224, 138, 10, .45);
+    background: var(--brand-dark);
+    box-shadow: 0 12px 24px rgba(var(--brand-rgb), .45);
 }
 
 .login-btn:hover::before {
@@ -1066,11 +1330,11 @@ html, body { height: 100%; }
 
 .login-btn:active {
     transform: scale(0.98);
-    box-shadow: 0 6px 14px rgba(224, 138, 10, .35);
+    box-shadow: 0 6px 14px rgba(var(--brand-rgb), .35);
 }
 
 .login-btn:focus-visible {
-    outline: 3px solid rgba(224, 138, 10, 0.4);
+    outline: 3px solid rgba(var(--brand-rgb), 0.4);
     outline-offset: 2px;
 }
 
@@ -1087,15 +1351,15 @@ a.login-btn {
 .login-btn-secondary {
     background: #fff !important;
     color: var(--brand) !important;
-    border: 1.5px solid rgba(224, 138, 10, 0.35) !important;
-    box-shadow: 0 8px 18px rgba(224, 138, 10, 0.08) !important;
+    border: 1.5px solid rgba(var(--brand-rgb), 0.35) !important;
+    box-shadow: 0 8px 18px rgba(var(--brand-rgb), 0.08) !important;
 }
 
 .login-btn-secondary:hover {
     filter: none;
     background: var(--brand-soft) !important;
     border-color: var(--brand) !important;
-    box-shadow: 0 10px 22px rgba(224, 138, 10, 0.14) !important;
+    box-shadow: 0 10px 22px rgba(var(--brand-rgb), 0.14) !important;
 }
 
 .login-btn-secondary .login-btn-text {
@@ -1221,7 +1485,7 @@ a.login-btn {
 }
 
 .login-card-foot .foot-brand:hover {
-    color: #e08a0a;
+    color: var(--brand);
     text-decoration: underline;
 }
 

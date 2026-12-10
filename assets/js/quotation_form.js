@@ -69,13 +69,35 @@
         if ($wrap.length) $wrap.prop('hidden', false);
     }
 
+    function fillCustomerGstin(force) {
+        var $gstin = jQuery('#gstin');
+        if (!$gstin.length) return;
+        var $opt = jQuery('#customer_id option:selected');
+        var id = parseInt($opt.val(), 10) || 0;
+        var gstin = id > 0 ? jQuery.trim($opt.attr('data-gstin') || '') : '';
+        if (force || jQuery.trim($gstin.val()) === '') {
+            $gstin.val(gstin);
+        }
+        // Customer has GSTIN → Apply GST on
+        if (force && id > 0) {
+            var $apply = jQuery('#apply_gst');
+            if ($apply.length) {
+                $apply.prop('checked', gstin !== '');
+                $apply.triggerHandler('change');
+            }
+            jQuery('#apply_gst_foot').prop('checked', gstin !== '');
+        }
+    }
+
     function fillCustomerAddresses(force) {
         var $opt = jQuery('#customer_id option:selected');
         var id = parseInt($opt.val(), 10) || 0;
         var $bill = jQuery('#billing_address');
         var $ship = jQuery('#shipping_address');
         var $same = jQuery('#quo_same_as_billing');
-        var $gstin = jQuery('#gstin');
+
+        fillCustomerGstin(force);
+
         if (!$bill.length || !$ship.length) return;
 
         if (id <= 0) {
@@ -83,13 +105,8 @@
                 $bill.val('');
                 $ship.val('').prop('readonly', false);
                 if ($same.length) $same.prop('checked', false);
-                if ($gstin.length) $gstin.val('');
             }
             return;
-        }
-
-        if ($gstin.length && (force || jQuery.trim($gstin.val()) === '')) {
-            $gstin.val($opt.attr('data-gstin') || '');
         }
 
         if (!force && (jQuery.trim($bill.val()) !== '' || jQuery.trim($ship.val()) !== '')) {
@@ -111,10 +128,12 @@
         }
     }
 
-    jQuery('#customer_id').on('change', function () {
+    function onCustomerChange() {
         updateCustomerPreview();
         fillCustomerAddresses(true);
-    });
+    }
+
+    jQuery('#customer_id').on('change select2:select select2:clear', onCustomerChange);
     updateCustomerPreview();
     fillCustomerAddresses(false);
 

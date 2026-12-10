@@ -1,6 +1,7 @@
 /**
  * Global flash toast for ?msg= redirects (add/update/delete/restore) across all modules.
  * Prefers page-specific window.*_TOAST_MSG, then URL ?msg=, then cleans query inplace.
+ * Dedupes so the same flash never shows twice on one navigation.
  */
 (function (window, document) {
     if (window.__crmToastBound) return;
@@ -30,6 +31,7 @@
         toastr.options.timeOut = 3500;
         toastr.options.extendedTimeOut = 1500;
         toastr.options.newestOnTop = true;
+        toastr.options.preventDuplicates = true;
         return true;
     }
 
@@ -80,21 +82,52 @@
         window.history.replaceState({}, document.title, next);
     }
 
+    function dedupeKey(msg, type) {
+        return 'crm_toast:' + type + ':' + String(msg) + ':' + (window.location.pathname || '');
+    }
+
+    function alreadyShown(msg, type) {
+        try {
+            var key = dedupeKey(msg, type);
+            var raw = window.sessionStorage.getItem(key);
+            if (!raw) return false;
+            var ts = parseInt(raw, 10) || 0;
+            // Same flash within 4s (form toast + list redirect) = skip
+            if (Date.now() - ts < 4000) return true;
+            window.sessionStorage.removeItem(key);
+            return false;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function markShown(msg, type) {
+        try {
+            window.sessionStorage.setItem(dedupeKey(msg, type), String(Date.now()));
+        } catch (e) { /* ignore */ }
+    }
+
     function show() {
+        if (window.__crmToastShown) return;
         if (!configureToastr()) return;
         var pack = resolveToast();
         if (!pack.msg) {
             if (pack.params && pack.params.has('msg')) cleanUrl(pack.params);
             return;
         }
+        if (alreadyShown(pack.msg, pack.type)) {
+            cleanUrl(pack.params);
+            window.__crmToastShown = true;
+            return;
+        }
+        markShown(pack.msg, pack.type);
+        window.__crmToastShown = true;
         if (pack.type === 'error') toastr.error(pack.msg);
         else toastr.success(pack.msg);
-        window.__crmToastShown = true;
         cleanUrl(pack.params);
     }
 
     function run() {
-        // Slight delay so DOM/toastr are ready and list scripts can set *_TOAST_MSG first
         setTimeout(show, 50);
     }
 
@@ -107,6 +140,9 @@
     window.CrmToast = {
         show: function (msg, type) {
             if (!configureToastr() || !msg) return;
+            type = type === 'error' ? 'error' : 'success';
+            if (alreadyShown(msg, type)) return;
+            markShown(msg, type);
             if (type === 'error') toastr.error(String(msg));
             else toastr.success(String(msg));
         },

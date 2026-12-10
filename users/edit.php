@@ -85,8 +85,9 @@ require_once __DIR__ . '/../includes/header.php';
 
 <main class="dashboard-main">
     <div class="page-toolbar">
+        <h1 class="page-form-title"><?php echo htmlspecialchars($pageTitle); ?></h1>
         <a href="<?php echo app_url('users/index.php'); ?>" class="back-link">
-            <i class="fa-solid fa-arrow-left"></i> Back to Staff Users
+            <i class="fa-solid fa-arrow-left"></i> Back
         </a>
     </div>
 
@@ -126,9 +127,9 @@ require_once __DIR__ . '/../includes/header.php';
                                value="<?php echo htmlspecialchars($val('employee_code')); ?>"
                                placeholder="<?php echo $id > 0 ? '' : 'Will generate on save'; ?>" readonly>
                     <?php else: ?>
-                        <input type="text" name="employee_code" id="employeeCode" class="form-control" required maxlength="50"
+                        <input type="text" name="employee_code" id="employeeCode" class="form-control force-upper" required maxlength="50"
                                value="<?php echo htmlspecialchars($val('employee_code')); ?>"
-                               placeholder="e.g. EMP0001" class="force-upper">
+                               placeholder="e.g. EMP0001">
                     <?php endif; ?>
                 </div>
                 <div class="form-group">
@@ -138,9 +139,9 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="form-group">
                     <label for="email">Email</label>
-                    <input type="email" name="email" id="email" class="form-control" maxlength="150"
+                    <input type="email" name="email" id="email" class="form-control force-lower" maxlength="150"
                            value="<?php echo htmlspecialchars($val('email')); ?>"
-                           placeholder="name@company.com" autocomplete="off" class="force-lower">
+                           placeholder="name@company.com" autocomplete="off">
                 </div>
                 <div class="form-group">
                     <label for="phone">Phone</label>
@@ -150,17 +151,31 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="form-group">
                     <label for="password">Password <?php echo $id > 0 ? '' : '<span class="req">*</span>'; ?></label>
+                    <?php
+                    $pwdShow = '';
+                    if (array_key_exists('password', $formData)) {
+                        $pwdShow = (string) $formData['password'];
+                        if (function_exists('looksLikePasswordHash') && looksLikePasswordHash($pwdShow)) {
+                            $pwdShow = '';
+                        }
+                    } elseif ($id > 0 && $row) {
+                        if (function_exists('unwrapSuggestedPassword')) {
+                            $pwdShow = unwrapSuggestedPassword($row['suggested_password'] ?? '');
+                        }
+                    }
+                    ?>
                     <div class="pwd-show-wrap">
                         <input type="text" name="password" id="password" class="form-control" maxlength="100"
                                <?php echo $id > 0 ? '' : 'required'; ?>
-                               value="<?php echo htmlspecialchars($val('password')); ?>"
+                               value="<?php echo htmlspecialchars($pwdShow); ?>"
+                               placeholder="<?php echo $id > 0 ? 'Leave as-is or type a new password' : ''; ?>"
                                autocomplete="off">
                         <button type="button" class="pwd-show-toggle" id="pwdShowToggle" title="Hide / Show" aria-label="Hide or show password">
                             <i class="fa-solid fa-eye-slash"></i>
                         </button>
                     </div>
                     <?php if ($id > 0): ?>
-                        <small class="form-help">Current password is visible to Admin. Change and save to update.</small>
+                        <small class="form-help">Leave unchanged to keep the current password. Type a new value only to reset it.</small>
                     <?php endif; ?>
                 </div>
                 <div class="form-group">

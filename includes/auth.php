@@ -231,6 +231,27 @@ function getUserRoleLabel()
 }
 
 /**
+ * Production / Production Manager role — sales orders show products only
+ * (no customer details, no prices). Matched by role name or code.
+ */
+function isProductionRole()
+{
+    if (!isLoggedIn() || isAdmin()) {
+        return false;
+    }
+    $code = strtoupper(trim((string) ($_SESSION['role_code'] ?? '')));
+    if ($code === 'PRODUCTION' || $code === 'PRODUCTION_MANAGER' || $code === 'PROD_MANAGER') {
+        return true;
+    }
+    $name = strtolower(trim((string) ($_SESSION['role_name'] ?? '')));
+    if ($name === '') {
+        return false;
+    }
+    // "Production", "Production Manager", etc.
+    return (bool) preg_match('/\bproduction\b/', $name);
+}
+
+/**
  * Linked employee id for employee portal users
  */
 function getSessionEmployeeId()
@@ -265,4 +286,32 @@ function generateSuggestedPassword($plainPassword)
         $result = substr($result, 0, 50);
     }
     return $result;
+}
+
+/**
+ * Recover plain password from users.suggested_password wrapper
+ * (4-char prefix + plain + 3-char suffix). Returns '' if unknown.
+ */
+function unwrapSuggestedPassword($wrapped)
+{
+    $wrapped = (string) $wrapped;
+    if ($wrapped === '' || strlen($wrapped) <= 7) {
+        return '';
+    }
+    return substr($wrapped, 4, -3);
+}
+
+/**
+ * True when value looks like a bcrypt/argon password hash (must never be re-hashed).
+ */
+function looksLikePasswordHash($value)
+{
+    $value = (string) $value;
+    if ($value === '') {
+        return false;
+    }
+    if (preg_match('/^\$(2[aby]|argon2id|argon2i)\$/', $value) === 1) {
+        return true;
+    }
+    return strlen($value) >= 60 && strpos($value, '$') === 0;
 }

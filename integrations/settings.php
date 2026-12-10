@@ -107,7 +107,7 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="form-page-card tp-mock-card">
         <div class="form-page-header">
             <div class="master-list-title">
-                <div class="master-list-icon" style="--master-icon-bg: <?php echo htmlspecialchars($meta['color']); ?>;">
+                <div class="master-list-icon">
                     <i class="fa-solid <?php echo htmlspecialchars($meta['icon']); ?>"></i>
                 </div>
                 <div>

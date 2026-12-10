@@ -17,6 +17,7 @@
         state_id: '',
         city_id: '',
         department_id: '',
+        category_id: '',
         product_category_id: '',
         product_subcategory_id: '',
         product_id: '',
@@ -25,9 +26,13 @@
     };
 
     function buildColumnDefs() {
+        var statusCol = actionCol > 0 ? actionCol - 1 : -1;
+        var noOrder = [0, actionCol];
+        if (statusCol >= 0) noOrder.push(statusCol);
         var defs = [
-            { orderable: false, searchable: false, targets: [0, actionCol] },
+            { orderable: false, searchable: false, targets: noOrder },
             { className: 'crm-col-sr text-center', targets: 0 },
+            { className: 'crm-col-status text-center', targets: statusCol },
             { className: 'crm-col-action text-center', targets: actionCol }
         ];
 
@@ -41,6 +46,12 @@
                 defs.push({ className: 'crm-col-code', targets: idx });
             } else if (key === 'name') {
                 defs.push({ className: 'crm-col-name', targets: idx });
+            } else if (key === '_variants') {
+                defs.push({ className: 'crm-col-variants', orderable: false, targets: idx });
+            } else if (key === 'gst_rate' || key === 'hsn' || key === 'unit') {
+                defs.push({ className: 'text-center crm-col-meta', targets: idx });
+            } else if (key === 'product_category_id' || key === 'product_subcategory_id') {
+                defs.push({ className: 'crm-col-fk', targets: idx });
             } else if (key === 'country_id' || key === 'state_id' || key === 'city_id' || key === 'department_id') {
                 defs.push({ className: 'text-center', targets: idx });
             }
@@ -54,6 +65,7 @@
         filterState.state_id = (jQuery('#flt_state_id').val() || '').toString();
         filterState.city_id = (jQuery('#flt_city_id').val() || '').toString();
         filterState.department_id = (jQuery('#flt_department_id').val() || '').toString();
+        filterState.category_id = (jQuery('#flt_category_id').val() || '').toString();
         filterState.product_category_id = (jQuery('#flt_product_category_id').val() || '').toString();
         filterState.product_subcategory_id = (jQuery('#flt_product_subcategory_id').val() || '').toString();
         filterState.product_id = (jQuery('#flt_product_id').val() || '').toString();
@@ -120,18 +132,27 @@
         refreshProductCascade('product_category_id');
     });
 
+    var isSortable = !!window.MASTER_SORTABLE;
+    var masterSortable = null;
+    var reorderBusy = false;
+
     var $table = jQuery('#mastersTable');
     $table.addClass('crm-dt-table');
+    if (isSortable) {
+        $table.addClass('crm-dt-sortable');
+    }
 
     var table = $table.DataTable({
         processing: false,
         serverSide: false,
         autoWidth: false,
         scrollX: true,
-        pageLength: 10,
-        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
-        order: [[1, 'asc']],
+        pageLength: isSortable ? 50 : 10,
+        lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'All']],
+        order: isSortable ? [] : [[1, 'asc']],
+        ordering: !isSortable,
         deferRender: true,
+        rowReorder: false,
         ajax: {
             url: window.MASTER_AJAX_URL,
             type: 'POST',
@@ -140,6 +161,7 @@
                 d.state_id = filterState.state_id || '';
                 d.city_id = filterState.city_id || '';
                 d.department_id = filterState.department_id || '';
+                d.category_id = filterState.category_id || '';
                 d.product_category_id = filterState.product_category_id || '';
                 d.product_subcategory_id = filterState.product_subcategory_id || '';
                 d.product_id = filterState.product_id || '';
@@ -154,8 +176,13 @@
             }
         },
         columnDefs: buildColumnDefs(),
-        createdRow: function (row) {
+        createdRow: function (row, data) {
             jQuery(row).addClass('crm-dt-row');
+            var html = data && data[0] ? String(data[0]) : '';
+            var m = html.match(/data-id=["'](\d+)["']/);
+            if (m) {
+                row.setAttribute('data-id', m[1]);
+            }
         },
         language: {
             search: '',
@@ -176,15 +203,139 @@
             var api = this.api();
             var info = api.page.info();
             api.column(0, { page: 'current' }).nodes().each(function (cell, i) {
-                cell.innerHTML = '<span class="crm-sr">' + (info.start + i + 1) + '</span>';
+                var $cell = jQuery(cell);
+                var $wrap = $cell.find('.crm-sr-cell');
+                var id = $wrap.attr('data-id') || $cell.closest('tr').attr('data-id') || '';
+                var n = info.start + i + 1;
+                if (isSortable && id) {
+                    $cell.html(
+                        '<span class="crm-sr-cell" data-id="' + id + '">' +
+                        '<i class="fa-solid fa-arrows-up-down-left-right crm-drag-handle" title="Drag to reorder" aria-hidden="true"></i>' +
+                        '<span class="crm-sr">' + n + '</span></span>'
+                    );
+                    $cell.closest('tr').attr('data-id', id);
+                } else {
+                    $cell.html(
+                        '<span class="crm-sr-cell"' + (id ? ' data-id="' + id + '"' : '') + '>' +
+                        '<span class="crm-sr">' + n + '</span></span>'
+                    );
+                }
             });
             jQuery(api.table().container()).find('.dataTables_filter input')
                 .attr('placeholder', 'Search ' + (label || 'records') + '...')
                 .addClass('crm-dt-search');
+            initMasterRowSortable();
         }
     });
 
     window.MASTER_DT = table;
+
+    function canDragReorder() {
+        if (!isSortable || typeof Sortable === 'undefined') return false;
+        if ((filterState.record_status || 'active') !== 'active') return false;
+        if ((filterState.q || '').trim() !== '') return false;
+        // Avoid partial-list reorder corrupting global sort_order
+        var blocked = [
+            'country_id', 'state_id', 'city_id', 'department_id',
+            'product_category_id', 'product_subcategory_id', 'product_id'
+        ];
+        for (var i = 0; i < blocked.length; i++) {
+            if ((filterState[blocked[i]] || '') !== '') return false;
+        }
+        if ((jQuery('#flt_category_id').val() || '') !== '') return false;
+        return true;
+    }
+
+    function collectOrderedIds() {
+        var ids = [];
+        table.rows({ order: 'current', page: 'all' }).every(function () {
+            var node = this.node();
+            var id = node ? node.getAttribute('data-id') : '';
+            if (!id) {
+                var d = this.data() || [];
+                var m = String(d[0] || '').match(/data-id=["'](\d+)["']/);
+                id = m ? m[1] : '';
+            }
+            if (id) ids.push(String(id));
+        });
+        return ids;
+    }
+
+    function saveMasterOrder(ids) {
+        if (!window.MASTER_REORDER_URL || !window.MASTER_KEY || reorderBusy) return;
+        reorderBusy = true;
+        var body = new URLSearchParams();
+        body.set('master_key', window.MASTER_KEY);
+        ids.forEach(function (id) { body.append('ids[]', id); });
+        fetch(window.MASTER_REORDER_URL, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json',
+                'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'
+            },
+            body: body.toString()
+        })
+            .then(function (res) {
+                return res.json().then(function (data) {
+                    return { okHttp: res.ok, data: data };
+                });
+            })
+            .then(function (pack) {
+                var data = pack.data || {};
+                if (data.ok) {
+                    if (window.toastr) toastr.success(data.message || 'Order updated.');
+                    table.ajax.reload(null, false);
+                } else {
+                    if (window.toastr) toastr.error(data.message || 'Reorder failed.');
+                    table.ajax.reload(null, false);
+                }
+            })
+            .catch(function () {
+                if (window.toastr) toastr.error('Network error while saving order.');
+                table.ajax.reload(null, false);
+            })
+            .finally(function () {
+                reorderBusy = false;
+            });
+    }
+
+    function initMasterRowSortable() {
+        if (masterSortable) {
+            masterSortable.destroy();
+            masterSortable = null;
+        }
+        var tbody = $table.find('tbody').get(0);
+        if (!tbody || !canDragReorder()) {
+            $table.removeClass('is-drag-enabled');
+            return;
+        }
+        $table.addClass('is-drag-enabled');
+        masterSortable = Sortable.create(tbody, {
+            animation: 150,
+            handle: '.crm-drag-handle',
+            draggable: 'tr',
+            ghostClass: 'crm-row-ghost',
+            chosenClass: 'crm-row-chosen',
+            dragClass: 'crm-row-drag',
+            onEnd: function () {
+                var info = table.page.info();
+                var pageIds = [];
+                $table.find('tbody tr').each(function () {
+                    var id = this.getAttribute('data-id');
+                    if (id) pageIds.push(String(id));
+                });
+                var allIds = collectOrderedIds();
+                var start = info.start;
+                var merged = allIds.slice(0, start).concat(pageIds).concat(allIds.slice(start + pageIds.length));
+                $table.find('tbody tr').each(function (i) {
+                    jQuery(this).find('.crm-sr').text(String(info.start + i + 1));
+                });
+                saveMasterOrder(merged);
+            }
+        });
+    }
 
     jQuery('#masterFilterForm').on('submit', function (e) {
         e.preventDefault();
@@ -193,8 +344,7 @@
     });
 
     jQuery('#masterFilterReset').on('click', function () {
-        var form = document.getElementById('masterFilterForm');
-        if (form) form.reset();
+        if (window.CrmListFilter) CrmListFilter.resetFormFields('#masterFilterForm');
         if (window.CrmLocationCascade && (jQuery('#flt_state_id').length || jQuery('#flt_city_id').length)) {
             window.CrmLocationCascade.clearCache();
             window.CrmLocationCascade.bind({
@@ -206,20 +356,7 @@
             });
         }
         refreshProductCascade('init');
-        filterState = {
-            country_id: '',
-            state_id: '',
-            city_id: '',
-            department_id: '',
-            product_category_id: '',
-            product_subcategory_id: '',
-            product_id: '',
-            record_status: 'active',
-            q: ''
-        };
-        if (jQuery('#flt_record_status').length) {
-            jQuery('#flt_record_status').val('active').trigger('change');
-        }
+        readFilters();
         table.ajax.reload();
     });
 

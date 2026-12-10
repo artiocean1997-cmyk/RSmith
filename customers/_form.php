@@ -64,6 +64,20 @@ if (!isset($countries) || !is_array($countries)) {
 
         <div class="col-md-4">
             <div class="form-group">
+                <label for="price_list_id">Price List</label>
+                <select id="price_list_id" name="price_list_id" class="form-control js-select2" data-placeholder="Select price list">
+                    <option value="0">Select price list</option>
+                    <?php foreach (($priceListOptions ?? []) as $plId => $plLabel): ?>
+                        <option value="<?php echo (int) $plId; ?>" <?php echo ((int) ($row['price_list_id'] ?? 0) === (int) $plId) ? 'selected' : ''; ?>>
+                            <?php echo htmlspecialchars((string) $plLabel); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="form-group">
                 <label for="customer_name">Customer Name <span class="req">*</span></label>
                 <input type="text" id="customer_name" name="customer_name" class="form-control" required maxlength="150"
                        value="<?php echo htmlspecialchars((string) ($row['customer_name'] ?? '')); ?>">
@@ -89,9 +103,12 @@ if (!isset($countries) || !is_array($countries)) {
         <div class="col-md-4">
             <div class="form-group">
                 <label for="gstin">GSTIN</label>
-                <input type="text" id="gstin" name="gstin" class="form-control force-upper" maxlength="30"
+                <input type="text" id="gstin" name="gstin" class="form-control force-upper js-gstin" maxlength="15"
                        placeholder="e.g. 24ABCDE1234F1Z5"
+                       pattern="[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]"
+                       title="15-character GSTIN e.g. 24ABCDE1234F1Z5"
                        value="<?php echo htmlspecialchars((string) ($row['gstin'] ?? '')); ?>">
+                <small class="form-help">Format: 15 chars — e.g. <strong>24ABCDE1234F1Z5</strong></small>
             </div>
         </div>
 

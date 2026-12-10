@@ -70,7 +70,7 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
     <div class="crm-form-section">
         <h3 class="crm-form-section-title"><i class="fa-solid fa-file-invoice"></i> Quotation Details</h3>
         <div class="crm-row">
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <div class="form-group">
                     <label for="quotation_no">Quotation No <?php if (!$autoNo): ?><span class="req">*</span><?php endif; ?></label>
                     <input type="text" id="quotation_no" name="quotation_no" class="form-control"
@@ -79,14 +79,14 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                            placeholder="QT-YYYY-0001">
                 </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <div class="form-group">
                     <label for="quotation_date">Quotation Date <span class="req">*</span></label>
                     <input type="date" id="quotation_date" name="quotation_date" class="form-control" required
                            value="<?php echo htmlspecialchars($qDate); ?>">
                 </div>
             </div>
-            <div class="col-md-6">
+            <div class="col-md-4">
                 <div class="form-group">
                     <label for="customer_id">Customer <span class="req">*</span></label>
                     <select id="customer_id" name="customer_id" class="form-control js-select2" required>
@@ -113,9 +113,6 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                     </select>
                 </div>
             </div>
-            <div class="col-md-12" id="quoCustomerPreviewWrap" hidden>
-                <div class="quo-customer-preview" id="quoCustomerPreview"></div>
-            </div>
             <div class="col-md-4">
                 <div class="form-group inq-wa-group">
                     <?php
@@ -138,6 +135,9 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                            placeholder="e.g. 24ABCDE1234F1Z5"
                            value="<?php echo htmlspecialchars((string) ($row['gstin'] ?? '')); ?>">
                 </div>
+            </div>
+            <div class="col-md-12" id="quoCustomerPreviewWrap" hidden>
+                <div class="quo-customer-preview" id="quoCustomerPreview"></div>
             </div>
             <?php
             $curTransportBy = trim((string) ($row['transport_by'] ?? ''));
@@ -246,11 +246,7 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                         $variants = !empty($op['variants']) && is_array($op['variants']) ? $op['variants'] : [];
                         if ($variants !== []):
                             foreach ($variants as $v):
-                                $vLabel = (string) ($op['name'] ?? '') . ' — ' . (string) ($v['name'] ?? '');
-                                $vCode = trim((string) ($v['code'] ?? ''));
-                                if ($vCode !== '') {
-                                    $vLabel .= ' (' . $vCode . ')';
-                                }
+                                $vLabel = (string) ($v['label'] ?? (function_exists('crmProductOptionLabel') ? crmProductOptionLabel($op, $v) : ((string) ($op['name'] ?? '') . ' - ' . (string) ($v['name'] ?? ''))));
                                 $vPrice = (float) ($v['price'] ?? 0);
                                 if ($vPrice <= 0) {
                                     $vPrice = (float) ($op['price'] ?? 0);
@@ -304,16 +300,19 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                 </thead>
                 <tbody id="quoItemsBody">
                     <tr class="quo-empty-row" id="quoItemsEmptyRow" <?php echo !empty($quotationItems) ? 'hidden' : ''; ?>>
-                        <tdcolspan="8" class="quo-empty-row">
+                        <td colspan="9" class="quo-empty-row">
                             Select a product above to add it to the grid.
                         </td>
                     </tr>
                     <?php foreach ($quotationItems as $it):
                         $pid = (int) ($it['product_id'] ?? 0);
+                        $vid = (int) ($it['variant_id'] ?? 0);
                         $qty = (float) ($it['qty'] ?? 1);
                         $rate = (float) ($it['rate'] ?? 0);
                         $amount = (float) ($it['amount'] ?? ($qty * $rate));
-                        $prodLabel = (string) ($productOptions[$pid]['label'] ?? ($it['product_name'] ?? ('#' . $pid)));
+                        $prodLabel = function_exists('crmProductLineLabel')
+                            ? crmProductLineLabel($pid, $vid, $productOptions, (string) ($it['product_name'] ?? ''))
+                            : (string) ($it['product_name'] ?? ($productOptions[$pid]['label'] ?? ('#' . $pid)));
                         $itemHsn = trim((string) ($it['hsn'] ?? ($productOptions[$pid]['hsn'] ?? '')));
                         $itemUnit = trim((string) ($it['unit'] ?? ($productOptions[$pid]['unit'] ?? '')));
                     ?>
@@ -363,36 +362,40 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                     </tr>
                     <?php endforeach; ?>
                 </tbody>
-                <tfoot>
-                    <tr>
-                        <tdcolspan="8" class="text-right-bold">Subtotal</td>
-                        <td><strong id="quoSubtotal"><?php echo htmlspecialchars(number_format((float) ($row['subtotal'] ?? 0), 2)); ?></strong></td>
+                <tfoot class="quo-items-tfoot">
+                    <tr class="quo-totals-row">
+                        <td colspan="8" class="quo-totals-label">Subtotal</td>
+                        <td class="quo-totals-val"><strong id="quoSubtotal"><?php echo htmlspecialchars(number_format((float) ($row['subtotal'] ?? 0), 2)); ?></strong></td>
                     </tr>
-                    <tr>
-                        <tdcolspan="8" class="text-right-bold">
+                    <tr class="quo-totals-row">
+                        <td colspan="8" class="quo-totals-label">
                             GST Amount
-                            <label class="inq-same-phone-check ml-10-fw-normal" for="apply_gst_foot">
+                            <label class="inq-same-phone-check quo-apply-gst-foot" for="apply_gst_foot">
                                 <input type="checkbox" id="apply_gst_foot" <?php echo $applyGst ? 'checked' : ''; ?>>
                                 <span>Apply GST</span>
                             </label>
                         </td>
-                        <td><strong id="quoTaxTotal"><?php echo htmlspecialchars(number_format((float) ($row['tax_total'] ?? 0), 2)); ?></strong></td>
+                        <td class="quo-totals-val"><strong id="quoTaxTotal"><?php echo htmlspecialchars(number_format((float) ($row['tax_total'] ?? 0), 2)); ?></strong></td>
                     </tr>
-                    <tr>
-                        <tdcolspan="8" class="text-right-bold">Transport Charges</td>
-                        <td><input type="number" step="0.01" min="0" name="transport_charges" id="quoTransportCharges"
-                                   class="form-control quo-extra-charge w-120"
-                                   value="<?php echo number_format((float) ($row['transport_charges'] ?? 0), 2, '.', ''); ?>"></td>
+                    <tr class="quo-totals-row">
+                        <td colspan="8" class="quo-totals-label">Transport Charges</td>
+                        <td class="quo-totals-val">
+                            <input type="number" step="0.01" min="0" name="transport_charges" id="quoTransportCharges"
+                                   class="form-control quo-extra-charge"
+                                   value="<?php echo number_format((float) ($row['transport_charges'] ?? 0), 2, '.', ''); ?>">
+                        </td>
                     </tr>
-                    <tr>
-                        <tdcolspan="8" class="text-right-bold">Freight Charges</td>
-                        <td><input type="number" step="0.01" min="0" name="freight_charges" id="quoFreightCharges"
-                                   class="form-control quo-extra-charge w-120"
-                                   value="<?php echo number_format((float) ($row['freight_charges'] ?? 0), 2, '.', ''); ?>"></td>
+                    <tr class="quo-totals-row">
+                        <td colspan="8" class="quo-totals-label">Freight Charges</td>
+                        <td class="quo-totals-val">
+                            <input type="number" step="0.01" min="0" name="freight_charges" id="quoFreightCharges"
+                                   class="form-control quo-extra-charge"
+                                   value="<?php echo number_format((float) ($row['freight_charges'] ?? 0), 2, '.', ''); ?>">
+                        </td>
                     </tr>
-                    <tr>
-                        <tdcolspan="8" class="text-right-bold">Grand Total</td>
-                        <td><strong id="quoGrandTotal"><?php echo htmlspecialchars(number_format((float) ($row['grand_total'] ?? 0), 2)); ?></strong></td>
+                    <tr class="quo-totals-row quo-totals-grand">
+                        <td colspan="8" class="quo-totals-label">Grand Total</td>
+                        <td class="quo-totals-val"><strong id="quoGrandTotal"><?php echo htmlspecialchars(number_format((float) ($row['grand_total'] ?? 0), 2)); ?></strong></td>
                     </tr>
                 </tfoot>
             </table>

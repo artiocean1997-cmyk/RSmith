@@ -236,30 +236,30 @@ require_once __DIR__ . '/../includes/header.php';
                         </tr>
                         <?php endforeach; ?>
                     </tbody>
-                    <tfoot>
-                        <tr>
-                            <tdcolspan="8" class="text-right-bold">Subtotal</td>
-                            <td><strong><?php echo htmlspecialchars(number_format((float) ($row['subtotal'] ?? 0), 2)); ?></strong></td>
+                    <tfoot class="quo-items-tfoot">
+                        <tr class="quo-totals-row">
+                            <td colspan="8" class="quo-totals-label">Subtotal</td>
+                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars(number_format((float) ($row['subtotal'] ?? 0), 2)); ?></strong></td>
                         </tr>
-                        <tr>
-                            <tdcolspan="8" class="text-right-bold">Tax Total</td>
-                            <td><strong><?php echo htmlspecialchars(number_format((float) ($row['tax_total'] ?? 0), 2)); ?></strong></td>
+                        <tr class="quo-totals-row">
+                            <td colspan="8" class="quo-totals-label">Tax Total</td>
+                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars(number_format((float) ($row['tax_total'] ?? 0), 2)); ?></strong></td>
                         </tr>
                         <?php if ((float) ($row['transport_charges'] ?? 0) > 0): ?>
-                        <tr>
-                            <tdcolspan="8" class="text-right-bold">Transport Charges</td>
-                            <td><strong><?php echo htmlspecialchars(number_format((float) $row['transport_charges'], 2)); ?></strong></td>
+                        <tr class="quo-totals-row">
+                            <td colspan="8" class="quo-totals-label">Transport Charges</td>
+                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars(number_format((float) $row['transport_charges'], 2)); ?></strong></td>
                         </tr>
                         <?php endif; ?>
                         <?php if ((float) ($row['freight_charges'] ?? 0) > 0): ?>
-                        <tr>
-                            <tdcolspan="8" class="text-right-bold">Freight Charges</td>
-                            <td><strong><?php echo htmlspecialchars(number_format((float) $row['freight_charges'], 2)); ?></strong></td>
+                        <tr class="quo-totals-row">
+                            <td colspan="8" class="quo-totals-label">Freight Charges</td>
+                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars(number_format((float) $row['freight_charges'], 2)); ?></strong></td>
                         </tr>
                         <?php endif; ?>
-                        <tr>
-                            <tdcolspan="8" class="text-right-bold">Grand Total</td>
-                            <td><strong><?php echo htmlspecialchars(number_format((float) ($row['grand_total'] ?? 0), 2)); ?></strong></td>
+                        <tr class="quo-totals-row quo-totals-grand">
+                            <td colspan="8" class="quo-totals-label">Grand Total</td>
+                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars(number_format((float) ($row['grand_total'] ?? 0), 2)); ?></strong></td>
                         </tr>
                     </tfoot>
                 </table>

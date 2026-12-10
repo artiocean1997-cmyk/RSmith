@@ -101,23 +101,16 @@ $sidebarActive = 'quotation';
 require_once __DIR__ . '/../includes/header.php';
 ?>
 <main class="dashboard-main">
-    <div class="page-toolbar flex-between">
+    <div class="page-toolbar">
+        <h1 class="page-form-title"><?php echo htmlspecialchars($pageTitle); ?></h1>
         <a href="<?php echo app_url('quotation/index.php'); ?>" class="back-link">
-            <i class="fa-solid fa-arrow-left"></i> Back to Quotation
+            <i class="fa-solid fa-arrow-left"></i> Back
         </a>
         <a href="<?php echo app_url('quotation/view.php?id=' . $id); ?>" class="btn-secondary">
             <i class="fa-solid fa-eye"></i> View
         </a>
     </div>
-    <div class="list-header">
-        <div class="master-list-title">
-            <div class="master-list-icon master-list-icon--teal"><i class="fa-solid fa-pen-to-square"></i></div>
-            <div>
-                <h1>Edit Quotation</h1>
-                <p><?php echo htmlspecialchars((string) ($row['quotation_no'] ?? '')); ?></p>
-            </div>
-        </div>
-    </div>
+
     <div class="data-card data-card-pad">
         <?php require __DIR__ . '/_form.php'; ?>
     </div>

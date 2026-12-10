@@ -55,15 +55,16 @@ if (!function_exists('masterFieldValue')) {
 ?>
 <main class="dashboard-main">
     <div class="page-toolbar">
+        <h1 class="page-form-title"><?php echo htmlspecialchars($pageTitle); ?></h1>
         <a href="<?php echo htmlspecialchars($masterListUrl); ?>" class="back-link">
-            <i class="fa-solid fa-arrow-left"></i> Back to <?php echo htmlspecialchars($master['title']); ?>
+            <i class="fa-solid fa-arrow-left"></i> Back
         </a>
     </div>
 
     <div class="form-page-card master-form-card">
         <div class="form-page-header">
             <div class="master-list-title">
-                <div class="master-list-icon" style="--master-icon-bg: <?php echo htmlspecialchars($master['color']); ?>;">
+                <div class="master-list-icon">
                     <i class="fa-solid <?php echo htmlspecialchars($master['icon']); ?>"></i>
                 </div>
                 <div>
@@ -73,13 +74,13 @@ if (!function_exists('masterFieldValue')) {
             </div>
         </div>
 
-        <form method="POST" action="<?php echo htmlspecialchars($masterSaveUrl); ?>" id="masterAjaxForm" class="employee-form master-form" autocomplete="off">
+        <form method="POST" action="<?php echo htmlspecialchars($masterSaveUrl); ?>" id="masterAjaxForm" class="employee-form master-form" autocomplete="off" enctype="multipart/form-data">
             <input type="hidden" name="id" value="<?php echo (int) $id; ?>">
             <input type="hidden" name="ajax" value="1">
 
             <div class="form-section">
                 <h3><i class="fa-solid fa-pen-to-square"></i> Details</h3>
-                <div class="form-grid form-grid-3">
+                <div class="form-grid <?php echo ($master['key'] ?? '') === 'expense_subcategories' ? 'form-grid-3 exp-sub-form-grid' : 'form-grid-3'; ?>">
                     <?php foreach ($master['fields'] as $field): ?>
                         <?php
                         $val = masterFieldValue($row, $field);
@@ -94,12 +95,24 @@ if (!function_exists('masterFieldValue')) {
                         $span = (int) ($field['span'] ?? 1);
                         $spanClass = $span === 3 ? 'full' : ($span === 2 ? 'span-2' : '');
                         $req = !empty($field['required']) ? 'required' : '';
+                        $showWhen = !empty($field['show_when']) && is_array($field['show_when']) ? $field['show_when'] : [];
+                        $showWhenAttr = '';
+                        if ($showWhen !== []) {
+                            $showWhenAttr = ' data-show-when="' . htmlspecialchars(json_encode($showWhen), ENT_QUOTES) . '"';
+                        }
+                        $requiredWhen = !empty($field['required_when']) && is_array($field['required_when']) ? $field['required_when'] : [];
+                        $requiredWhenAttr = '';
+                        if ($requiredWhen !== []) {
+                            $requiredWhenAttr = ' data-required-when="' . htmlspecialchars(json_encode($requiredWhen), ENT_QUOTES) . '"';
+                        }
                         ?>
-                        <div class="form-group <?php echo $spanClass; ?>">
+                        <div class="form-group <?php echo $spanClass; ?><?php echo ($field['type'] ?? '') === 'multiselect' ? ' crm-multi-select-wrap' : ''; ?>"<?php echo $showWhenAttr . $requiredWhenAttr; ?>>
+                            <?php if (empty($field['hide_label'])): ?>
                             <label>
                                 <?php echo htmlspecialchars($field['label']); ?>
-                                <?php if (!empty($field['required'])): ?><span class="req">*</span><?php endif; ?>
+                                <?php if (!empty($field['required']) || $requiredWhen !== []): ?><span class="req">*</span><?php endif; ?>
                             </label>
+                            <?php endif; ?>
 
                             <?php if ($field['type'] === 'textarea'): ?>
                                 <textarea name="<?php echo htmlspecialchars($field['name']); ?>"
@@ -142,6 +155,30 @@ if (!function_exists('masterFieldValue')) {
                                     <?php endif; ?>
                                 </select>
 
+                            <?php elseif ($field['type'] === 'multiselect'): ?>
+                                <?php
+                                $options = resolveMasterFieldOptions($field);
+                                $selectedIds = [];
+                                if (($field['name'] ?? '') === 'employee_ids' && ($master['key'] ?? '') === 'expense_subcategories') {
+                                    $selectedIds = $id > 0 ? getExpenseSubcategoryEmployeeIds($id) : [];
+                                } elseif (is_array($val)) {
+                                    $selectedIds = array_map('intval', $val);
+                                }
+                                $selectedMap = array_fill_keys($selectedIds, true);
+                                ?>
+                                <select id="fld_<?php echo htmlspecialchars($field['name']); ?>"
+                                        name="<?php echo htmlspecialchars($field['name']); ?>[]"
+                                        class="form-control js-select2"
+                                        multiple
+                                        data-placeholder="<?php echo htmlspecialchars((string) ($field['placeholder'] ?? ('Select ' . $field['label']))); ?>">
+                                    <?php foreach ($options as $optVal => $optLabel): ?>
+                                        <option value="<?php echo htmlspecialchars((string) $optVal); ?>"
+                                            <?php echo !empty($selectedMap[(int) $optVal]) ? 'selected' : ''; ?>>
+                                            <?php echo htmlspecialchars((string) $optLabel); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+
                             <?php elseif ($field['type'] === 'date'): ?>
                                 <input type="text"
                                        name="<?php echo htmlspecialchars($field['name']); ?>"
@@ -153,11 +190,11 @@ if (!function_exists('masterFieldValue')) {
                             <?php elseif ($field['type'] === 'color'): ?>
                                 <div class="color-input-row">
                                     <input type="color" class="form-control color-picker"
-                                           value="<?php echo htmlspecialchars($val ?: '#e08a0a'); ?>"
+                                           value="<?php echo htmlspecialchars($val ?: '#ea5e20'); ?>"
                                            oninput="this.nextElementSibling.value=this.value">
                                     <input type="text" name="<?php echo htmlspecialchars($field['name']); ?>"
                                            class="form-control" <?php echo $req; ?>
-                                           value="<?php echo htmlspecialchars((string) ($val ?: '#e08a0a')); ?>">
+                                           value="<?php echo htmlspecialchars((string) ($val ?: '#ea5e20')); ?>">
                                 </div>
 
                             <?php elseif ($field['type'] === 'checkbox'): ?>
@@ -167,14 +204,38 @@ if (!function_exists('masterFieldValue')) {
                                            name="<?php echo htmlspecialchars($field['name']); ?>"
                                            value="1"
                                            <?php echo ((int) $val === 1) ? 'checked' : ''; ?>>
-                                    <span>Yes</span>
+                                    <span><?php echo htmlspecialchars((string) ($field['checkbox_label'] ?? 'Yes')); ?></span>
                                 </label>
 
-                            <?php else: ?>
-                                <input type="<?php echo htmlspecialchars($field['type']); ?>"
+                            <?php elseif ($field['type'] === 'file'): ?>
+                                <?php
+                                $existingFile = trim((string) $val);
+                                $accept = (string) ($field['accept'] ?? '');
+                                ?>
+                                <input type="hidden" name="<?php echo htmlspecialchars($field['name']); ?>_existing"
+                                       value="<?php echo htmlspecialchars($existingFile); ?>">
+                                <input type="file"
+                                       id="fld_<?php echo htmlspecialchars($field['name']); ?>"
                                        name="<?php echo htmlspecialchars($field['name']); ?>"
                                        class="form-control"
                                        <?php echo $req; ?>
+                                       <?php if ($accept !== ''): ?>accept="<?php echo htmlspecialchars($accept); ?>"<?php endif; ?>>
+                                <?php if ($existingFile !== ''): ?>
+                                    <small class="form-help">
+                                        Current:
+                                        <a href="<?php echo htmlspecialchars(app_url($existingFile)); ?>" target="_blank" rel="noopener">
+                                            <?php echo htmlspecialchars(basename($existingFile)); ?>
+                                        </a>
+                                    </small>
+                                <?php endif; ?>
+
+                            <?php else: ?>
+                                <input type="<?php echo htmlspecialchars($field['type']); ?>"
+                                       id="fld_<?php echo htmlspecialchars($field['name']); ?>"
+                                       name="<?php echo htmlspecialchars($field['name']); ?>"
+                                       class="form-control"
+                                       <?php echo $req; ?>
+                                       <?php if (!empty($field['placeholder'])): ?>placeholder="<?php echo htmlspecialchars($field['placeholder']); ?>"<?php endif; ?>
                                        <?php if (!empty($field['step'])): ?>step="<?php echo htmlspecialchars($field['step']); ?>"<?php endif; ?>
                                        value="<?php echo htmlspecialchars((string) $val); ?>">
                             <?php endif; ?>
@@ -193,8 +254,15 @@ if (!function_exists('masterFieldValue')) {
                 $productVariants = [];
                 if ($id > 0) {
                     $connProdVar = getDBConnection();
+                    $pvCols = dbTableColumns($connProdVar, 'master_product_variants');
+                    $sel = 'id, name, code, price, sort_order';
+                    foreach (['description', 'weight', 'min_stock_qty', 'max_stock_qty', 'including_gst'] as $extraCol) {
+                        if (in_array($extraCol, $pvCols, true)) {
+                            $sel .= ', `' . $extraCol . '`';
+                        }
+                    }
                     $pvRes = $connProdVar->query(
-                        "SELECT id, name, code, price, sort_order
+                        "SELECT {$sel}
                          FROM master_product_variants
                          WHERE product_id = " . (int) $id . " AND status = 'active'
                          ORDER BY sort_order ASC, id ASC"
@@ -203,6 +271,22 @@ if (!function_exists('masterFieldValue')) {
                         $productVariants = $pvRes->fetch_all(MYSQLI_ASSOC);
                     }
                 }
+                if ($productVariants === []) {
+                    $productVariants[] = [
+                        'id' => 0,
+                        'name' => 'Without Variant',
+                        'code' => '',
+                        'description' => '',
+                        'weight' => 0,
+                        'price' => 0,
+                        'min_stock_qty' => 0,
+                        'max_stock_qty' => 0,
+                        'including_gst' => 0,
+                    ];
+                }
+                $fmtN = static function ($n, $dec = 2) {
+                    return number_format((float) $n, $dec, '.', '');
+                };
             ?>
             <div class="form-section mt-20">
                 <div class="section-head-flex">
@@ -211,43 +295,65 @@ if (!function_exists('masterFieldValue')) {
                         <i class="fa-solid fa-plus"></i> Add Variant
                     </button>
                 </div>
-                <div class="table-wrap">
+                <div class="table-wrap prod-variants-wrap">
                     <table class="data-table prod-variants-grid" id="prodVariantsGrid">
                         <thead>
                             <tr>
-                                <th class="th-min-200">Variant Name</th>
-                                <th class="th-min-140">Code</th>
-                                <th class="th-w-150">Price (₹)</th>
-                                <th class="th-w-100">Sort</th>
-                                <th class="th-w-68-center">Action</th>
+                                <th>Variant Name</th>
+                                <th>Product Code</th>
+                                <th>Description</th>
+                                <th>Product Weight</th>
+                                <th>Price</th>
+                                <th>Min Stock Qty</th>
+                                <th>Max Stock Qty</th>
+                                <th class="text-center">Including GST</th>
+                                <th class="text-center">Action</th>
                             </tr>
                         </thead>
                         <tbody id="prodVariantsBody">
-                            <tr id="prodVariantsEmptyRow" <?php echo !empty($productVariants) ? 'hidden' : ''; ?>>
-                                <tdcolspan="5" class="quo-empty-row-sm">
-                                    No variants added yet. Click <strong>Add Variant</strong> to add one.
-                                </td>
-                            </tr>
                             <?php foreach ($productVariants as $pv): ?>
                             <tr class="prod-var-row">
                                 <td>
-                                    <input type="hidden" name="variant_id[]" value="<?php echo (int) $pv['id']; ?>">
-                                    <input type="text" name="variant_name[]" class="form-control" maxlength="150"
-                                           placeholder="e.g. 100 MM, 500ml"
+                                    <input type="hidden" name="variant_id[]" value="<?php echo (int) ($pv['id'] ?? 0); ?>">
+                                    <input type="text" name="variant_name[]" class="form-control" maxlength="150" required
+                                           placeholder="Variant Name"
                                            value="<?php echo htmlspecialchars((string) ($pv['name'] ?? '')); ?>">
                                 </td>
                                 <td>
                                     <input type="text" name="variant_code[]" class="form-control" maxlength="40"
-                                           placeholder="e.g. VAR-001"
+                                           placeholder="Product Code"
                                            value="<?php echo htmlspecialchars((string) ($pv['code'] ?? '')); ?>">
                                 </td>
                                 <td>
-                                    <input type="number" name="variant_price[]" class="form-control" min="0" step="0.01"
-                                           value="<?php echo htmlspecialchars(number_format((float) ($pv['price'] ?? 0), 2, '.', '')); ?>">
+                                    <input type="text" name="variant_description[]" class="form-control" maxlength="255"
+                                           placeholder="Enter Description"
+                                           value="<?php echo htmlspecialchars((string) ($pv['description'] ?? '')); ?>">
                                 </td>
                                 <td>
-                                    <input type="number" name="variant_sort[]" class="form-control" step="1"
-                                           value="<?php echo (int) ($pv['sort_order'] ?? 0); ?>">
+                                    <input type="number" name="variant_weight[]" class="form-control" min="0" step="0.001"
+                                           placeholder="Enter Product Weight"
+                                           value="<?php echo htmlspecialchars($fmtN($pv['weight'] ?? 0, 3)); ?>">
+                                </td>
+                                <td>
+                                    <input type="number" name="variant_price[]" class="form-control" min="0" step="0.01"
+                                           placeholder="Enter Price"
+                                           value="<?php echo htmlspecialchars($fmtN($pv['price'] ?? 0, 2)); ?>">
+                                </td>
+                                <td>
+                                    <input type="number" name="variant_min_stock[]" class="form-control" min="0" step="0.001"
+                                           placeholder="Enter Min Stock"
+                                           value="<?php echo htmlspecialchars($fmtN($pv['min_stock_qty'] ?? 0, 3)); ?>">
+                                </td>
+                                <td>
+                                    <input type="number" name="variant_max_stock[]" class="form-control" min="0" step="0.001"
+                                           placeholder="Enter Max Stock"
+                                           value="<?php echo htmlspecialchars($fmtN($pv['max_stock_qty'] ?? 0, 3)); ?>">
+                                </td>
+                                <td class="text-center">
+                                    <input type="hidden" class="prod-var-inc-gst" name="variant_including_gst[]"
+                                           value="<?php echo !empty($pv['including_gst']) ? '1' : '0'; ?>">
+                                    <input type="checkbox" class="prod-var-inc-gst-cb" value="1"
+                                           <?php echo !empty($pv['including_gst']) ? 'checked' : ''; ?>>
                                 </td>
                                 <td class="text-center">
                                     <button type="button" class="btn-sm btn-danger prod-var-remove" title="Remove">
@@ -289,9 +395,13 @@ foreach ($master['fields'] as $field) {
     }
 }
 $productTaxRates = [];
+$productVariantMasterMap = [];
 if ($master['key'] === 'products') {
     foreach (getActiveMasterRows('product_tax', 'sort_order ASC, id ASC') as $pt) {
         $productTaxRates[(string) (int) $pt['id']] = (float) ($pt['rate'] ?? 0);
+    }
+    foreach (getActiveMasterRows('product_variant_masters', 'sort_order ASC, name ASC') as $vm) {
+        $productVariantMasterMap[(string) (int) $vm['id']] = (string) ($vm['name'] ?? '');
     }
 }
 ?>
@@ -299,21 +409,80 @@ if ($master['key'] === 'products') {
 window.MASTER_FORM_CASCADE = <?php echo json_encode($formCascade); ?>;
 window.MASTER_FORM_SELECTED = <?php echo json_encode($formSelected); ?>;
 window.PRODUCT_TAX_RATES = <?php echo json_encode($productTaxRates); ?>;
+window.PRODUCT_VARIANT_MASTERS = <?php echo json_encode($productVariantMasterMap, JSON_UNESCAPED_UNICODE); ?>;
 document.addEventListener('DOMContentLoaded', function () {
     var taxSel = document.getElementById('fld_product_tax_id');
     var gstInp = document.getElementById('fld_gst_rate');
-    if (!taxSel || !gstInp) return;
-    function syncGstRate() {
-        var tid = String(taxSel.value || '');
-        var rates = window.PRODUCT_TAX_RATES || {};
-        gstInp.value = Object.prototype.hasOwnProperty.call(rates, tid) ? String(rates[tid]) : '0';
+    if (taxSel && gstInp) {
+        function syncGstRate() {
+            var tid = String(taxSel.value || '');
+            var rates = window.PRODUCT_TAX_RATES || {};
+            gstInp.value = Object.prototype.hasOwnProperty.call(rates, tid) ? String(rates[tid]) : '0';
+        }
+        if (window.jQuery) {
+            jQuery(taxSel).on('change', syncGstRate);
+        } else {
+            taxSel.addEventListener('change', syncGstRate);
+        }
+        syncGstRate();
     }
-    if (window.jQuery) {
-        jQuery(taxSel).on('change', syncGstRate);
-    } else {
-        taxSel.addEventListener('change', syncGstRate);
+
+    // Product Variant master dropdown → add/fill variant grid row
+    var varPicker = document.getElementById('fld_product_variant_picker');
+    var varBody = document.getElementById('prodVariantsBody');
+    var varTpl = document.getElementById('prodVariantRowTpl');
+    function addVariantFromMaster() {
+        if (!varPicker || !varBody || !varTpl) return;
+        var id = String(varPicker.value || '');
+        var map = window.PRODUCT_VARIANT_MASTERS || {};
+        var name = map[id] || '';
+        if (!id || !name) return;
+
+        var existing = false;
+        varBody.querySelectorAll('input[name="variant_name[]"]').forEach(function (inp) {
+            if (String(inp.value || '').trim().toLowerCase() === name.toLowerCase()) {
+                existing = true;
+            }
+        });
+        if (existing) {
+            if (window.toastr) toastr.info('Variant "' + name + '" is already in the grid.');
+            return;
+        }
+
+        var rows = varBody.querySelectorAll('.prod-var-row');
+        var target = null;
+        if (rows.length === 1) {
+            var onlyName = rows[0].querySelector('input[name="variant_name[]"]');
+            var onlyVal = onlyName ? String(onlyName.value || '').trim() : '';
+            if (onlyVal === '' || onlyVal.toLowerCase() === 'without variant') {
+                target = rows[0];
+            }
+        }
+        if (!target) {
+            varBody.insertAdjacentHTML('beforeend', varTpl.innerHTML);
+            rows = varBody.querySelectorAll('.prod-var-row');
+            target = rows[rows.length - 1];
+        }
+        if (!target) return;
+        var nameInp = target.querySelector('input[name="variant_name[]"]');
+        if (nameInp) {
+            nameInp.value = name;
+            nameInp.focus();
+        }
+        if (window.jQuery) {
+            jQuery(varPicker).val('').trigger('change.select2');
+        } else {
+            varPicker.value = '';
+        }
+        if (window.toastr) toastr.success('Variant "' + name + '" added.');
     }
-    syncGstRate();
+    if (varPicker) {
+        if (window.jQuery) {
+            jQuery(varPicker).on('change select2:select', addVariantFromMaster);
+        } else {
+            varPicker.addEventListener('change', addVariantFromMaster);
+        }
+    }
 });
 </script>
 <?php if ($master['key'] === 'products'): ?>
@@ -321,16 +490,29 @@ document.addEventListener('DOMContentLoaded', function () {
     <tr class="prod-var-row">
         <td>
             <input type="hidden" name="variant_id[]" value="0">
-            <input type="text" name="variant_name[]" class="form-control" maxlength="150" placeholder="e.g. 100 MM, 500ml" value="">
+            <input type="text" name="variant_name[]" class="form-control" maxlength="150" required placeholder="Variant Name" value="">
         </td>
         <td>
-            <input type="text" name="variant_code[]" class="form-control" maxlength="40" placeholder="e.g. VAR-001" value="">
+            <input type="text" name="variant_code[]" class="form-control" maxlength="40" placeholder="Product Code" value="">
         </td>
         <td>
-            <input type="number" name="variant_price[]" class="form-control" min="0" step="0.01" value="0.00">
+            <input type="text" name="variant_description[]" class="form-control" maxlength="255" placeholder="Enter Description" value="">
         </td>
         <td>
-            <input type="number" name="variant_sort[]" class="form-control" step="1" value="1">
+            <input type="number" name="variant_weight[]" class="form-control" min="0" step="0.001" placeholder="Enter Product Weight" value="0.000">
+        </td>
+        <td>
+            <input type="number" name="variant_price[]" class="form-control" min="0" step="0.01" placeholder="Enter Price" value="0.00">
+        </td>
+        <td>
+            <input type="number" name="variant_min_stock[]" class="form-control" min="0" step="0.001" placeholder="Enter Min Stock" value="0.000">
+        </td>
+        <td>
+            <input type="number" name="variant_max_stock[]" class="form-control" min="0" step="0.001" placeholder="Enter Max Stock" value="0.000">
+        </td>
+        <td class="text-center">
+            <input type="hidden" class="prod-var-inc-gst" name="variant_including_gst[]" value="0">
+            <input type="checkbox" class="prod-var-inc-gst-cb" value="1">
         </td>
         <td class="text-center">
             <button type="button" class="btn-sm btn-danger prod-var-remove" title="Remove">
@@ -344,39 +526,50 @@ document.addEventListener('DOMContentLoaded', function () {
     var addBtn = document.getElementById('prodAddVariantBtn');
     var body = document.getElementById('prodVariantsBody');
     var tpl = document.getElementById('prodVariantRowTpl');
-    var emptyRow = document.getElementById('prodVariantsEmptyRow');
     if (!body || !tpl) return;
-
-    function syncEmpty() {
-        if (!emptyRow) return;
-        emptyRow.hidden = body.querySelectorAll('.prod-var-row').length > 0;
-    }
 
     if (addBtn) {
         addBtn.addEventListener('click', function () {
-            var count = body.querySelectorAll('.prod-var-row').length + 1;
             body.insertAdjacentHTML('beforeend', tpl.innerHTML);
             var rows = body.querySelectorAll('.prod-var-row');
             var last = rows[rows.length - 1];
             if (last) {
-                var sortInp = last.querySelector('input[name="variant_sort[]"]');
-                if (sortInp) sortInp.value = String(count);
                 var nameInp = last.querySelector('input[name="variant_name[]"]');
                 if (nameInp) nameInp.focus();
             }
-            syncEmpty();
         });
     }
 
     body.addEventListener('click', function (e) {
         var btn = e.target.closest('.prod-var-remove');
         if (!btn) return;
-        var row = btn.closest('.prod-var-row');
-        if (row) {
-            row.remove();
-            syncEmpty();
+        var rows = body.querySelectorAll('.prod-var-row');
+        if (rows.length <= 1) {
+            if (window.toastr) toastr.warning('At least one variant row is required.');
+            return;
         }
+        var row = btn.closest('.prod-var-row');
+        if (row) row.remove();
     });
+
+    body.addEventListener('change', function (e) {
+        var cb = e.target.closest('.prod-var-inc-gst-cb');
+        if (!cb) return;
+        var row = cb.closest('.prod-var-row');
+        var hidden = row ? row.querySelector('.prod-var-inc-gst') : null;
+        if (hidden) hidden.value = cb.checked ? '1' : '0';
+    });
+
+    var form = document.getElementById('masterAjaxForm');
+    if (form) {
+        form.addEventListener('submit', function () {
+            body.querySelectorAll('.prod-var-row').forEach(function (row) {
+                var cb = row.querySelector('.prod-var-inc-gst-cb');
+                var hidden = row.querySelector('.prod-var-inc-gst');
+                if (hidden) hidden.value = (cb && cb.checked) ? '1' : '0';
+            });
+        });
+    }
 });
 </script>
 <?php endif; ?>
@@ -384,6 +577,9 @@ document.addEventListener('DOMContentLoaded', function () {
 $extraJs = [
     'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
 ];
+if ($master['key'] === 'products') {
+    $extraJs[] = 'https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js';
+}
 if ($hasCkEditor) {
     $extraJs[] = 'https://cdn.jsdelivr.net/npm/ckeditor5@49.2.0/dist/browser/ckeditor5.umd.js';
 }

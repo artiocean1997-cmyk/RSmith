@@ -8,11 +8,15 @@
     }
 
     function placeholderOf($el) {
+        var dataPh = ($el.attr('data-placeholder') || '').trim();
+        if (dataPh) {
+            return dataPh;
+        }
         var blank = $el.find('option[value=""]').first().text();
         if (blank) {
             return blank.replace(/^--\s*/, '').replace(/\s*--$/, '').trim() || 'Select';
         }
-        return 'Search & select';
+        return $el.prop('multiple') ? 'Select…' : 'Search & select';
     }
 
     function focusOpenSearch() {
@@ -60,9 +64,22 @@
         var inLength = $el.closest('.dataTables_length').length > 0;
         var isMulti = !!$el.prop('multiple');
         var allowTags = $el.hasClass('js-quo-tags') || $el.hasClass('js-select2-tags');
+        // Length menu must show selected page size (10 / 25…), never "Search & select"
+        if (inLength) {
+            hasBlank = false;
+            var cur = String($el.val() || '');
+            if (cur !== '' && !$el.find('option').filter(function () {
+                return String(this.value) === cur;
+            }).length) {
+                var firstVal = $el.find('option').first().val();
+                if (firstVal != null) {
+                    $el.val(String(firstVal));
+                }
+            }
+        }
         var opts = {
             width: inLength ? 'style' : '100%',
-            placeholder: placeholderOf($el) || (isMulti ? 'Select…' : 'Search & select'),
+            placeholder: inLength ? '' : (placeholderOf($el) || (isMulti ? 'Select…' : 'Search & select')),
             allowClear: hasBlank && !isMulti,
             closeOnSelect: !isMulti,
             minimumResultsForSearch: inLength ? Infinity : 0,
