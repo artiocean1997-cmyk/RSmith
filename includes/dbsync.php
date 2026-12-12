@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 71; // master_products.video_link
+    return 72; // api_tokens.device_details must be TEXT (not VARCHAR 255)
 }
 
 /**
@@ -2140,14 +2140,49 @@ function dbIsSchemaCurrent(mysqli $conn)
         return false;
     }
     $fuCols = dbTableColumns($conn, 'inquiry_follow_ups');
-    return in_array('follow_up_reason_id', $fuCols, true)
+    if (!(
+        in_array('follow_up_reason_id', $fuCols, true)
         && in_array('follow_up_through', $fuCols, true)
         && in_array('follow_up_details', $fuCols, true)
         && in_array('inquiry_status_id', $fuCols, true)
         && in_array('response', $fuCols, true)
         && in_array('follow_up_action', $fuCols, true)
         && in_array('followup_type', $fuCols, true)
-        && in_array('customer_id', $fuCols, true);
+        && in_array('customer_id', $fuCols, true)
+    )) {
+        return false;
+    }
+
+    // api_tokens.device_details must be TEXT so login JSON (up to 2000 chars) is not truncated
+    if (dbTableExists($conn, 'api_tokens')) {
+        $tokCols = dbTableColumns($conn, 'api_tokens');
+        if (!in_array('device_details', $tokCols, true)) {
+            return false;
+        }
+        $ddType = dbColumnType($conn, 'api_tokens', 'device_details');
+        if ($ddType === '' || strpos($ddType, 'varchar') === 0) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Lowercase MySQL column type (e.g. "text", "varchar(255)").
+ */
+function dbColumnType(mysqli $conn, $table, $column)
+{
+    $table = preg_replace('/[^a-z0-9_]/', '', (string) $table);
+    $column = preg_replace('/[^a-z0-9_]/', '', (string) $column);
+    if ($table === '' || $column === '') {
+        return '';
+    }
+    $res = $conn->query("SHOW COLUMNS FROM `{$table}` LIKE '{$column}'");
+    if (!$res || !($row = $res->fetch_assoc())) {
+        return '';
+    }
+    return strtolower(trim((string) ($row['Type'] ?? '')));
 }
 
 /**
@@ -2687,20 +2722,36 @@ function syncDatabase($conn = null, $withSeed = true)
     if (dbTableExists($conn, 'api_tokens')) {
         $tokCols = dbTableColumns($conn, 'api_tokens');
         if (in_array('device_info', $tokCols, true) && !in_array('device_details', $tokCols, true)) {
+            // Rename directly to TEXT — matches apiCreateToken 2000-char payload
             $okRename = $conn->query(
-                'ALTER TABLE `api_tokens` CHANGE COLUMN `device_info` `device_details` VARCHAR(255) DEFAULT NULL'
+                'ALTER TABLE `api_tokens` CHANGE COLUMN `device_info` `device_details` TEXT DEFAULT NULL'
             );
             $log[] = [
                 'type' => $okRename ? 'ok' : 'error',
                 'msg'  => $okRename
-                    ? 'api_tokens.device_info renamed to device_details'
+                    ? 'api_tokens.device_info renamed to device_details (TEXT)'
                     : ('api_tokens rename failed: ' . $conn->error),
             ];
+            if ($okRename) {
+                dbTableColumnsCacheClear('api_tokens');
+            }
         }
         dbAddColumnIfMissing($conn, 'api_tokens', 'device_details', 'TEXT DEFAULT NULL AFTER api_role', $log);
         dbAddColumnIfMissing($conn, 'api_tokens', 'device_token', 'VARCHAR(512) DEFAULT NULL AFTER device_details', $log);
-        // Widen device_details for JSON device_* payload from mobile login
-        $conn->query('ALTER TABLE `api_tokens` MODIFY COLUMN `device_details` TEXT DEFAULT NULL');
+        // Ensure device_details is TEXT (older syncs may have left VARCHAR(255))
+        $ddType = dbColumnType($conn, 'api_tokens', 'device_details');
+        if ($ddType !== '' && strpos($ddType, 'varchar') === 0) {
+            $okWiden = $conn->query('ALTER TABLE `api_tokens` MODIFY COLUMN `device_details` TEXT DEFAULT NULL');
+            $log[] = [
+                'type' => $okWiden ? 'ok' : 'error',
+                'msg'  => $okWiden
+                    ? 'api_tokens.device_details widened to TEXT'
+                    : ('api_tokens.device_details widen failed: ' . $conn->error),
+            ];
+            if ($okWiden) {
+                dbTableColumnsCacheClear('api_tokens');
+            }
+        }
     }
 
     // Ensure app_configurations default row
