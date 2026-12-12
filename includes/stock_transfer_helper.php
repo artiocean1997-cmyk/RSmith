@@ -87,20 +87,10 @@ function getStProductOptions()
 
 function canAccessStockTransferRecord(array $row)
 {
-    if (!function_exists('isAdmin')) {
-        require_once __DIR__ . '/auth.php';
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (isAdmin()) {
-        return true;
-    }
-    if (function_exists('canAccess') && canAccess('stock_transfers', 'all_data')) {
-        return true;
-    }
-    if (function_exists('canAccess') && !canAccess('stock_transfers', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    return $uid > 0 && (int) ($row['created_by'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'stock_transfers', ['created_by']);
 }
 
 function isStockTransferCompleted($status)
@@ -326,8 +316,10 @@ function stockTransferAjaxListJson()
     if (!isAdmin()) {
         if (!canAccess('stock_transfers', 'all_data')) {
             if (canAccess('stock_transfers', 'personal_data')) {
-                $uid = (int) ($_SESSION['user_id'] ?? 0);
-                $where[] = 't.created_by = ' . max(0, $uid);
+                if (!function_exists('teamScopeSql')) {
+                    require_once __DIR__ . '/permission_helper.php';
+                }
+                $where[] = teamScopeSql('t.created_by');
             } else {
                 $where[] = '1=0';
             }

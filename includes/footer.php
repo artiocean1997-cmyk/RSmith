@@ -85,6 +85,7 @@ require_once __DIR__ . '/../config/app.php';
     <?php endif; ?>
     <script src="<?php echo app_url('assets/js/crm_list_filter.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/crm_list_filter.js'); ?>"></script>
     <script src="<?php echo app_url('assets/js/crm_record_status.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/crm_record_status.js'); ?>"></script>
+    <script src="<?php echo app_url('assets/js/crm_action_menu.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/crm_action_menu.js'); ?>"></script>
     <script src="<?php echo app_url('assets/js/global_toast.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/global_toast.js'); ?>"></script>
     <script>
         // Ensure every dropdown has Select2 after page scripts (filters/forms/DataTables)

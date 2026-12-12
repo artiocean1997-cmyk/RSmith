@@ -465,23 +465,10 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
  */
 function canAccessCustomerRecord(array $row)
 {
-    if (!function_exists('isAdmin')) {
-        require_once __DIR__ . '/auth.php';
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (isAdmin()) {
-        return true;
-    }
-    if (function_exists('canAccess') && canAccess('customers', 'all_data')) {
-        return true;
-    }
-    if (function_exists('canAccess') && !canAccess('customers', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    if ($uid <= 0) {
-        return false;
-    }
-    return (int) ($row['created_by'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'customers', ['created_by']);
 }
 
 function customerAjaxListJson()
@@ -520,8 +507,10 @@ function customerAjaxListJson()
         if (!$hasAllData) {
             $hasPersonalData = function_exists('canAccess') && canAccess('customers', 'personal_data');
             if ($hasPersonalData) {
-                $uid = (int) ($_SESSION['user_id'] ?? 0);
-                $where[] = 'c.created_by = ' . ($uid > 0 ? $uid : 0);
+                if (!function_exists('teamScopeSql')) {
+                    require_once __DIR__ . '/permission_helper.php';
+                }
+                $where[] = teamScopeSql('c.created_by');
             } else {
                 $where[] = '1=0';
             }
@@ -592,6 +581,27 @@ function customerAjaxListJson()
                 if ($canEdit) {
                     $menuItems .= '<a href="' . htmlspecialchars($editUrl) . '" class="crm-action-item" role="menuitem">'
                         . '<i class="fa-solid fa-pen"></i><span>Edit</span></a>';
+                    $custCode = htmlspecialchars((string) ($row['customer_code'] ?? ''), ENT_QUOTES);
+                    $custName = htmlspecialchars((string) ($row['customer_name'] ?? ''), ENT_QUOTES);
+                    $custCo = htmlspecialchars((string) ($row['company_name'] ?? ''), ENT_QUOTES);
+                    $custPhone = htmlspecialchars((string) ($row['phone'] ?? ''), ENT_QUOTES);
+                    $custWp = htmlspecialchars((string) ($row['whatsapp'] ?? ''), ENT_QUOTES);
+                    $menuItems .= '<button type="button" class="crm-action-item js-customer-add-followup" role="menuitem"'
+                        . ' data-id="' . $id . '"'
+                        . ' data-customer-code="' . $custCode . '"'
+                        . ' data-customer="' . $custName . '"'
+                        . ' data-company="' . $custCo . '"'
+                        . ' data-phone="' . $custPhone . '"'
+                        . ' data-whatsapp="' . $custWp . '">'
+                        . '<i class="fa-solid fa-clock-rotate-left"></i><span>Add Follow-Up</span></button>';
+                    $menuItems .= '<button type="button" class="crm-action-item js-customer-followup-list" role="menuitem"'
+                        . ' data-id="' . $id . '"'
+                        . ' data-customer-code="' . $custCode . '"'
+                        . ' data-customer="' . $custName . '"'
+                        . ' data-company="' . $custCo . '"'
+                        . ' data-phone="' . $custPhone . '"'
+                        . ' data-whatsapp="' . $custWp . '">'
+                        . '<i class="fa-solid fa-list"></i><span>Follow-Up List</span></button>';
                 }
                 if ($canDelete) {
                     $menuItems .= '<a href="' . htmlspecialchars($delUrl) . '" class="crm-action-item is-danger btn-delete" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'

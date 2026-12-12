@@ -5,6 +5,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
 require_once __DIR__ . '/../includes/packing_slip_helper.php';
 require_once __DIR__ . '/../includes/settings.php';
+require_once __DIR__ . '/../includes/letterhead_helper.php';
 
 requireLogin();
 requireAccess('packing_slips', 'view');
@@ -28,6 +29,11 @@ $canDelete = $isActive && canAccess('packing_slips', 'delete');
 
 $logoPath = $ctx['logo'] ?? getCompanyLogo();
 $companyName = (string) ($ctx['company'] ?? getCompanyName());
+$letterheadHtml = renderCompanyPrintLetterheadHtml([
+    'class' => 'ps-view-letterhead',
+    'img_class' => 'ps-view-letterhead-img',
+]);
+$watermarkHtml = renderCompanyPrintWatermarkHtml(['class' => 'crm-print-watermark']);
 
 function psVal($v)
 {
@@ -107,6 +113,10 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 
     <div class="ps-view-sheet" id="psViewSheet">
+        <?php echo $watermarkHtml; ?>
+        <?php if ($letterheadHtml !== ''): ?>
+            <?php echo $letterheadHtml; ?>
+        <?php else: ?>
         <div class="ps-view-brand">
             <?php if ($logoPath): ?>
                 <img src="<?php echo app_url($logoPath); ?>" alt="<?php echo htmlspecialchars($companyName !== '' ? $companyName : 'Logo'); ?>" class="ps-view-logo">
@@ -114,6 +124,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="ps-view-company"><?php echo htmlspecialchars($companyName); ?></div>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
 
         <div class="ps-view-meta-grid">
             <div class="ps-view-card">

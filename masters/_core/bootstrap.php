@@ -15,7 +15,11 @@ require_once __DIR__ . '/../../includes/master_helper.php';
 require_once __DIR__ . '/../../includes/permission_helper.php';
 
 requireLogin();
-requireAccess('masters', 'view');
+if (!function_exists('requireAccessMenu')) {
+    require_once __DIR__ . '/../../includes/permission_modules.php';
+}
+// Granular module (e.g. sales_statuses) OR legacy Masters permission
+requireAccessMenu($masterKey, 'view');
 
 $master = getMasterConfig($masterKey);
 if (!$master) {
@@ -32,6 +36,6 @@ $masterSaveUrl = app_url($masterBase . '/save.php');
 $masterAjaxUrl = app_url($masterBase . '/ajax_list.php');
 $mastersHubUrl = app_url('masters/index.php');
 
-$canMasterAdd    = canAccess('masters', 'add');
-$canMasterEdit   = canAccess('masters', 'edit');
-$canMasterDelete = canAccess('masters', 'delete'); // also used for restore
+$canMasterAdd    = canAccessMaster($masterKey, 'add');
+$canMasterEdit   = canAccessMaster($masterKey, 'edit');
+$canMasterDelete = canAccessMaster($masterKey, 'delete'); // also used for restore

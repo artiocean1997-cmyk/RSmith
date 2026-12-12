@@ -97,7 +97,7 @@
         scrollX: false,
         deferRender: true,
         pageLength: 10,
-        order: [[1, 'asc']],
+        order: [],
         ajax: {
             url: window.USER_AJAX_URL,
             type: 'POST',

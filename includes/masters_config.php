@@ -589,6 +589,8 @@ function getMastersConfig()
                     'step' => '0.001', 'bind' => 'float', 'default' => '0', 'help' => 'Used when product has no variants'],
                 ['name' => 'attachment', 'label' => 'Attachment', 'type' => 'file', 'required' => false, 'span' => 1,
                     'accept' => '.jpg,.jpeg,.png,.webp,.pdf'],
+                ['name' => 'video_link', 'label' => 'Video Link', 'type' => 'text', 'required' => false, 'span' => 1,
+                    'placeholder' => 'https://youtube.com/... or video URL'],
                 ['name' => 'product_variant_picker', 'label' => 'Product Variant', 'type' => 'select', 'required' => false, 'span' => 1,
                     'options_from' => 'product_variant_masters', 'bind' => 'int', 'virtual' => true,
                     'help' => 'Select from master to add a variant row below'],

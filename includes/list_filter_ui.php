@@ -68,3 +68,36 @@ function crmListBasicFilterCardHtml(array $opts)
 
     return $html;
 }
+
+/**
+ * Three-dot action menu (same pattern as Customers).
+ * Pass pre-built .crm-action-item markup as $itemsHtml.
+ */
+function crmActionMenuHtml($itemsHtml)
+{
+    $itemsHtml = trim((string) $itemsHtml);
+    if ($itemsHtml === '') {
+        return '<span class="crm-cell-empty">—</span>';
+    }
+    return '<div class="crm-action-menu" onclick="event.stopPropagation();">'
+        . '<button type="button" class="crm-action-dots" title="Actions" aria-label="Actions" aria-expanded="false" aria-haspopup="true">'
+        . '<i class="fa-solid fa-ellipsis-vertical"></i></button>'
+        . '<div class="crm-action-dropdown" role="menu" hidden>' . $itemsHtml . '</div></div>';
+}
+
+/**
+ * Single action menu item (link).
+ */
+function crmActionItemLink($url, $icon, $label, $extraClass = '', $extraAttrs = '')
+{
+    $cls = 'crm-action-item';
+    $extraClass = trim((string) $extraClass);
+    if ($extraClass !== '') {
+        $cls .= ' ' . $extraClass;
+    }
+    $extraAttrs = trim((string) $extraAttrs);
+    return '<a href="' . htmlspecialchars((string) $url) . '" class="' . htmlspecialchars($cls) . '" role="menuitem"'
+        . ($extraAttrs !== '' ? ' ' . $extraAttrs : '') . '>'
+        . '<i class="fa-solid ' . htmlspecialchars((string) $icon) . '"></i>'
+        . '<span>' . htmlspecialchars((string) $label) . '</span></a>';
+}

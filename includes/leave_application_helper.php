@@ -130,20 +130,10 @@ function calcLeaveDays($fromDate, $toDate)
 
 function canAccessLeaveRecord(array $row)
 {
-    if (!function_exists('isAdmin')) {
-        require_once __DIR__ . '/auth.php';
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (isAdmin()) {
-        return true;
-    }
-    if (function_exists('canAccess') && canAccess('leave_applications', 'all_data')) {
-        return true;
-    }
-    if (function_exists('canAccess') && !canAccess('leave_applications', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    return $uid > 0 && (int) ($row['user_id'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'leave_applications', ['user_id']);
 }
 
 function canApproveLeaveApplication(array $row)
@@ -158,19 +148,15 @@ function canApproveLeaveApplication(array $row)
         return true;
     }
     $approverId = (int) ($_SESSION['user_id'] ?? 0);
-    if ($approverId <= 0) {
-        return false;
-    }
     $applicantId = (int) ($row['user_id'] ?? 0);
-    if ($applicantId <= 0) {
+    if ($approverId <= 0 || $applicantId <= 0 || $applicantId === $approverId) {
         return false;
     }
-    $conn = getDBConnection();
-    $res = $conn->query(
-        'SELECT reports_to FROM users WHERE id = ' . (int) $applicantId . " AND status = 'active' LIMIT 1"
-    );
-    $reportsTo = ($res && ($u = $res->fetch_assoc())) ? (int) ($u['reports_to'] ?? 0) : 0;
-    return $reportsTo > 0 && $reportsTo === $approverId;
+    if (!function_exists('getUserSubordinateIds')) {
+        require_once __DIR__ . '/permission_helper.php';
+    }
+    // Parent (any level under reports_to tree) can approve child leave
+    return in_array($applicantId, getUserSubordinateIds($approverId), true);
 }
 
 function leaveWorkflowBadge($status)
@@ -198,8 +184,13 @@ function saveLeaveApplication(array $data, $id = 0, $userId = 0)
     if ($employeeId <= 0) {
         $employeeId = $userId;
     }
-    if (!isAdmin() && !canAccess('leave_applications', 'all_data') && $employeeId !== $userId) {
-        return ['ok' => false, 'error' => 'Not allowed for this employee.'];
+    if (!isAdmin() && !canAccess('leave_applications', 'all_data')) {
+        if (!function_exists('isUserInTeamScope')) {
+            require_once __DIR__ . '/permission_helper.php';
+        }
+        if (!isUserInTeamScope($employeeId, $userId)) {
+            return ['ok' => false, 'error' => 'Not allowed for this employee.'];
+        }
     }
     if (!function_exists('normalizeDatePost')) {
         require_once __DIR__ . '/date_helper.php';
@@ -352,17 +343,10 @@ function leaveApplicationAjaxListJson()
     }
     if (!isAdmin()) {
         if (!canAccess('leave_applications', 'all_data')) {
-            if (canAccess('leave_applications', 'personal_data')) {
-                $uid = (int) ($_SESSION['user_id'] ?? 0);
-                $where[] = 'l.user_id = ' . max(0, $uid);
-            } else {
-                $approverId = (int) ($_SESSION['user_id'] ?? 0);
-                if ($approverId > 0) {
-                    $where[] = 'l.user_id IN (SELECT id FROM users WHERE reports_to = ' . $approverId . " AND status = 'active')";
-                } else {
-                    $where[] = '1=0';
-                }
+            if (!function_exists('teamScopeSql')) {
+                require_once __DIR__ . '/permission_helper.php';
             }
+            $where[] = teamScopeSql('l.user_id');
         }
     }
     if ($q !== '') {

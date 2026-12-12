@@ -26,6 +26,8 @@ if (!$row || !canAccessQuotationRecord($row)) {
 
 $isActive = dbIsStatusActive($row['status'] ?? 0);
 $canEdit = $isActive && canAccess('quotation', 'edit');
+$canAddOrder = $isActive && canAccess('sales_orders', 'add')
+    && !(function_exists('isProductionRole') && isProductionRole());
 $items = getQuotationItems($id);
 $inqNo = '';
 $inqId = (int) ($row['inquiry_id'] ?? 0);
@@ -72,6 +74,14 @@ require_once __DIR__ . '/../includes/header.php';
             <a href="<?php echo app_url('quotation/print.php?id=' . $id); ?>" class="btn-secondary" target="_blank">
                 <i class="fa-solid fa-print"></i> Print
             </a>
+            <a href="<?php echo app_url('quotation/print.php?id=' . $id . '&download=1'); ?>" class="btn-secondary">
+                <i class="fa-solid fa-file-pdf"></i> PDF
+            </a>
+            <?php if ($canAddOrder): ?>
+            <a href="<?php echo app_url('sales_orders/add.php?quotation_id=' . $id); ?>" class="btn-secondary">
+                <i class="fa-solid fa-cart-plus"></i> Convert to Order
+            </a>
+            <?php endif; ?>
             <?php if ($canEdit): ?>
             <a href="<?php echo app_url('quotation/edit.php?id=' . $id); ?>" class="btn-primary">
                 <i class="fa-solid fa-pen"></i> Edit

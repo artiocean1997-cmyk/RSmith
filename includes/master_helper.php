@@ -1672,7 +1672,12 @@ function masterAjaxListJson(array $config)
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
 
     // Only users with delete right can browse inactive / restore
-    $canDelete = function_exists('canAccess') ? canAccess('masters', 'delete') : false;
+    if (!function_exists('canAccessMaster')) {
+        require_once __DIR__ . '/permission_modules.php';
+    }
+    $canDelete = function_exists('canAccessMaster')
+        ? canAccessMaster($key, 'delete')
+        : (function_exists('canAccess') && canAccess('masters', 'delete'));
     if (!$canDelete && $recordStatus !== 'active') {
         $recordStatus = 'active';
     }
@@ -1781,13 +1786,11 @@ function masterAjaxListJson(array $config)
     $hasSortCol = in_array('sort_order', $tableCols, true);
 
     if ($sortable && $hasSortCol) {
-        $orderSql = 't.sort_order ASC, t.id ASC';
+        // Manual drag order first; newest ids first within same sort_order
+        $orderSql = 't.sort_order ASC, t.id DESC';
     } else {
-        $orderCol = preg_replace('/[^a-z0-9_]/', '', (string) ($listCols[0]['key'] ?? 'id'));
-        if ($orderCol === '' || substr($orderCol, -3) === '_id') {
-            $orderCol = 'name';
-        }
-        $orderSql = "t.`{$orderCol}` ASC, t.id ASC";
+        // Newest record first (last added → top)
+        $orderSql = 't.id DESC';
     }
 
     if ($where === []) {
@@ -1928,17 +1931,37 @@ function masterAjaxListJson(array $config)
             ]);
             $item[] = $statusCell;
 
-            $actions = '<div class="action-links" onclick="event.stopPropagation();">';
-            if ($isActive) {
-                $actions .= '<a href="' . htmlspecialchars($editUrl) . '" class="action-btn edit" title="Edit"><i class="fa-solid fa-pen"></i></a>';
-                if ($canDelete) {
-                    $actions .= '<a href="' . htmlspecialchars($delUrl) . '" class="action-btn delete btn-delete" data-ajax="1" data-name="' . htmlspecialchars((string) $label) . '" title="Delete"><i class="fa-solid fa-trash"></i></a>';
+            if ($key === 'products') {
+                $videoLink = trim((string) ($row['video_link'] ?? ''));
+                if ($videoLink !== '') {
+                    if (!preg_match('#^https?://#i', $videoLink) && !preg_match('#^//#', $videoLink)) {
+                        $videoLink = 'https://' . $videoLink;
+                    }
+                    $safeUrl = htmlspecialchars($videoLink, ENT_QUOTES);
+                    $item[] = '<a href="' . $safeUrl . '" class="btn-sm btn-secondary js-product-video-view" target="_blank" rel="noopener noreferrer" title="View video">'
+                        . '<i class="fa-solid fa-eye"></i> View</a>';
+                } else {
+                    $item[] = '<span class="crm-cell-empty">—</span>';
                 }
-            } else {
-                $actions .= '<span class="crm-cell-empty">—</span>';
             }
-            $actions .= '</div>';
-            $item[] = $actions;
+
+            if (!function_exists('crmActionMenuHtml')) {
+                require_once __DIR__ . '/list_filter_ui.php';
+            }
+            $menuItems = '';
+            if ($isActive) {
+                $menuItems .= crmActionItemLink($editUrl, 'fa-pen', 'Edit');
+                if ($canDelete) {
+                    $menuItems .= crmActionItemLink(
+                        $delUrl,
+                        'fa-trash',
+                        'Delete',
+                        'is-danger btn-delete',
+                        'data-ajax="1" data-name="' . htmlspecialchars((string) $label, ENT_QUOTES) . '"'
+                    );
+                }
+            }
+            $item[] = crmActionMenuHtml($menuItems);
 
             $data[] = $item;
         }

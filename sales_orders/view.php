@@ -73,6 +73,9 @@ require_once __DIR__ . '/../includes/header.php';
             <a href="<?php echo app_url('sales_orders/print.php?id=' . $id); ?>" class="btn-secondary" target="_blank">
                 <i class="fa-solid fa-print"></i> Print
             </a>
+            <a href="<?php echo app_url('sales_orders/print.php?id=' . $id . '&download=1'); ?>" class="btn-secondary">
+                <i class="fa-solid fa-file-pdf"></i> PDF
+            </a>
             <?php if ($canEdit): ?>
             <a href="<?php echo app_url('sales_orders/edit.php?id=' . $id); ?>" class="btn-primary">
                 <i class="fa-solid fa-pen"></i> Edit

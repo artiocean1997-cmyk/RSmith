@@ -58,6 +58,22 @@
             window.autosize($('#address'));
         }
 
+        // Phone: digits only
+        $(document).on('input', 'form.employee-form .js-phone-digits, form.employee-form #phone', function () {
+            var el = this;
+            var cleaned = String(el.value || '').replace(/\D+/g, '');
+            if (cleaned !== el.value) {
+                var pos = el.selectionStart;
+                el.value = cleaned;
+                if (typeof pos === 'number' && el.setSelectionRange) {
+                    try {
+                        var next = Math.max(0, pos - 1);
+                        el.setSelectionRange(next, next);
+                    } catch (e) { /* ignore */ }
+                }
+            }
+        });
+
         $(document).on('click', '#pwdShowToggle', function () {
             var $inp = $('#password');
             var $icon = $(this).find('i');

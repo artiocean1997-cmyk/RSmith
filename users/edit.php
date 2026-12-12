@@ -110,7 +110,7 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="form-grid form-grid-2">
                 <div class="form-group">
                     <label for="fullName">Full Name <span class="req">*</span></label>
-                    <input type="text" name="full_name" id="fullName" class="form-control" required maxlength="100"
+                    <input type="text" name="full_name" id="fullName" class="form-control force-title" required maxlength="100"
                            value="<?php echo htmlspecialchars($val('full_name')); ?>">
                 </div>
                 <div class="form-group">
@@ -134,7 +134,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="form-group">
                     <label for="username">Username <span class="req">*</span></label>
-                    <input type="text" name="username" id="username" class="form-control" required maxlength="50"
+                    <input type="text" name="username" id="username" class="form-control force-lower" required maxlength="50"
                            value="<?php echo htmlspecialchars($val('username')); ?>" autocomplete="off">
                 </div>
                 <div class="form-group">
@@ -145,9 +145,10 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="form-group">
                     <label for="phone">Phone</label>
-                    <input type="text" name="phone" id="phone" class="form-control" maxlength="40"
+                    <input type="text" name="phone" id="phone" class="form-control js-phone-digits" maxlength="15"
+                           inputmode="numeric" pattern="[0-9]*" autocomplete="off"
                            value="<?php echo htmlspecialchars($val('phone')); ?>"
-                           placeholder="Mobile / phone" autocomplete="off">
+                           placeholder="Mobile / phone">
                 </div>
                 <div class="form-group">
                     <label for="password">Password <?php echo $id > 0 ? '' : '<span class="req">*</span>'; ?></label>

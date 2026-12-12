@@ -104,7 +104,7 @@ function createNotification(array $data)
 }
 
 /**
- * Active admin user ids.
+ * Main Admin user ids (username ADMIN only).
  *
  * @return int[]
  */
@@ -116,8 +116,7 @@ function getAdminUserIds($conn = null)
     $ids = [];
     $res = $conn->query(
         "SELECT id FROM users
-         WHERE status = 'active' AND (role_id IS NULL OR role_id = 0)
-           AND (employee_id IS NULL OR employee_id = 0)
+         WHERE status = 'active' AND UPPER(TRIM(username)) = 'ADMIN'
          ORDER BY id ASC"
     );
     if ($res) {
@@ -129,51 +128,150 @@ function getAdminUserIds($conn = null)
 }
 
 /**
- * Recipients for a new inquiry notification:
- * - All admins
- * - Creator's Reports To (manager)
- * - Assign To user
- * Creator is never notified for their own inquiry.
+ * Direct parent (manager) user id from users.reports_to.
+ */
+function getUserParentId($userId, $conn = null)
+{
+    $userId = (int) $userId;
+    if ($userId <= 0) {
+        return 0;
+    }
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    $st = $conn->query(
+        'SELECT reports_to FROM users WHERE id = ' . (int) $userId . " AND status = 'active' LIMIT 1"
+    );
+    $row = ($st && ($srow = $st->fetch_assoc())) ? $srow : null;
+    $parentId = (int) ($row['reports_to'] ?? 0);
+    if ($parentId <= 0 || $parentId === $userId) {
+        return 0;
+    }
+    $chk = $conn->query(
+        'SELECT id FROM users WHERE id = ' . (int) $parentId . " AND status = 'active' LIMIT 1"
+    );
+    return ($chk && $chk->fetch_assoc()) ? $parentId : 0;
+}
+
+/**
+ * Standard recipients for any notification about a person:
+ * 1) that person
+ * 2) main ADMIN
+ * 3) that person's parent (reports_to)
  *
+ * @param int   $primaryUserId Person the notification is about
+ * @param int[] $excludeUserIds Optional ids to skip
  * @return int[]
  */
-function getNewInquiryNotifyUserIds($createdByUserId, $assignToUserId = 0, $conn = null)
+function resolveNotificationRecipientIds($primaryUserId, $conn = null, array $excludeUserIds = [])
 {
     if ($conn === null) {
         $conn = getDBConnection();
     }
-    $createdByUserId = (int) $createdByUserId;
-    $assignToUserId = (int) $assignToUserId;
-    $ids = getAdminUserIds($conn);
-
-    if ($createdByUserId > 0) {
-        $st = $conn->query(
-            "SELECT reports_to FROM users WHERE id = " . (int) $createdByUserId . " AND status = 'active' LIMIT 1"
-        );
-        $row = ($st && ($srow = $st->fetch_assoc())) ? $srow : null;
-        $managerId = (int) ($row['reports_to'] ?? 0);
-        if ($managerId > 0) {
-            $ids[] = $managerId;
+    $primaryUserId = (int) $primaryUserId;
+    $exclude = [];
+    foreach ($excludeUserIds as $ex) {
+        $ex = (int) $ex;
+        if ($ex > 0) {
+            $exclude[$ex] = true;
         }
     }
 
-    if ($assignToUserId > 0) {
-        $ids[] = $assignToUserId;
+    $ids = [];
+    if ($primaryUserId > 0) {
+        $ids[] = $primaryUserId;
+        $parentId = getUserParentId($primaryUserId, $conn);
+        if ($parentId > 0) {
+            $ids[] = $parentId;
+        }
+    }
+    foreach (getAdminUserIds($conn) as $adminId) {
+        if ($adminId > 0) {
+            $ids[] = $adminId;
+        }
     }
 
     $ids = array_values(array_unique(array_map('intval', $ids)));
     $out = [];
     foreach ($ids as $uid) {
-        if ($uid <= 0 || $uid === $createdByUserId) {
+        if ($uid <= 0 || isset($exclude[$uid])) {
             continue;
         }
         $out[] = $uid;
     }
-    return $out;
+
+    if ($out === []) {
+        return $out;
+    }
+
+    // Keep only active users
+    $idList = implode(',', array_map('intval', $out));
+    $active = [];
+    $res = $conn->query("SELECT id FROM users WHERE id IN ({$idList}) AND status = 'active'");
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $active[(int) $row['id']] = true;
+        }
+    }
+    $filtered = [];
+    foreach ($out as $uid) {
+        if (isset($active[$uid])) {
+            $filtered[] = $uid;
+        }
+    }
+    return $filtered;
 }
 
 /**
- * When any user adds an inquiry → notify admins + manager + assign-to.
+ * Fan-out one notification to person + main admin + parent.
+ * Optional title_others / message_others for non-primary recipients.
+ *
+ * @return int number of notifications created
+ */
+function notifyUsersAbout($primaryUserId, array $data)
+{
+    $primaryUserId = (int) $primaryUserId;
+    $recipients = resolveNotificationRecipientIds($primaryUserId);
+    if ($recipients === []) {
+        return 0;
+    }
+
+    $titlePrimary = trim((string) ($data['title'] ?? ''));
+    $messagePrimary = trim((string) ($data['message'] ?? ''));
+    $titleOthers = trim((string) ($data['title_others'] ?? $titlePrimary));
+    $messageOthers = trim((string) ($data['message_others'] ?? $messagePrimary));
+
+    $count = 0;
+    foreach ($recipients as $uid) {
+        $isPrimary = ($primaryUserId > 0 && $uid === $primaryUserId);
+        $payload = $data;
+        unset($payload['title_others'], $payload['message_others']);
+        $payload['user_id'] = $uid;
+        $payload['title'] = $isPrimary ? $titlePrimary : $titleOthers;
+        $payload['message'] = $isPrimary ? $messagePrimary : $messageOthers;
+        if (createNotification($payload) > 0) {
+            $count++;
+        }
+    }
+    return $count;
+}
+
+/**
+ * Recipients for a new inquiry notification (person + ADMIN + parent).
+ * Primary person = assign_to when set, otherwise creator.
+ *
+ * @return int[]
+ */
+function getNewInquiryNotifyUserIds($createdByUserId, $assignToUserId = 0, $conn = null)
+{
+    $createdByUserId = (int) $createdByUserId;
+    $assignToUserId = (int) $assignToUserId;
+    $primary = $assignToUserId > 0 ? $assignToUserId : $createdByUserId;
+    return resolveNotificationRecipientIds($primary, $conn);
+}
+
+/**
+ * When any user adds an inquiry → notify person + main admin + parent.
  */
 function notifyAdminsNewInquiry($inquiryId, $inquiryNo, $customerName, $createdByUserId, $assignToUserId = 0)
 {
@@ -181,7 +279,31 @@ function notifyAdminsNewInquiry($inquiryId, $inquiryNo, $customerName, $createdB
 }
 
 /**
- * When any person creates an inquiry → push in-app notifications.
+ * Display name helper for notification copy.
+ */
+function notificationUserDisplayName($userId, $conn = null)
+{
+    $userId = (int) $userId;
+    if ($userId <= 0) {
+        return '';
+    }
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    $st = $conn->query('SELECT full_name, username FROM users WHERE id = ' . (int) $userId . ' LIMIT 1');
+    $urow = ($st && ($u = $st->fetch_assoc())) ? $u : null;
+    if (!$urow) {
+        return '';
+    }
+    $name = trim((string) ($urow['full_name'] ?? ''));
+    if ($name === '') {
+        $name = trim((string) ($urow['username'] ?? ''));
+    }
+    return $name;
+}
+
+/**
+ * When any person creates an inquiry → notify assign_to (or creator) + ADMIN + parent.
  */
 function notifyNewInquiryCreated($inquiryId, $inquiryNo, $customerName, $createdByUserId, $assignToUserId = 0)
 {
@@ -195,55 +317,44 @@ function notifyNewInquiryCreated($inquiryId, $inquiryNo, $customerName, $created
     ensureNotificationTables();
     $conn = getDBConnection();
 
-    $creatorName = '';
-    if ($createdByUserId > 0) {
-        $st = $conn->query('SELECT full_name, username FROM users WHERE id = ' . (int) $createdByUserId . ' LIMIT 1');
-        $urow = ($st && ($u = $st->fetch_assoc())) ? $u : null;
-        if ($urow) {
-            $creatorName = trim((string) ($urow['full_name'] ?? ''));
-            if ($creatorName === '') {
-                $creatorName = trim((string) ($urow['username'] ?? ''));
-            }
-        }
-    }
+    $creatorName = notificationUserDisplayName($createdByUserId, $conn);
     if ($creatorName === '') {
         $creatorName = 'Someone';
     }
 
+    $primaryUserId = $assignToUserId > 0 ? $assignToUserId : $createdByUserId;
+    $primaryName = notificationUserDisplayName($primaryUserId, $conn);
+    if ($primaryName === '') {
+        $primaryName = 'user';
+    }
+
     $inquiryNo = trim((string) $inquiryNo);
     $customerName = trim((string) $customerName);
-    $title = 'New inquiry added';
-    $message = $creatorName . ' added inquiry'
+    $body = $creatorName . ' added inquiry'
         . ($inquiryNo !== '' ? ' ' . $inquiryNo : '')
         . ($customerName !== '' ? ' for ' . $customerName : '')
         . '.';
 
     $link = inquiryNotificationLink($inquiryId, false);
 
-    $count = 0;
-    foreach (getNewInquiryNotifyUserIds($createdByUserId, $assignToUserId, $conn) as $uid) {
-        $nid = createNotification([
-            'user_id'    => $uid,
-            'type'       => 'inquiry_added',
-            'title'      => $title,
-            'message'    => $message,
-            'link'       => $link,
-            'ref_type'   => 'inquiry',
-            'ref_id'     => $inquiryId,
-            'created_by' => $createdByUserId,
-        ]);
-        if ($nid > 0) {
-            $count++;
-        }
-    }
-    return $count;
+    return notifyUsersAbout($primaryUserId, [
+        'type'           => 'inquiry_added',
+        'title'          => 'New inquiry added',
+        'message'        => $body,
+        'title_others'   => 'New inquiry added',
+        'message_others' => $body . ($assignToUserId > 0 ? ' Assigned to ' . $primaryName . '.' : ''),
+        'link'           => $link,
+        'ref_type'       => 'inquiry',
+        'ref_id'         => $inquiryId,
+        'created_by'     => $createdByUserId,
+    ]);
 }
 
 /**
- * Notify the person who was assigned an inquiry (create / reassign / transfer).
+ * Notify assigned person + main admin + that person's parent.
  * Skips if assignToUserId is empty or same as actor (self-assign).
  *
- * @return int notification id (0 on skip/fail)
+ * @return int number of notifications created
  */
 function notifyInquiryAssigned($inquiryId, $inquiryNo, $customerName, $assignToUserId, $assignedByUserId = 0, $extraNote = '')
 {
@@ -260,26 +371,12 @@ function notifyInquiryAssigned($inquiryId, $inquiryNo, $customerName, $assignToU
     ensureNotificationTables();
     $conn = getDBConnection();
 
-    // Only notify active users
-    $st = $conn->query(
-        "SELECT id FROM users WHERE id = " . (int) $assignToUserId . " AND status = 'active' LIMIT 1"
-    );
-    $exists = (bool) ($st && $st->fetch_assoc());
-    if (!$exists) {
+    $assigneeName = notificationUserDisplayName($assignToUserId, $conn);
+    if ($assigneeName === '') {
         return 0;
     }
 
-    $actorName = '';
-    if ($assignedByUserId > 0) {
-        $st = $conn->query('SELECT full_name, username FROM users WHERE id = ' . (int) $assignedByUserId . ' LIMIT 1');
-        $urow = ($st && ($u = $st->fetch_assoc())) ? $u : null;
-        if ($urow) {
-            $actorName = trim((string) ($urow['full_name'] ?? ''));
-            if ($actorName === '') {
-                $actorName = trim((string) ($urow['username'] ?? ''));
-            }
-        }
-    }
+    $actorName = notificationUserDisplayName($assignedByUserId, $conn);
     if ($actorName === '') {
         $actorName = 'Admin';
     }
@@ -287,32 +384,29 @@ function notifyInquiryAssigned($inquiryId, $inquiryNo, $customerName, $assignToU
     $inquiryNo = trim((string) $inquiryNo);
     $customerName = trim((string) $customerName);
     $extraNote = trim((string) $extraNote);
-
-    $title = 'Inquiry assigned to you';
-    $message = $actorName . ' assigned inquiry'
-        . ($inquiryNo !== '' ? ' ' . $inquiryNo : '')
+    $tail = ($inquiryNo !== '' ? ' ' . $inquiryNo : '')
         . ($customerName !== '' ? ' (' . $customerName . ')' : '')
-        . ' to you.'
         . ($extraNote !== '' ? ' ' . $extraNote : '');
 
     $link = inquiryNotificationLink($inquiryId, false);
 
-    return createNotification([
-        'user_id'    => $assignToUserId,
-        'type'       => 'inquiry_assigned',
-        'title'      => $title,
-        'message'    => $message,
-        'link'       => $link,
-        'ref_type'   => 'inquiry',
-        'ref_id'     => $inquiryId,
-        'created_by' => $assignedByUserId,
+    return notifyUsersAbout($assignToUserId, [
+        'type'           => 'inquiry_assigned',
+        'title'          => 'Inquiry assigned to you',
+        'message'        => $actorName . ' assigned inquiry' . $tail . ' to you.',
+        'title_others'   => 'Inquiry assigned',
+        'message_others' => $actorName . ' assigned inquiry' . $tail . ' to ' . $assigneeName . '.',
+        'link'           => $link,
+        'ref_type'       => 'inquiry',
+        'ref_id'         => $inquiryId,
+        'created_by'     => $assignedByUserId,
     ]);
 }
 
 /**
- * Bulk transfer: one summary notification to the receiving user.
+ * Bulk transfer: notify receiving user + main admin + parent.
  *
- * @return int notification id (0 on skip/fail)
+ * @return int number of notifications created
  */
 function notifyInquiryBulkAssigned($toUserId, $fromUserId, $count, $batchId = '', $assignedByUserId = 0)
 {
@@ -328,19 +422,14 @@ function notifyInquiryBulkAssigned($toUserId, $fromUserId, $count, $batchId = ''
     }
 
     ensureNotificationTables();
+    $conn = getDBConnection();
 
-    $actorName = '';
-    if ($assignedByUserId > 0) {
-        $conn = getDBConnection();
-        $st = $conn->query('SELECT full_name, username FROM users WHERE id = ' . (int) $assignedByUserId . ' LIMIT 1');
-        $urow = ($st && ($u = $st->fetch_assoc())) ? $u : null;
-        if ($urow) {
-            $actorName = trim((string) ($urow['full_name'] ?? ''));
-            if ($actorName === '') {
-                $actorName = trim((string) ($urow['username'] ?? ''));
-            }
-        }
+    $toName = notificationUserDisplayName($toUserId, $conn);
+    if ($toName === '') {
+        return 0;
     }
+
+    $actorName = notificationUserDisplayName($assignedByUserId, $conn);
     if ($actorName === '') {
         $actorName = 'Admin';
     }
@@ -349,21 +438,19 @@ function notifyInquiryBulkAssigned($toUserId, $fromUserId, $count, $batchId = ''
         require_once __DIR__ . '/../config/app.php';
     }
 
-    $title = 'Inquiries assigned to you';
-    $message = $actorName . ' transferred ' . $count . ' inquir'
-        . ($count === 1 ? 'y' : 'ies')
-        . ' to you.'
-        . ($batchId !== '' ? ' Batch: ' . $batchId : '');
+    $noun = $count === 1 ? 'y' : 'ies';
+    $batchTail = $batchId !== '' ? ' Batch: ' . $batchId : '';
 
-    return createNotification([
-        'user_id'    => $toUserId,
-        'type'       => 'inquiry_assigned',
-        'title'      => $title,
-        'message'    => $message,
-        'link'       => app_url('inquiry/index.php'),
-        'ref_type'   => 'inquiry_transfer',
-        'ref_id'     => 0,
-        'created_by' => $assignedByUserId,
+    return notifyUsersAbout($toUserId, [
+        'type'           => 'inquiry_assigned',
+        'title'          => 'Inquiries assigned to you',
+        'message'        => $actorName . ' transferred ' . $count . ' inquir' . $noun . ' to you.' . $batchTail,
+        'title_others'   => 'Inquiries assigned',
+        'message_others' => $actorName . ' transferred ' . $count . ' inquir' . $noun . ' to ' . $toName . '.' . $batchTail,
+        'link'           => app_url('inquiry/index.php'),
+        'ref_type'       => 'inquiry_transfer',
+        'ref_id'         => 0,
+        'created_by'     => $assignedByUserId,
     ]);
 }
 
@@ -472,7 +559,8 @@ function markAllNotificationsRead($userId = null)
 }
 
 /**
- * Notify Admins + Inquiry Assign To / Creator + Actor when a follow-up is added.
+ * Notify inquiry person + main admin + parent when a follow-up is added.
+ * Primary person = assign_to when set, otherwise inquiry created_by.
  *
  * @return int number of notifications created
  */
@@ -489,41 +577,18 @@ function notifyFollowUpAdded(array $inquiryRow, $followUpDate, $followUpTime = '
     $actorUserId = (int) $actorUserId;
     $assignTo = (int) ($inquiryRow['assign_to'] ?? 0);
     $inqCreatedBy = (int) ($inquiryRow['created_by'] ?? 0);
-
-    $actorName = '';
-    if ($actorUserId > 0) {
-        $st = $conn->query('SELECT full_name, username FROM users WHERE id = ' . (int) $actorUserId . ' LIMIT 1');
-        $urow = ($st && ($u = $st->fetch_assoc())) ? $u : null;
-        if ($urow) {
-            $actorName = trim((string) ($urow['full_name'] ?? ''));
-            if ($actorName === '') {
-                $actorName = trim((string) ($urow['username'] ?? ''));
-            }
-        }
+    $primaryUserId = $assignTo > 0 ? $assignTo : $inqCreatedBy;
+    if ($primaryUserId <= 0) {
+        $primaryUserId = $actorUserId;
     }
+
+    $actorName = notificationUserDisplayName($actorUserId, $conn);
     if ($actorName === '') {
         $actorName = 'Someone';
     }
-
-    $candidates = getAdminUserIds($conn);
-    foreach ([$assignTo, $inqCreatedBy, $actorUserId] as $uid) {
-        if ($uid > 0) {
-            $candidates[] = $uid;
-        }
-    }
-    $candidates = array_values(array_unique(array_map('intval', $candidates)));
-    if ($candidates === []) {
-        return 0;
-    }
-
-    // Filter to active users only
-    $idList = implode(',', array_map('intval', $candidates));
-    $resUsers = $conn->query("SELECT id FROM users WHERE id IN ({$idList}) AND status = 'active'");
-    $recipients = [];
-    if ($resUsers) {
-        while ($r = $resUsers->fetch_assoc()) {
-            $recipients[] = (int) $r['id'];
-        }
+    $primaryName = notificationUserDisplayName($primaryUserId, $conn);
+    if ($primaryName === '') {
+        $primaryName = 'user';
     }
 
     $inquiryNo = trim((string) ($inquiryRow['inquiry_no'] ?? ''));
@@ -540,23 +605,18 @@ function notifyFollowUpAdded(array $inquiryRow, $followUpDate, $followUpTime = '
         . '.';
 
     $link = inquiryNotificationLink($inquiryId, true);
+    $isSelfPrimary = ($actorUserId > 0 && $actorUserId === $primaryUserId);
 
-    $count = 0;
-    foreach ($recipients as $uid) {
-        $isSelf = ($actorUserId > 0 && $uid === $actorUserId);
-        $nid = createNotification([
-            'user_id'    => $uid,
-            'type'       => 'follow_up_added',
-            'title'      => $isSelf ? 'Follow-up scheduled' : 'New follow-up added',
-            'message'    => ($isSelf ? 'You' : $actorName) . ' added a follow-up' . $tail,
-            'link'       => $link,
-            'ref_type'   => 'inquiry',
-            'ref_id'     => $inquiryId,
-            'created_by' => $actorUserId,
-        ]);
-        if ($nid > 0) {
-            $count++;
-        }
-    }
-    return $count;
+    return notifyUsersAbout($primaryUserId, [
+        'type'           => 'follow_up_added',
+        'title'          => $isSelfPrimary ? 'Follow-up scheduled' : 'New follow-up added',
+        'message'        => ($isSelfPrimary ? 'You' : $actorName) . ' added a follow-up' . $tail,
+        'title_others'   => 'New follow-up added',
+        'message_others' => $actorName . ' added a follow-up' . $tail
+            . ($primaryUserId > 0 ? ' (for ' . $primaryName . ')' : ''),
+        'link'           => $link,
+        'ref_type'       => 'inquiry',
+        'ref_id'         => $inquiryId,
+        'created_by'     => $actorUserId,
+    ]);
 }

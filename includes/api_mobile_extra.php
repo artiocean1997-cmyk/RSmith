@@ -243,9 +243,6 @@ function apiMobileRouteMap()
         'master_unit_list' => 'apiMobileUnitList',
         'master_unit_add_edit' => 'apiMobileUnitAddEdit',
         'master_unit_delete' => 'apiMobileUnitDelete',
-        'order_unit_list' => 'apiMobileOrderUnitList',
-        'order_unit_add_edit' => 'apiMobileOrderUnitAddEdit',
-        'order_unit_delete' => 'apiMobileOrderUnitDelete',
         'product_add_edit' => 'apiMobileProductAddEdit',
         'get_product_and_variant' => 'apiMobileGetProductAndVariant',
         'get_product_info' => 'apiMobileGetProductInfo',
@@ -596,7 +593,13 @@ function apiMobilePunchHistory(array $input)
     $conn = getDBConnection();
     $from = trim((string) ($input['from_date'] ?? $input['date_from'] ?? ''));
     $to = trim((string) ($input['to_date'] ?? $input['date_to'] ?? ''));
-    $where = ["status = 'active'", 'user_id = ' . $uid];
+    $where = ["status = 'active'"];
+    if (!isAdmin() && !canAccess('attendance', 'all_data')) {
+        if (!function_exists('teamScopeSql')) {
+            require_once __DIR__ . '/permission_helper.php';
+        }
+        $where[] = teamScopeSql('user_id');
+    }
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
         $where[] = "attendance_date >= '" . $conn->real_escape_string($from) . "'";
     }
@@ -640,7 +643,10 @@ function apiMobileLeaveList(array $input)
     $status = trim((string) ($input['status'] ?? ''));
     $where = ["l.status = 'active'"];
     if (!isAdmin() && !canAccess('leave_applications', 'all_data')) {
-        $where[] = 'l.user_id = ' . $uid;
+        if (!function_exists('teamScopeSql')) {
+            require_once __DIR__ . '/permission_helper.php';
+        }
+        $where[] = teamScopeSql('l.user_id');
     }
     if ($status !== '' && strtolower($status) !== 'all') {
         $where[] = "l.leave_status = '" . $conn->real_escape_string($status) . "'";
@@ -755,7 +761,10 @@ function apiMobileExpenseList(array $input)
     $status = trim((string) ($input['status'] ?? ''));
     $where = ["e.status = 'active'"];
     if (!isAdmin() && !canAccess('expenses', 'all_data')) {
-        $where[] = 'e.user_id = ' . $uid;
+        if (!function_exists('teamScopeSql')) {
+            require_once __DIR__ . '/permission_helper.php';
+        }
+        $where[] = teamScopeSql('e.user_id');
     }
     if ($status !== '' && strtolower($status) !== 'all') {
         $where[] = "e.expense_status = '" . $conn->real_escape_string($status) . "'";
@@ -926,7 +935,10 @@ function apiMobileExpenseChart(array $input)
     $conn = getDBConnection();
     $where = ["e.status = 'active'", "YEAR(e.expense_date) = {$year}", "MONTH(e.expense_date) = {$month}"];
     if (!isAdmin() && !canAccess('expenses', 'all_data')) {
-        $where[] = 'e.user_id = ' . $uid;
+        if (!function_exists('teamScopeSql')) {
+            require_once __DIR__ . '/permission_helper.php';
+        }
+        $where[] = teamScopeSql('e.user_id');
     }
     $whereSql = implode(' AND ', $where);
     $items = [];
@@ -1108,7 +1120,10 @@ function apiMobileFollowUpList(array $input)
     if ($assignTo > 0) {
         $where[] = 'i.assign_to = ' . $assignTo;
     } elseif (!isAdmin() && !canAccess('inquiry', 'all_data') && function_exists('apiHasAppPermission') && !apiHasAppPermission($auth, 'inquiry', 'all_data')) {
-        $where[] = '(i.assign_to = ' . $uid . ' OR i.created_by = ' . $uid . ' OR f.created_by = ' . $uid . ')';
+        if (!function_exists('teamScopeSqlAny')) {
+            require_once __DIR__ . '/permission_helper.php';
+        }
+        $where[] = teamScopeSqlAny(['i.assign_to', 'i.created_by', 'f.created_by']);
     }
     if ($search !== '') {
         $like = apiMobileEscLike($conn, $search);
@@ -1548,61 +1563,6 @@ function apiMobileUnitDelete(array $input)
     apiMobileRequireWebAccess('masters', 'delete');
     apiMobileMasterDeleteTable('units', $input);
     apiJson(true, 'Unit deleted successfully.');
-}
-
-function apiMobileOrderUnitList(array $input)
-{
-    apiMobileAuth(true);
-    apiMobileRequireWebAccess('masters', 'view');
-    apiJson(true, 'Order unit list fetched successfully.', apiMobileMasterSimpleList('order_units', $input));
-}
-
-function apiMobileOrderUnitSave(array $input)
-{
-    require_once __DIR__ . '/master_helper.php';
-    ensureMasterTables();
-    $conn = getDBConnection();
-    $id = (int) ($input['id'] ?? 0);
-    $name = trim((string) ($input['name'] ?? ''));
-    $sort = (int) ($input['sort_order'] ?? 0);
-    if ($name === '') {
-        apiJson(false, 'name is required.', null, 422);
-    }
-    $uid = (int) auditUserId();
-    if ($id > 0) {
-        $ok = $conn->query(
-            "UPDATE master_order_units SET name = '" . $conn->real_escape_string($name) . "',
-             sort_order = {$sort}, updated_by = {$uid} WHERE id = {$id}"
-        );
-        if (!$ok) {
-            apiJson(false, 'Update failed.', null, 500);
-        }
-        return $id;
-    }
-    $ok = $conn->query(
-        "INSERT INTO master_order_units (name, sort_order, status, created_by, updated_by)
-         VALUES ('" . $conn->real_escape_string($name) . "', {$sort}, 'active', {$uid}, {$uid})"
-    );
-    if (!$ok) {
-        apiJson(false, 'Save failed.', null, 500);
-    }
-    return (int) $conn->insert_id;
-}
-
-function apiMobileOrderUnitAddEdit(array $input)
-{
-    apiMobileAuth(true);
-    apiMobileRequireWebAccess('masters', 'edit');
-    $id = apiMobileOrderUnitSave($input);
-    apiJson(true, 'Order unit saved successfully.', ['id' => $id]);
-}
-
-function apiMobileOrderUnitDelete(array $input)
-{
-    apiMobileAuth(true);
-    apiMobileRequireWebAccess('masters', 'delete');
-    apiMobileMasterDeleteTable('order_units', $input);
-    apiJson(true, 'Order unit deleted successfully.');
 }
 
 function apiMobileProductAddEdit(array $input)
@@ -2093,12 +2053,12 @@ function apiMobileSalesOrderPdf(array $input)
     if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
         apiJson(false, 'Sales order not found.', null, 404);
     }
-    // HTML print URL (PDF library not bundled) — app can open/print/share
-    $url = app_url('sales_orders/print.php?id=' . $id);
-    apiJson(true, 'Sales order print URL ready.', [
+    $printUrl = app_url('sales_orders/print.php?id=' . $id);
+    $pdfUrl = app_url('sales_orders/print.php?id=' . $id . '&download=1');
+    apiJson(true, 'Sales order PDF ready.', [
         'id' => $id,
-        'pdf_url' => $url,
-        'print_url' => $url,
-        'note' => 'Open print_url in WebView / browser to print or save as PDF.',
+        'pdf_url' => $pdfUrl,
+        'print_url' => $printUrl,
+        'note' => 'pdf_url downloads mPDF file; print_url opens HTML print view.',
     ]);
 }

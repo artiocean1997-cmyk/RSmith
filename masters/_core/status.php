@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/bootstrap.php';
 
-requireAccess('masters', 'delete');
+requireAccessMenu($masterKey, 'delete');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(['ok' => false, 'message' => 'Invalid method.'], 405);

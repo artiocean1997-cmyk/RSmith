@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $id = (int) ($_POST['id'] ?? 0);
-requireAccess('masters', $id > 0 ? 'edit' : 'add');
+requireAccessMenu($masterKey, $id > 0 ? 'edit' : 'add');
 
 if ($id > 0) {
     $existing = getMasterRow($master['table'], $id);

@@ -41,14 +41,16 @@ $row = [
 
 $quotationItems = [];
 
-// Prefill from inquiry → linked / converted customer
+// Prefill from inquiry → customer + products + address / remarks
 $inqId = (int) $row['inquiry_id'];
 if ($inqId > 0 && function_exists('getInquiryRow')) {
     $inq = getInquiryRow($inqId);
     if ($inq && dbIsStatusActive($inq['status'] ?? 0)) {
         $cid = (int) ($inq['customer_id'] ?? 0);
+        $conn = getDBConnection();
+
+        // 1) Customer already linked on inquiry / customers.inquiry_id
         if ($cid <= 0) {
-            $conn = getDBConnection();
             $cres = $conn->query(
                 'SELECT id FROM customers WHERE inquiry_id = ' . $inqId . " AND status = 'active' ORDER BY id DESC LIMIT 1"
             );
@@ -56,16 +58,80 @@ if ($inqId > 0 && function_exists('getInquiryRow')) {
                 $cid = (int) ($crow['id'] ?? 0);
             }
         }
+
+        // 2) Match existing customer by phone / whatsapp
+        if ($cid <= 0) {
+            $phones = [];
+            foreach ([(string) ($inq['phone'] ?? ''), (string) ($inq['whatsapp'] ?? '')] as $p) {
+                $p = preg_replace('/\D+/', '', trim($p));
+                if ($p !== '' && strlen($p) >= 8) {
+                    $phones[$p] = true;
+                    if (strlen($p) > 10) {
+                        $phones[substr($p, -10)] = true;
+                    }
+                }
+            }
+            foreach (array_keys($phones) as $digits) {
+                $esc = $conn->real_escape_string($digits);
+                $q = "SELECT id FROM customers
+                      WHERE status = 'active'
+                        AND (
+                          REPLACE(REPLACE(REPLACE(REPLACE(IFNULL(phone,''),' ',''),'-',''),'+',''),'/','') LIKE '%{$esc}'
+                          OR REPLACE(REPLACE(REPLACE(REPLACE(IFNULL(whatsapp,''),' ',''),'-',''),'+',''),'/','') LIKE '%{$esc}'
+                        )
+                      ORDER BY id DESC LIMIT 1";
+                $pres = $conn->query($q);
+                if ($pres && ($prow = $pres->fetch_assoc())) {
+                    $cid = (int) ($prow['id'] ?? 0);
+                    if ($cid > 0) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 3) Auto-convert inquiry → customer so quotation form can be fully filled
+        if ($cid <= 0 && function_exists('convertInquiryToCustomer')
+            && function_exists('canAccess')
+            && (canAccess('customers', 'add') || canAccess('inquiry', 'edit'))
+        ) {
+            $conv = convertInquiryToCustomer($inqId, (int) ($_SESSION['user_id'] ?? 0), 0);
+            if (!empty($conv['ok']) && !empty($conv['customer_id'])) {
+                $cid = (int) $conv['customer_id'];
+            }
+        }
+
         if ($cid > 0) {
             $row['customer_id'] = $cid;
+            // Keep inquiry ↔ customer link
+            if ((int) ($inq['customer_id'] ?? 0) <= 0) {
+                @$conn->query('UPDATE inquiries SET customer_id = ' . $cid . ' WHERE id = ' . $inqId . ' LIMIT 1');
+            }
+        }
+
+        $inqAddress = trim((string) ($inq['address'] ?? ''));
+        if ($inqAddress !== '') {
+            if (trim((string) ($row['billing_address'] ?? '')) === '') {
+                $row['billing_address'] = $inqAddress;
+            }
+            if (trim((string) ($row['shipping_address'] ?? '')) === '') {
+                $row['shipping_address'] = $inqAddress;
+            }
         }
         $row['remarks'] = (string) ($inq['requirement_details'] ?? '');
+
         $inqProducts = function_exists('getInquiryProducts') ? getInquiryProducts($inqId) : [];
         $opts = getQuotationProductOptions();
         foreach ($inqProducts as $ip) {
             $pid = (int) ($ip['product_id'] ?? 0);
+            if ($pid <= 0) {
+                continue;
+            }
             $rate = isset($opts[$pid]) ? (float) $opts[$pid]['price'] : 0;
             $qty = (float) ($ip['qty'] ?? 1);
+            if ($qty <= 0) {
+                $qty = 1;
+            }
             $quotationItems[] = [
                 'product_id' => $pid,
                 'hsn' => isset($opts[$pid]) ? (string) ($opts[$pid]['hsn'] ?? '') : '',

@@ -412,12 +412,6 @@ folders.push({
     }),
     deleteReq('Master Unit Delete', 'master-unit/delete'),
 
-    listReq('Order Unit List', 'order-unit/list'),
-    req('Order Unit Add/Edit', 'POST', 'order-unit/add_edit', {
-      body: { id: 0, name: 'Box', sort_order: 1 },
-    }),
-    deleteReq('Order Unit Delete', 'order-unit/delete'),
-
     listReq('Product List', 'product/list', {
       product_category_id: 0,
       product_subcategory_id: 0,

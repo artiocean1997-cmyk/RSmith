@@ -258,20 +258,10 @@ function validateExpenseAmountAgainstSubcategory(array $sub, $amount, $kmQty = 0
 
 function canAccessExpenseRecord(array $row)
 {
-    if (!function_exists('isAdmin')) {
-        require_once __DIR__ . '/auth.php';
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (isAdmin()) {
-        return true;
-    }
-    if (function_exists('canAccess') && canAccess('expenses', 'all_data')) {
-        return true;
-    }
-    if (function_exists('canAccess') && !canAccess('expenses', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    return $uid > 0 && (int) ($row['user_id'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'expenses', ['user_id']);
 }
 
 function canApproveExpense(array $row)
@@ -307,8 +297,13 @@ function saveExpense(array $data, $id = 0, $userId = 0)
     if ($employeeId <= 0) {
         $employeeId = $userId;
     }
-    if (!isAdmin() && !canAccess('expenses', 'all_data') && $employeeId !== $userId) {
-        return ['ok' => false, 'error' => 'Not allowed for this employee.'];
+    if (!isAdmin() && !canAccess('expenses', 'all_data')) {
+        if (!function_exists('isUserInTeamScope')) {
+            require_once __DIR__ . '/permission_helper.php';
+        }
+        if (!isUserInTeamScope($employeeId, $userId)) {
+            return ['ok' => false, 'error' => 'Not allowed for this employee.'];
+        }
     }
     $no = trim((string) ($data['expense_no'] ?? ''));
     $date = trim((string) ($data['expense_date'] ?? date('Y-m-d')));
@@ -475,8 +470,10 @@ function expenseAjaxListJson()
     }
     if (!$canAllData) {
         if (canAccess('expenses', 'personal_data')) {
-            $uid = (int) ($_SESSION['user_id'] ?? 0);
-            $where[] = 'e.user_id = ' . max(0, $uid);
+            if (!function_exists('teamScopeSql')) {
+                require_once __DIR__ . '/permission_helper.php';
+            }
+            $where[] = teamScopeSql('e.user_id');
             $filterUserId = 0;
         } else {
             $where[] = '1=0';

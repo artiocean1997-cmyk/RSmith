@@ -146,30 +146,42 @@ if (isset($_GET['msg'])) {
                                     <span class="badge badge-muted">Inactive</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="actions-cell">
-                                <?php if (dbIsStatusActive($r['status'] ?? 0)): ?>
-                                <a href="<?php echo app_url('roles/permissions.php?role_id=' . (int) $r['id']); ?>"
-                                   class="action-btn key" title="Set permissions">
-                                    <i class="fa-solid fa-key"></i>
-                                </a>
-                                <a href="<?php echo app_url('roles/edit.php?id=' . (int) $r['id']); ?>"
-                                   class="action-btn edit" title="Edit">
-                                    <i class="fa-solid fa-pen"></i>
-                                </a>
-                                <a href="<?php echo app_url('roles/delete.php?id=' . (int) $r['id']); ?>"
-                                   class="action-btn delete btn-delete"
-                                   data-name="<?php echo htmlspecialchars((string) ($r['name'] ?? 'role')); ?>"
-                                   title="Delete">
-                                    <i class="fa-solid fa-trash"></i>
-                                </a>
-                                <?php else: ?>
-                                <a href="<?php echo app_url('roles/restore.php?id=' . (int) $r['id']); ?>"
-                                   class="action-btn restore btn-restore"
-                                   data-name="<?php echo htmlspecialchars((string) ($r['name'] ?? 'role')); ?>"
-                                   title="Restore">
-                                    <i class="fa-solid fa-rotate-left"></i>
-                                </a>
-                                <?php endif; ?>
+                            <td class="crm-col-action text-center">
+                                <?php
+                                if (!function_exists('crmActionMenuHtml')) {
+                                    require_once __DIR__ . '/../includes/list_filter_ui.php';
+                                }
+                                $roleLabel = htmlspecialchars((string) ($r['name'] ?? 'role'), ENT_QUOTES);
+                                $roleMenu = '';
+                                if (dbIsStatusActive($r['status'] ?? 0)) {
+                                    $roleMenu .= crmActionItemLink(
+                                        app_url('roles/permissions.php?role_id=' . (int) $r['id']),
+                                        'fa-key',
+                                        'Permissions'
+                                    );
+                                    $roleMenu .= crmActionItemLink(
+                                        app_url('roles/edit.php?id=' . (int) $r['id']),
+                                        'fa-pen',
+                                        'Edit'
+                                    );
+                                    $roleMenu .= crmActionItemLink(
+                                        app_url('roles/delete.php?id=' . (int) $r['id']),
+                                        'fa-trash',
+                                        'Delete',
+                                        'is-danger btn-delete',
+                                        'data-name="' . $roleLabel . '"'
+                                    );
+                                } else {
+                                    $roleMenu .= crmActionItemLink(
+                                        app_url('roles/restore.php?id=' . (int) $r['id']),
+                                        'fa-rotate-left',
+                                        'Restore',
+                                        'btn-restore',
+                                        'data-name="' . $roleLabel . '"'
+                                    );
+                                }
+                                echo crmActionMenuHtml($roleMenu);
+                                ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

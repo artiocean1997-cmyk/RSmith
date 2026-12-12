@@ -86,20 +86,10 @@ function getComplainTypeOptions()
 
 function canAccessComplainRecord(array $row)
 {
-    if (!function_exists('isAdmin')) {
-        require_once __DIR__ . '/auth.php';
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (isAdmin()) {
-        return true;
-    }
-    if (function_exists('canAccess') && canAccess('complains', 'all_data')) {
-        return true;
-    }
-    if (function_exists('canAccess') && !canAccess('complains', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    return $uid > 0 && (int) ($row['created_by'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'complains', ['created_by']);
 }
 
 function saveComplain(array $data, $id = 0, $userId = 0)
@@ -248,8 +238,10 @@ function complainAjaxListJson()
     if (!isAdmin()) {
         if (!canAccess('complains', 'all_data')) {
             if (canAccess('complains', 'personal_data')) {
-                $uid = (int) ($_SESSION['user_id'] ?? 0);
-                $where[] = 'c.created_by = ' . max(0, $uid);
+                if (!function_exists('teamScopeSql')) {
+                    require_once __DIR__ . '/permission_helper.php';
+                }
+                $where[] = teamScopeSql('c.created_by');
             } else {
                 $where[] = '1=0';
             }

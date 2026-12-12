@@ -208,6 +208,171 @@ function apiEnsureTokenTable($conn = null)
     syncDatabase($conn, false);
 }
 
+/** Device field keys accepted on login and stored on users. */
+function apiDeviceFieldKeys()
+{
+    return [
+        'device_brand',
+        'device_model',
+        'device_id',
+        'device_sdk',
+        'device_version_code',
+        'device_host',
+        'device_serial',
+    ];
+}
+
+/** Parse device_* params from login request (non-empty only). */
+function apiParseDeviceFields(array $input)
+{
+    $device = [];
+    foreach (apiDeviceFieldKeys() as $k) {
+        $v = apiParam($input, $k, '');
+        if ($v === '' || $v === null) {
+            continue;
+        }
+        $device[$k] = is_scalar($v) ? (string) $v : '';
+    }
+    return $device;
+}
+
+/** Build device_details JSON from device_* fields (or legacy device_details string). */
+function apiCollectDeviceDetails(array $input)
+{
+    $device = apiParseDeviceFields($input);
+    if ($device !== []) {
+        $json = json_encode($device, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return is_string($json) ? $json : '';
+    }
+    return (string) apiParam(
+        $input,
+        'device_details',
+        apiParam($input, 'device_info', apiParam($input, 'device', ''))
+    );
+}
+
+/** Persist device_* fields on users row after successful login. */
+function apiSaveUserDeviceFields($userId, array $input)
+{
+    $userId = (int) $userId;
+    if ($userId <= 0) {
+        return false;
+    }
+    $device = apiParseDeviceFields($input);
+    if ($device === []) {
+        return false;
+    }
+
+    $conn = getDBConnection();
+    if (!dbTableExists($conn, 'users')) {
+        return false;
+    }
+    // Ensure columns exist (schema sync)
+    if (function_exists('syncDatabase')) {
+        syncDatabase($conn, false);
+    }
+    $cols = dbTableColumns($conn, 'users');
+    $sets = [];
+    $lengths = [
+        'device_brand'         => 100,
+        'device_model'         => 150,
+        'device_id'            => 150,
+        'device_sdk'           => 20,
+        'device_version_code'  => 40,
+        'device_host'          => 150,
+        'device_serial'        => 100,
+    ];
+    foreach ($device as $k => $v) {
+        if (!in_array($k, $cols, true)) {
+            continue;
+        }
+        $max = (int) ($lengths[$k] ?? 150);
+        $v = function_exists('mb_substr') ? mb_substr($v, 0, $max) : substr($v, 0, $max);
+        $sets[] = '`' . $k . "` = '" . $conn->real_escape_string($v) . "'";
+    }
+    if ($sets === []) {
+        return false;
+    }
+    $ok = $conn->query(
+        'UPDATE users SET ' . implode(', ', $sets) . ' WHERE id = ' . (int) $userId . ' LIMIT 1'
+    );
+    return (bool) $ok;
+}
+
+/** Today's punch-in time (HH:MM:SS) for user, or empty string. */
+function apiTodayPunchInTime($userId)
+{
+    $userId = (int) $userId;
+    if ($userId <= 0) {
+        return '';
+    }
+    $conn = getDBConnection();
+    if (!dbTableExists($conn, 'attendance')) {
+        return '';
+    }
+    $today = date('Y-m-d');
+    $res = $conn->query(
+        "SELECT check_in FROM attendance
+         WHERE user_id = " . (int) $userId . "
+           AND attendance_date = '" . $conn->real_escape_string($today) . "'
+           AND status = 'active'
+           AND check_in IS NOT NULL AND check_in <> ''
+         LIMIT 1"
+    );
+    $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
+    $t = trim((string) ($row['check_in'] ?? ''));
+    if ($t === '') {
+        return '';
+    }
+    // Normalize to HH:MM:SS when possible
+    if (preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', $t)) {
+        $parts = explode(':', $t);
+        if (count($parts) === 2) {
+            $t .= ':00';
+        }
+        return sprintf('%02d:%02d:%02d', (int) $parts[0], (int) $parts[1], (int) ($parts[2] ?? 0));
+    }
+    return $t;
+}
+
+/** Mobile module_permissions list for login (empty when none). */
+function apiLoginModulePermissions($roleId, $apiRole = '')
+{
+    $out = [];
+    require_once __DIR__ . '/includes/app_permission_helper.php';
+    if (!function_exists('getAppRolePermissionMatrix') || !function_exists('getAppPermissionModules')) {
+        return $out;
+    }
+    $apiRole = apiNormalizeLoginRole($apiRole);
+    $roleId = (int) $roleId;
+    if ($apiRole === 'admin') {
+        // Full admin: expose all modules with all actions on
+        foreach (getAppPermissionModules() as $modKey => $meta) {
+            $row = ['module' => (string) $modKey];
+            foreach (array_keys(getAppPermissionActions()) as $act) {
+                $row[$act] = true;
+            }
+            $out[] = $row;
+        }
+        return $out;
+    }
+    if ($roleId <= 0) {
+        return $out;
+    }
+    $matrix = getAppRolePermissionMatrix($roleId);
+    foreach ($matrix as $modKey => $flags) {
+        if (empty($flags['view'])) {
+            continue;
+        }
+        $row = ['module' => (string) $modKey];
+        foreach (array_keys(getAppPermissionActions()) as $act) {
+            $row[$act] = !empty($flags[$act]);
+        }
+        $out[] = $row;
+    }
+    return $out;
+}
+
 function apiCreateToken($userId, $apiRole, $deviceDetails = '', $deviceToken = '')
 {
     $conn = getDBConnection();
@@ -217,8 +382,8 @@ function apiCreateToken($userId, $apiRole, $deviceDetails = '', $deviceToken = '
     $token = bin2hex(random_bytes(32));
     $expiresAt = date('Y-m-d H:i:s', time() + (60 * 60 * 24 * 30));
     $deviceDetails = function_exists('mb_substr')
-        ? mb_substr(trim((string) $deviceDetails), 0, 255)
-        : substr(trim((string) $deviceDetails), 0, 255);
+        ? mb_substr(trim((string) $deviceDetails), 0, 2000)
+        : substr(trim((string) $deviceDetails), 0, 2000);
     $deviceToken = function_exists('mb_substr')
         ? mb_substr(trim((string) $deviceToken), 0, 512)
         : substr(trim((string) $deviceToken), 0, 512);
@@ -594,6 +759,90 @@ function apiUserPayload(array $user, $apiRole = '', $roleName = '', $roleCode = 
 }
 
 /**
+ * Login response data (Ocean demo / mobile app shape).
+ * IDs and config values are strings; token lives inside data.
+ */
+function apiLoginDataPayload(array $user, $apiRole, $roleName, $token, array $input = [])
+{
+    $apiRole = apiNormalizeLoginRole($apiRole);
+    $uid = (int) ($user['id'] ?? 0);
+    $roleId = (int) ($user['role_id'] ?? 0);
+    $designationId = (int) ($user['designation_id'] ?? 0);
+    $countryId = (int) ($user['country_id'] ?? 0);
+    $stateId = (int) ($user['state_id'] ?? 0);
+    $cityId = (int) ($user['city_id'] ?? 0);
+    $areaId = (int) ($user['area_id'] ?? 0);
+
+    $designationName = trim((string) ($user['designation_name'] ?? ''));
+    if ($designationName === '' && $designationId > 0) {
+        $designationName = apiResolveMasterName('master_designations', $designationId);
+    }
+    $countryName = trim((string) ($user['country_name'] ?? ''));
+    $stateName = trim((string) ($user['state_name'] ?? ''));
+    $cityName = trim((string) ($user['city_name'] ?? ''));
+    $areaName = trim((string) ($user['area_name'] ?? ''));
+    if ($countryName === '' && $countryId > 0) {
+        $countryName = apiResolveMasterName('master_countries', $countryId);
+    }
+    if ($stateName === '' && $stateId > 0) {
+        $stateName = apiResolveMasterName('master_states', $stateId);
+    }
+    if ($cityName === '' && $cityId > 0) {
+        $cityName = apiResolveMasterName('master_cities', $cityId);
+    }
+    if ($areaName === '' && $areaId > 0) {
+        $areaName = apiResolveMasterName('master_areas', $areaId);
+    }
+
+    $teamRoleName = trim((string) $roleName);
+    if ($teamRoleName === '' && $roleId > 0) {
+        list($teamRoleName, ) = apiLoadRoleMeta($roleId);
+    }
+
+    $appVersion = (string) apiParam($input, 'app_version', apiParam($input, 'version', ''));
+
+    return [
+        'id'                                   => (string) $uid,
+        'company_id'                           => '1',
+        'parent_type_id'                       => '0',
+        'name'                                 => (string) ($user['full_name'] ?? ''),
+        'email'                                => (string) ($user['email'] ?? ''),
+        'mobile_no'                            => (string) ($user['phone'] ?? ''),
+        'employee_code'                        => (string) ($user['employee_code'] ?? ''),
+        'username'                             => (string) ($user['username'] ?? ''),
+        'profile_image_url'                    => '',
+        'per_minutes_request_current_location' => '5',
+        'request_current_location_in_meters'   => '500',
+        'min_working_start_time'               => '09:00:00',
+        'max_working_start_time'               => '21:00:00',
+        'working_end_time'                     => '19:00:00',
+        'second_half_time'                     => '13:00:00',
+        'address'                              => (string) ($user['address'] ?? ''),
+        'country_id'                           => (string) $countryId,
+        'state_id'                             => (string) $stateId,
+        'city_id'                              => (string) $cityId,
+        'area_id'                              => (string) $areaId,
+        'country_name'                         => $countryName,
+        'state_name'                           => $stateName,
+        'city_name'                            => $cityName,
+        'area_name'                            => $areaName,
+        'birth_date'                           => '',
+        'designation_id'                       => (string) $designationId,
+        'designation_name'                     => $designationName,
+        'team_role_id'                         => (string) $roleId,
+        'team_role_name'                       => $teamRoleName,
+        'app_version'                          => $appVersion,
+        'status'                               => apiStatusLabel($user['status'] ?? 0),
+        'module_permissions'                   => apiLoginModulePermissions($roleId, $apiRole),
+        'gemini_api_key'                       => '',
+        'punch_in_time'                        => apiTodayPunchInTime($uid),
+        'token'                                => (string) $token,
+        // RSmith helpers (app Role header / permission mapping)
+        'role'                                 => $apiRole,
+    ];
+}
+
+/**
  * Normalize product lines from JSON for saveInquiryProducts().
  * Accepts either product_id[] + qty[] + line_requirements[]
  * or products: [{ product_id, qty, requirements }].
@@ -705,20 +954,20 @@ function apiHandleAppConfiguration(array $input)
     apiJson(true, 'App configuration retrieved successfully.', $cfg);
 }
 
-/** POST /api/login — Case-sensitive login returning token + user payload. */
+/** POST /api/login — Username/password + optional device_* → demo-shaped data + token. */
 function apiHandleLogin(array $input)
 {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         apiJson(false, 'Method not allowed. Use POST.', null, 405);
     }
 
-    $username = trim((string) apiParam($input, 'username', ''));
+    $usernameRaw = trim((string) apiParam($input, 'username', ''));
     $password = (string) apiParam($input, 'password', '');
-    $deviceDetails = (string) apiParam(
-        $input,
-        'device_details',
-        apiParam($input, 'device_info', apiParam($input, 'device', ''))
-    );
+    // Usernames are stored lowercase — normalize for BINARY match
+    $username = function_exists('mb_strtolower')
+        ? mb_strtolower($usernameRaw, 'UTF-8')
+        : strtolower($usernameRaw);
+    $deviceDetails = apiCollectDeviceDetails($input);
     $deviceToken = (string) apiParam($input, 'device_token', '');
 
     if ($username === '' || $password === '') {
@@ -731,27 +980,32 @@ function apiHandleLogin(array $input)
     $conn = getDBConnection();
     $usernameEsc = $conn->real_escape_string($username);
     $loginRes = $conn->query(
-        "SELECT u.id, u.username, u.password, u.full_name, u.employee_code, u.department_id, u.designation_id,
-                u.role_id, u.employee_id, u.status,
-                d.name AS department_name, ds.name AS designation_name
+        "SELECT u.id, u.username, u.password, u.full_name, u.employee_code, u.email, u.phone, u.address,
+                u.department_id, u.designation_id, u.role_id, u.employee_id, u.status,
+                u.country_id, u.state_id, u.city_id, u.area_id,
+                d.name AS department_name, ds.name AS designation_name,
+                c.name AS country_name, s.name AS state_name, ci.name AS city_name, a.name AS area_name
          FROM users u
          LEFT JOIN master_departments d ON d.id = u.department_id AND d.status = 'active'
          LEFT JOIN master_designations ds ON ds.id = u.designation_id AND ds.status = 'active'
-         WHERE BINARY u.username = '{$usernameEsc}' AND u.status = 'active'
+         LEFT JOIN master_countries c ON c.id = u.country_id AND c.status = 'active'
+         LEFT JOIN master_states s ON s.id = u.state_id AND s.status = 'active'
+         LEFT JOIN master_cities ci ON ci.id = u.city_id AND ci.status = 'active'
+         LEFT JOIN master_areas a ON a.id = u.area_id AND a.status = 'active'
+         WHERE LOWER(u.username) = '{$usernameEsc}' AND u.status = 'active'
          LIMIT 1"
     );
     $user = ($loginRes && ($urow = $loginRes->fetch_assoc())) ? $urow : null;
 
-    if (
-        !$user
-        || (string) ($user['username'] ?? '') !== $username
-        || !password_verify($password, (string) ($user['password'] ?? ''))
-    ) {
+    if (!$user || !password_verify($password, (string) ($user['password'] ?? ''))) {
         apiJson(false, 'Invalid username or password.', null, 401);
     }
 
     list($roleName, $roleCode) = apiLoadRoleMeta((int) ($user['role_id'] ?? 0));
     $role = apiMapUserToLoginRole($user, $roleName, $roleCode);
+
+    // Store device_* on users table (latest device used for login)
+    apiSaveUserDeviceFields((int) $user['id'], $input);
 
     $tok = apiCreateToken((int) $user['id'], $role, $deviceDetails, $deviceToken);
     if (empty($tok['ok'])) {
@@ -765,12 +1019,8 @@ function apiHandleLogin(array $input)
     }
     apiJson(
         true,
-        'Login successful.',
-        apiUserPayload($user, $role, $roleName, $roleCode),
-        200,
-        [
-            'token' => $tok['token'],
-        ]
+        'You are login successfully.',
+        apiLoginDataPayload($user, $role, $roleName, (string) ($tok['token'] ?? ''), $input)
     );
 }
 

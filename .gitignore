@@ -43,14 +43,20 @@ assets/uploads/*
 !assets/uploads/docs/.gitkeep
 !assets/uploads/policies/
 !assets/uploads/policies/.gitkeep
+!assets/uploads/mpdf_tmp/
+!assets/uploads/mpdf_tmp/.gitkeep
+assets/uploads/mpdf_tmp/*
+!assets/uploads/mpdf_tmp/.gitkeep
 
-# Composer / vendor (if added later)
+# Composer / vendor
 /vendor/
-composer.lock
+# composer.lock is tracked for reproducible installs
 
-# Node (if added later)
+# Node
 /node_modules/
+**/node_modules/
 npm-debug.log*
+tools/letterhead_raster/package-lock.json
 
 # Local dumps / backups
 *.sql.gz

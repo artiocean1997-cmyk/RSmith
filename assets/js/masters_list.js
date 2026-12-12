@@ -26,15 +26,28 @@
     };
 
     function buildColumnDefs() {
-        var statusCol = actionCol > 0 ? actionCol - 1 : -1;
+        var statusCol = -1;
+        var videoViewCol = -1;
+        if (colKeys) {
+            statusCol = colKeys.indexOf('status');
+            videoViewCol = colKeys.indexOf('_video_view');
+        } else if (actionCol > 0) {
+            statusCol = actionCol - 1;
+        }
         var noOrder = [0, actionCol];
         if (statusCol >= 0) noOrder.push(statusCol);
+        if (videoViewCol >= 0) noOrder.push(videoViewCol);
         var defs = [
             { orderable: false, searchable: false, targets: noOrder },
             { className: 'crm-col-sr text-center', targets: 0 },
-            { className: 'crm-col-status text-center', targets: statusCol },
             { className: 'crm-col-action text-center', targets: actionCol }
         ];
+        if (statusCol >= 0) {
+            defs.push({ className: 'crm-col-status text-center', targets: statusCol });
+        }
+        if (videoViewCol >= 0) {
+            defs.push({ className: 'text-center crm-col-video-view', orderable: false, searchable: false, targets: videoViewCol });
+        }
 
         if (!colKeys) {
             return defs;
@@ -48,6 +61,8 @@
                 defs.push({ className: 'crm-col-name', targets: idx });
             } else if (key === '_variants') {
                 defs.push({ className: 'crm-col-variants', orderable: false, targets: idx });
+            } else if (key === '_video_view') {
+                defs.push({ className: 'text-center crm-col-video-view', orderable: false, searchable: false, targets: idx });
             } else if (key === 'gst_rate' || key === 'hsn' || key === 'unit') {
                 defs.push({ className: 'text-center crm-col-meta', targets: idx });
             } else if (key === 'product_category_id' || key === 'product_subcategory_id') {
@@ -149,7 +164,8 @@
         scrollX: true,
         pageLength: isSortable ? 50 : 10,
         lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'All']],
-        order: isSortable ? [] : [[1, 'asc']],
+        // Keep server order (id DESC / sort_order) — newest first
+        order: [],
         ordering: !isSortable,
         deferRender: true,
         rowReorder: false,

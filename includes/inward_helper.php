@@ -256,20 +256,10 @@ function updatePurchaseOrderInwardStatus($purchaseOrderId)
 
 function canAccessInwardRecord(array $row)
 {
-    if (!function_exists('isAdmin')) {
-        require_once __DIR__ . '/auth.php';
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (isAdmin()) {
-        return true;
-    }
-    if (function_exists('canAccess') && canAccess('inwards', 'all_data')) {
-        return true;
-    }
-    if (function_exists('canAccess') && !canAccess('inwards', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    return $uid > 0 && (int) ($row['created_by'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'inwards', ['created_by']);
 }
 
 function applyInwardStock($inwardId, $userId = 0)
@@ -500,6 +490,12 @@ function saveInward(array $data, $id = 0, $userId = 0)
     if ($poId > 0) {
         updatePurchaseOrderInwardStatus($poId);
     }
+    if ($id > 0 && $no !== '') {
+        if (!function_exists('crmDocumentPdfDeleteStored')) {
+            require_once __DIR__ . '/document_pdf_helper.php';
+        }
+        crmDocumentPdfDeleteStored('inward', $no);
+    }
     return ['ok' => true, 'id' => $id, 'inward_no' => $no];
 }
 
@@ -507,13 +503,21 @@ function softDeleteInward($id)
 {
     $conn = getDBConnection();
     $id = (int) $id;
+    $row = getInwardRow($id);
     reverseStockHistoryForRef('inward', $id);
     $deletedBy = auditUserId();
     $ok = $conn->query(
         "UPDATE inwards SET status = 'inactive', deleted_at = NOW(), deleted_by = " . (int) $deletedBy
         . " WHERE id = " . $id . " AND status = 'active'"
     );
-    return $ok && (int) $conn->affected_rows > 0;
+    $done = $ok && (int) $conn->affected_rows > 0;
+    if ($done && $row && !empty($row['inward_no'])) {
+        if (!function_exists('crmDocumentPdfDeleteStored')) {
+            require_once __DIR__ . '/document_pdf_helper.php';
+        }
+        crmDocumentPdfDeleteStored('inward', (string) $row['inward_no']);
+    }
+    return $done;
 }
 
 function restoreInward($id)
@@ -550,8 +554,10 @@ function inwardAjaxListJson()
     if (!isAdmin()) {
         if (!canAccess('inwards', 'all_data')) {
             if (canAccess('inwards', 'personal_data')) {
-                $uid = (int) ($_SESSION['user_id'] ?? 0);
-                $where[] = 'i.created_by = ' . max(0, $uid);
+                if (!function_exists('teamScopeSql')) {
+                    require_once __DIR__ . '/permission_helper.php';
+                }
+                $where[] = teamScopeSql('i.created_by');
             } else {
                 $where[] = '1=0';
             }

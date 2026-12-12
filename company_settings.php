@@ -7,6 +7,7 @@
 require_once __DIR__ . '/config/app.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/settings.php';
+require_once __DIR__ . '/includes/letterhead_helper.php';
 
 requireLogin();
 
@@ -151,10 +152,11 @@ $message = '';
 $messageType = '';
 
 /**
- * Handle one image upload field (logo / letterhead)
+ * Handle one upload field (logo image / letterhead PDF).
  * $protectPath = other path that must not be deleted if shared
+ * $allowed = optional extension whitelist; $maxBytes optional size cap
  */
-function handleLogoUpload($fileKey, $currentPath, $prefix, &$errorMsg, $protectPath = null)
+function handleLogoUpload($fileKey, $currentPath, $prefix, &$errorMsg, $protectPath = null, array $allowed = null, $maxBytes = null)
 {
     if (!isset($_FILES[$fileKey]) || $_FILES[$fileKey]['error'] === UPLOAD_ERR_NO_FILE) {
         return $currentPath;
@@ -167,17 +169,36 @@ function handleLogoUpload($fileKey, $currentPath, $prefix, &$errorMsg, $protectP
         return $currentPath;
     }
 
-    $allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'ico'];
+    $allowed = $allowed ?? ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'ico'];
     $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-    $maxSize = 2 * 1024 * 1024;
+    $maxSize = $maxBytes ?? (2 * 1024 * 1024);
 
     if (!in_array($ext, $allowed, true)) {
-        $errorMsg = 'Only JPG, PNG, GIF, WEBP, SVG, ICO files allowed.';
+        if (count($allowed) === 1 && $allowed[0] === 'pdf') {
+            $errorMsg = 'Only PDF files are allowed for letterhead.';
+        } else {
+            $errorMsg = 'Only JPG, PNG, GIF, WEBP, SVG, ICO files allowed.';
+        }
         return $currentPath;
     }
 
+    // Extra MIME check for PDF letterhead
+    if (in_array('pdf', $allowed, true) && count($allowed) === 1) {
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = $finfo->file($file['tmp_name']) ?: '';
+        if ($mime !== 'application/pdf' && $mime !== 'application/x-pdf') {
+            // Also accept when extension is pdf and magic starts with %PDF
+            $head = (string) @file_get_contents($file['tmp_name'], false, null, 0, 5);
+            if ($head !== '%PDF-') {
+                $errorMsg = 'Only valid PDF files are allowed for letterhead.';
+                return $currentPath;
+            }
+        }
+    }
+
     if ($file['size'] > $maxSize) {
-        $errorMsg = 'File size must be under 2 MB.';
+        $mb = max(1, (int) round($maxSize / (1024 * 1024)));
+        $errorMsg = 'File size must be under ' . $mb . ' MB.';
         return $currentPath;
     }
 
@@ -343,6 +364,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $favicon = null;
         }
         if ($removeLetterhead) {
+            if (!empty($letterhead)) {
+                removeCompanyLetterheadBanner($letterhead);
+            }
             $letterhead = null;
         }
 
@@ -354,7 +378,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $favicon = handleLogoUpload('favicon', $favicon, 'favicon', $uploadError, null);
         }
         if ($uploadError === '') {
-            $letterhead = handleLogoUpload('letterhead', $letterhead, 'letterhead', $uploadError, null);
+            $letterhead = handleLogoUpload('letterhead', $letterhead, 'letterhead', $uploadError, null, ['pdf'], 5 * 1024 * 1024);
+            if ($letterhead !== $oldLetterhead && !empty($oldLetterhead)) {
+                removeCompanyLetterheadBanner($oldLetterhead);
+            }
         }
 
         if ($uploadError !== '') {
@@ -461,6 +488,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
 
             if ($ok) {
+                if (!empty($letterhead) && preg_match('/\.pdf$/i', (string) $letterhead)) {
+                    ensureCompanyLetterheadBanner(true, $letterhead);
+                    ensureCompanyLetterheadFooterBanner(true, $letterhead);
+                    ensureCompanyLetterheadMargins($letterhead);
+                }
                 header('Location: company_settings.php?saved=1');
                 exit;
             }
@@ -540,6 +572,8 @@ $previewDash = (!empty($current['dashboard_logo']) && file_exists(__DIR__ . '/' 
     ? $current['dashboard_logo'] : $defaultLogo;
 $hasLetterhead = !empty($current['letterhead']) && file_exists(__DIR__ . '/' . $current['letterhead']);
 $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
+$letterheadIsPdf = $hasLetterhead && preg_match('/\.pdf$/i', (string) $previewLetterhead);
+$letterheadFileName = $hasLetterhead ? basename((string) $previewLetterhead) : '';
 ?>
 
 <main class="dashboard-main">
@@ -804,39 +838,57 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                 </div>
 
 <?php
-$renderLogoUploader = static function ($fieldId, $removeName, $labelText, $hasCustomFile, $previewId, $miniPreviewId, $removeLabel) {
+$renderLogoUploader = static function (
+    $fieldId,
+    $removeName,
+    $labelText,
+    $hasCustomFile,
+    $previewId,
+    $miniPreviewId,
+    $removeLabel,
+    array $opts = []
+) {
+    $accept = $opts['accept'] ?? '.jpg,.jpeg,.png,.gif,.webp,.svg,.ico,image/*';
+    $allowedAttr = $opts['allowed'] ?? 'jpg,jpeg,png,gif,webp,svg,ico';
+    $maxMb = (int) ($opts['max_mb'] ?? 2);
+    $dropTitle = $opts['drop_title'] ?? 'Choose or drop image';
+    $dropHint = $opts['drop_hint'] ?? ('JPG, PNG, GIF, WEBP, SVG, ICO &middot; Max ' . $maxMb . ' MB');
+    $mode = $opts['mode'] ?? 'image';
 ?>
     <div class="form-group cs-uploader-group">
         <label for="<?php echo htmlspecialchars($fieldId); ?>"><?php echo htmlspecialchars($labelText); ?></label>
         <div class="inq-upload-wrap js-cs-upload"
              data-input-id="<?php echo htmlspecialchars($fieldId); ?>"
              data-mini-preview="<?php echo htmlspecialchars($miniPreviewId); ?>"
-             data-quick-preview="<?php echo htmlspecialchars($previewId); ?>">
+             data-quick-preview="<?php echo htmlspecialchars($previewId); ?>"
+             data-allowed="<?php echo htmlspecialchars($allowedAttr); ?>"
+             data-max-mb="<?php echo $maxMb; ?>"
+             data-mode="<?php echo htmlspecialchars($mode); ?>">
             <input type="file"
                    id="<?php echo htmlspecialchars($fieldId); ?>"
                    name="<?php echo htmlspecialchars($fieldId); ?>"
                    class="inq-upload-input"
-                   accept=".jpg,.jpeg,.png,.gif,.webp,.svg,.ico,image/*">
+                   accept="<?php echo htmlspecialchars($accept); ?>">
 
             <label for="<?php echo htmlspecialchars($fieldId); ?>" class="inq-upload-drop js-cs-drop">
                 <span class="inq-upload-ico"><i class="fa-solid fa-cloud-arrow-up"></i></span>
                 <span class="inq-upload-text">
-                    <strong>Choose or drop image</strong>
-                    <small>JPG, PNG, GIF, WEBP, SVG, ICO &middot; Max 2 MB</small>
+                    <strong><?php echo htmlspecialchars($dropTitle); ?></strong>
+                    <small><?php echo $dropHint; ?></small>
                 </span>
                 <span class="inq-upload-browse">Browse</span>
             </label>
 
             <div class="inq-upload-preview js-cs-preview" hidden>
                 <div class="inq-upload-thumb js-cs-thumb">
-                    <i class="fa-solid fa-image"></i>
+                    <i class="fa-solid fa-<?php echo $mode === 'pdf' ? 'file-pdf' : 'image'; ?>"></i>
                 </div>
                 <div class="inq-upload-meta">
                     <span class="inq-upload-name js-cs-name"></span>
                     <span class="inq-upload-sub js-cs-sub"></span>
                 </div>
                 <div class="inq-upload-btns">
-                    <label for="<?php echo htmlspecialchars($fieldId); ?>" class="inq-upload-btn is-change" title="Change image">
+                    <label for="<?php echo htmlspecialchars($fieldId); ?>" class="inq-upload-btn is-change" title="Change file">
                         <i class="fa-solid fa-pen"></i>
                     </label>
                     <button type="button" class="inq-upload-btn is-remove js-cs-clear" title="Clear selection">
@@ -923,22 +975,57 @@ $previewFavicon = (!empty($current['favicon']) && is_file(__DIR__ . '/' . $curre
                 <!-- LETTERHEAD -->
                 <div class="logo-split-box cs-stack-block">
                     <div class="logo-split-title">
-                        <i class="fa-solid fa-file-image"></i>
+                        <i class="fa-solid fa-file-pdf"></i>
                         <div>
                             <strong>Letterhead</strong>
-                            <span>Used on letters / PDF print documents</span>
+                            <span>PDF only — used on letters / print documents</span>
                         </div>
                     </div>
 
                     <div class="logo-mini-preview logo-mini-preview--letterhead" id="csMiniLetterhead">
                         <?php if ($hasLetterhead): ?>
-                            <img src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>" alt="Letterhead" data-orig-src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>">
+                            <?php if ($letterheadIsPdf): ?>
+                                <a class="cs-pdf-preview" href="<?php echo htmlspecialchars(app_url($previewLetterhead)); ?>" target="_blank" rel="noopener">
+                                    <i class="fa-solid fa-file-pdf"></i>
+                                    <span><?php echo htmlspecialchars($letterheadFileName); ?></span>
+                                </a>
+                            <?php else: ?>
+                                <img src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>" alt="Letterhead" data-orig-src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>">
+                            <?php endif; ?>
                         <?php else: ?>
                             <div class="doc-preview-text muted js-cs-empty-lh cs-empty-center">No letterhead uploaded</div>
                         <?php endif; ?>
                     </div>
 
-                    <?php $renderLogoUploader('letterhead', 'remove_letterhead', 'Upload Letterhead', $hasLetterhead, 'csQuickLetterhead', 'csMiniLetterhead', 'Remove letterhead'); ?>
+                    <?php $renderLogoUploader(
+                        'letterhead',
+                        'remove_letterhead',
+                        'Upload Letterhead (PDF)',
+                        $hasLetterhead,
+                        'csQuickLetterhead',
+                        'csMiniLetterhead',
+                        'Remove letterhead',
+                        [
+                            'accept' => '.pdf,application/pdf',
+                            'allowed' => 'pdf',
+                            'max_mb' => 5,
+                            'mode' => 'pdf',
+                            'drop_title' => 'Choose or drop PDF',
+                            'drop_hint' => 'PDF only &middot; Max 5 MB',
+                        ]
+                    ); ?>
+                    <div class="flex-wrap-gap-8 u-mt-10">
+                        <a href="<?php echo app_url('letterhead_pdf.php'); ?>" target="_blank" class="btn-secondary btn-sm">
+                            <i class="fa-solid fa-file-pdf"></i> View Letterhead (A4)
+                        </a>
+                        <a href="<?php echo app_url('letterhead_pdf.php?download=1'); ?>" class="btn-secondary btn-sm">
+                            <i class="fa-solid fa-download"></i> Download PDF
+                        </a>
+                        <a href="<?php echo app_url('letterhead_pdf.php?print=1'); ?>" target="_blank" class="btn-secondary btn-sm">
+                            <i class="fa-solid fa-print"></i> Print / Save PDF
+                        </a>
+                    </div>
+                    <p class="form-help u-mt-6">Upload letterhead as <strong>PDF only</strong>. This PDF is used on Quotation, Sales Order, Inward, Dispatch, Packing Slip prints and Letterhead view/download.</p>
                 </div>
 
                 <div class="doc-brand-block">
@@ -1005,8 +1092,15 @@ $previewFavicon = (!empty($current['favicon']) && is_file(__DIR__ . '/' . $curre
             <p class="preview-label u-mt-14">Letterhead</p>
             <div class="logo-preview-box logo-preview-box--letterhead" id="csQuickLetterhead">
                 <?php if ($hasLetterhead): ?>
-                    <img src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>"
-                         alt="Letterhead" class="logo-preview-img" data-orig-src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>">
+                    <?php if ($letterheadIsPdf): ?>
+                        <a class="cs-pdf-preview cs-pdf-preview--lg" href="<?php echo htmlspecialchars(app_url($previewLetterhead)); ?>" target="_blank" rel="noopener">
+                            <i class="fa-solid fa-file-pdf"></i>
+                            <span><?php echo htmlspecialchars($letterheadFileName); ?></span>
+                        </a>
+                    <?php else: ?>
+                        <img src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>"
+                             alt="Letterhead" class="logo-preview-img" data-orig-src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>">
+                    <?php endif; ?>
                 <?php else: ?>
                     <div class="doc-preview-text muted js-cs-empty-lh cs-empty-center-lg">Not uploaded</div>
                 <?php endif; ?>
@@ -1041,8 +1135,7 @@ $previewFavicon = (!empty($current['favicon']) && is_file(__DIR__ . '/' . $curre
 
 <script>
 (function () {
-    var allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'ico'];
-    var maxBytes = 2 * 1024 * 1024;
+    var defaultAllowed = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'ico'];
 
     function fmtSize(bytes) {
         if (!bytes || bytes < 1024) return (bytes || 0) + ' B';
@@ -1063,14 +1156,48 @@ $previewFavicon = (!empty($current['favicon']) && is_file(__DIR__ . '/' . $curre
         var removeChk = wrap.parentElement ? wrap.parentElement.querySelector('.js-cs-remove-chk') : null;
         if (!input || !drop || !preview || !thumb || !nameEl || !subEl || !clearBtn) return;
 
+        var mode = (wrap.getAttribute('data-mode') || 'image').toLowerCase();
+        var allowed = String(wrap.getAttribute('data-allowed') || '')
+            .split(',')
+            .map(function (s) { return s.trim().toLowerCase(); })
+            .filter(Boolean);
+        if (!allowed.length) allowed = defaultAllowed.slice();
+        var maxMb = parseInt(wrap.getAttribute('data-max-mb') || '2', 10);
+        if (!maxMb || maxMb < 1) maxMb = 2;
+        var maxBytes = maxMb * 1024 * 1024;
         var objUrl = '';
 
-        function updateBoxImg(box, url, isQuick) {
+        function clearPdfPreview(box) {
+            if (!box) return;
+            var pdfEl = box.querySelector('.js-cs-pdf-temp');
+            if (pdfEl) pdfEl.remove();
+        }
+
+        function updateBoxImg(box, url, isQuick, fileName) {
             if (!box) return;
             var emptyEl = box.querySelector('.js-cs-empty-lh');
             var img = box.querySelector('img');
+            var existingPdf = box.querySelector('.cs-pdf-preview:not(.js-cs-pdf-temp)');
+            clearPdfPreview(box);
+
+            if (url && mode === 'pdf') {
+                if (emptyEl) emptyEl.style.display = 'none';
+                if (img) img.style.display = 'none';
+                if (existingPdf) existingPdf.style.display = 'none';
+                var a = document.createElement('a');
+                a.className = 'cs-pdf-preview js-cs-pdf-temp' + (isQuick ? ' cs-pdf-preview--lg' : '');
+                a.href = url;
+                a.target = '_blank';
+                a.rel = 'noopener';
+                a.innerHTML = '<i class="fa-solid fa-file-pdf"></i><span></span>';
+                a.querySelector('span').textContent = fileName || 'letterhead.pdf';
+                box.appendChild(a);
+                return;
+            }
+
             if (url) {
                 if (emptyEl) emptyEl.style.display = 'none';
+                if (existingPdf) existingPdf.style.display = 'none';
                 if (!img) {
                     img = document.createElement('img');
                     if (isQuick) img.className = 'logo-preview-img';
@@ -1089,6 +1216,9 @@ $previewFavicon = (!empty($current['favicon']) && is_file(__DIR__ . '/' . $curre
                         img.remove();
                         if (emptyEl) emptyEl.style.display = '';
                     }
+                } else if (existingPdf) {
+                    existingPdf.style.display = '';
+                    if (emptyEl) emptyEl.style.display = 'none';
                 } else if (emptyEl) {
                     emptyEl.style.display = '';
                 }
@@ -1114,15 +1244,19 @@ $previewFavicon = (!empty($current['favicon']) && is_file(__DIR__ . '/' . $curre
             var ext = (file.name.split('.').pop() || '').toLowerCase();
             if (allowed.indexOf(ext) === -1) {
                 input.value = '';
-                if (window.toastr) toastr.error('Only JPG, PNG, GIF, WEBP, SVG, ICO files allowed.');
-                else alert('Only JPG, PNG, GIF, WEBP, SVG, ICO files allowed.');
+                var errMsg = mode === 'pdf'
+                    ? 'Only PDF files are allowed for letterhead.'
+                    : 'Only JPG, PNG, GIF, WEBP, SVG, ICO files allowed.';
+                if (window.toastr) toastr.error(errMsg);
+                else alert(errMsg);
                 resetView();
                 return;
             }
             if (file.size > maxBytes) {
                 input.value = '';
-                if (window.toastr) toastr.error('File size must be under 2 MB.');
-                else alert('File size must be under 2 MB.');
+                var sizeMsg = 'File size must be under ' + maxMb + ' MB.';
+                if (window.toastr) toastr.error(sizeMsg);
+                else alert(sizeMsg);
                 resetView();
                 return;
             }
@@ -1132,7 +1266,9 @@ $previewFavicon = (!empty($current['favicon']) && is_file(__DIR__ . '/' . $curre
             }
             objUrl = (window.URL && window.URL.createObjectURL) ? window.URL.createObjectURL(file) : '';
             thumb.innerHTML = '';
-            if (objUrl) {
+            if (mode === 'pdf') {
+                thumb.innerHTML = '<i class="fa-solid fa-file-pdf"></i>';
+            } else if (objUrl) {
                 var img = document.createElement('img');
                 img.src = objUrl;
                 img.alt = file.name;
@@ -1146,8 +1282,8 @@ $previewFavicon = (!empty($current['favicon']) && is_file(__DIR__ . '/' . $curre
             drop.setAttribute('hidden', '');
             preview.removeAttribute('hidden');
             if (objUrl) {
-                updateBoxImg(miniBox, objUrl, false);
-                updateBoxImg(quickBox, objUrl, true);
+                updateBoxImg(miniBox, objUrl, false, file.name);
+                updateBoxImg(quickBox, objUrl, true, file.name);
             }
         }
 

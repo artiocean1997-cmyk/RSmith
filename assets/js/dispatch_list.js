@@ -14,7 +14,7 @@
             { orderable: false, targets: [0, 8, 9] },
             { className: 'text-center', targets: [0] }
         ],
-        order: [[1, 'asc']]
+        order: [[1, 'desc']]
     });
 
     function readFilters() {

@@ -18,7 +18,7 @@
 
     function syncAllHeaders() {
         ['view', 'add', 'edit', 'delete', 'personal_data', 'all_data'].forEach(syncColAll);
-        $('#permMatrixTable tbody tr').each(function () {
+        $('#permMatrixTable tbody tr.perm-module-row').each(function () {
             syncRowAll($(this));
         });
     }
@@ -36,7 +36,7 @@
 
         $('#permMatrixTable').on('change', '.perm-row-all', function () {
             var on = this.checked;
-            $(this).closest('tr').find('.perm-check').prop('checked', on);
+            $(this).closest('tr.perm-module-row').find('.perm-check').prop('checked', on);
             syncAllHeaders();
         });
 

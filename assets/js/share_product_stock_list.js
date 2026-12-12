@@ -8,7 +8,7 @@
         processing: false,
         serverSide: false,
         pageLength: 10,
-        order: [[1, 'asc']],
+        order: [[1, 'desc']],
         ajax: {
             url: window.SHARE_STOCK_AJAX_URL,
             type: 'POST',

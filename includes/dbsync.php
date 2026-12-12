@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 66; // mobile API: attendance geo + visit start/end + user last location
+    return 71; // master_products.video_link
 }
 
 /**
@@ -343,6 +343,17 @@ function getDbSchemaSql()
                 address VARCHAR(255) DEFAULT NULL,
                 phone VARCHAR(40) DEFAULT NULL,
                 email VARCHAR(150) DEFAULT NULL,
+                last_latitude VARCHAR(40) DEFAULT NULL,
+                last_longitude VARCHAR(40) DEFAULT NULL,
+                last_location_address VARCHAR(255) DEFAULT NULL,
+                last_location_at DATETIME NULL DEFAULT NULL,
+                device_brand VARCHAR(100) DEFAULT NULL,
+                device_model VARCHAR(150) DEFAULT NULL,
+                device_id VARCHAR(150) DEFAULT NULL,
+                device_sdk VARCHAR(20) DEFAULT NULL,
+                device_version_code VARCHAR(40) DEFAULT NULL,
+                device_host VARCHAR(150) DEFAULT NULL,
+                device_serial VARCHAR(100) DEFAULT NULL,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
@@ -577,6 +588,7 @@ function getDbSchemaSql()
                 min_stock_qty DECIMAL(14,3) NOT NULL DEFAULT 0.000,
                 max_stock_qty DECIMAL(14,3) NOT NULL DEFAULT 0.000,
                 attachment VARCHAR(255) DEFAULT NULL,
+                video_link VARCHAR(500) DEFAULT NULL,
                 description TEXT DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
@@ -859,7 +871,9 @@ function getDbSchemaSql()
         'inquiry_follow_ups' =>
             "CREATE TABLE IF NOT EXISTS inquiry_follow_ups (
                 id INT AUTO_INCREMENT PRIMARY KEY,
-                inquiry_id INT NOT NULL,
+                followup_type VARCHAR(20) NOT NULL DEFAULT 'inquiry',
+                inquiry_id INT NOT NULL DEFAULT 0,
+                customer_id INT NOT NULL DEFAULT 0,
                 follow_up_date DATE NOT NULL,
                 follow_up_time TIME DEFAULT NULL,
                 follow_up_status_id INT NOT NULL DEFAULT 0,
@@ -883,6 +897,8 @@ function getDbSchemaSql()
                 deleted_at DATETIME NULL DEFAULT NULL,
                 deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_fu_inquiry (inquiry_id),
+                INDEX idx_fu_customer (customer_id),
+                INDEX idx_fu_type (followup_type),
                 INDEX idx_fu_date (follow_up_date),
                 INDEX idx_fu_reminder (reminder_at, reminder_sent),
                 INDEX idx_fu_status (status)
@@ -1688,7 +1704,7 @@ function getDbSchemaSql()
                 user_id INT NOT NULL,
                 token VARCHAR(80) NOT NULL,
                 api_role VARCHAR(30) NOT NULL DEFAULT '',
-                device_details VARCHAR(255) DEFAULT NULL,
+                device_details TEXT DEFAULT NULL,
                 device_token VARCHAR(512) DEFAULT NULL,
                 expires_at DATETIME DEFAULT NULL,
                 last_used_at DATETIME DEFAULT NULL,
@@ -2129,7 +2145,9 @@ function dbIsSchemaCurrent(mysqli $conn)
         && in_array('follow_up_details', $fuCols, true)
         && in_array('inquiry_status_id', $fuCols, true)
         && in_array('response', $fuCols, true)
-        && in_array('follow_up_action', $fuCols, true);
+        && in_array('follow_up_action', $fuCols, true)
+        && in_array('followup_type', $fuCols, true)
+        && in_array('customer_id', $fuCols, true);
 }
 
 /**
@@ -2363,6 +2381,14 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'users', 'last_longitude', 'VARCHAR(40) DEFAULT NULL AFTER last_latitude', $log);
     dbAddColumnIfMissing($conn, 'users', 'last_location_address', 'VARCHAR(255) DEFAULT NULL AFTER last_longitude', $log);
     dbAddColumnIfMissing($conn, 'users', 'last_location_at', 'DATETIME NULL DEFAULT NULL AFTER last_location_address', $log);
+    // Mobile device info (updated on each successful login)
+    dbAddColumnIfMissing($conn, 'users', 'device_brand', 'VARCHAR(100) DEFAULT NULL AFTER last_location_at', $log);
+    dbAddColumnIfMissing($conn, 'users', 'device_model', 'VARCHAR(150) DEFAULT NULL AFTER device_brand', $log);
+    dbAddColumnIfMissing($conn, 'users', 'device_id', 'VARCHAR(150) DEFAULT NULL AFTER device_model', $log);
+    dbAddColumnIfMissing($conn, 'users', 'device_sdk', 'VARCHAR(20) DEFAULT NULL AFTER device_id', $log);
+    dbAddColumnIfMissing($conn, 'users', 'device_version_code', 'VARCHAR(40) DEFAULT NULL AFTER device_sdk', $log);
+    dbAddColumnIfMissing($conn, 'users', 'device_host', 'VARCHAR(150) DEFAULT NULL AFTER device_version_code', $log);
+    dbAddColumnIfMissing($conn, 'users', 'device_serial', 'VARCHAR(100) DEFAULT NULL AFTER device_host', $log);
     dbAddColumnIfMissing($conn, 'company_settings', 'app_key', 'VARCHAR(100) DEFAULT NULL AFTER inquiry_attachment_types', $log);
 
     // users upgrades
@@ -2559,6 +2585,7 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'master_products', 'order_unit_id', 'INT NOT NULL DEFAULT 0 AFTER unit', $log);
     dbAddColumnIfMissing($conn, 'master_products', 'display_unit_id', 'INT NOT NULL DEFAULT 0 AFTER order_unit_id', $log);
     dbAddColumnIfMissing($conn, 'master_products', 'attachment', 'VARCHAR(255) DEFAULT NULL AFTER description', $log);
+    dbAddColumnIfMissing($conn, 'master_products', 'video_link', 'VARCHAR(500) DEFAULT NULL AFTER attachment', $log);
     dbAddColumnIfMissing($conn, 'master_products', 'min_stock_qty', 'DECIMAL(14,3) NOT NULL DEFAULT 0.000 AFTER product_tax_id', $log);
     dbAddColumnIfMissing($conn, 'master_products', 'max_stock_qty', 'DECIMAL(14,3) NOT NULL DEFAULT 0.000 AFTER min_stock_qty', $log);
     dbAddColumnIfMissing($conn, 'master_product_variants', 'description', 'VARCHAR(255) DEFAULT NULL AFTER code', $log);
@@ -2638,6 +2665,17 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'follow_up_action', "VARCHAR(40) DEFAULT NULL AFTER response", $log);
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'response_at', 'DATETIME DEFAULT NULL AFTER follow_up_action', $log);
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'response_by', 'INT NOT NULL DEFAULT 0 AFTER response_at', $log);
+    // Customer + Inquiry follow-ups share table via followup_type
+    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'followup_type', "VARCHAR(20) NOT NULL DEFAULT 'inquiry' AFTER id", $log);
+    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'customer_id', 'INT NOT NULL DEFAULT 0 AFTER inquiry_id', $log);
+    if (dbTableExists($conn, 'inquiry_follow_ups')) {
+        $conn->query("ALTER TABLE `inquiry_follow_ups` MODIFY COLUMN `inquiry_id` INT NOT NULL DEFAULT 0");
+        $conn->query(
+            "UPDATE inquiry_follow_ups
+             SET followup_type = 'inquiry'
+             WHERE followup_type IS NULL OR followup_type = ''"
+        );
+    }
     dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
     dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
 
@@ -2659,8 +2697,10 @@ function syncDatabase($conn = null, $withSeed = true)
                     : ('api_tokens rename failed: ' . $conn->error),
             ];
         }
-        dbAddColumnIfMissing($conn, 'api_tokens', 'device_details', 'VARCHAR(255) DEFAULT NULL AFTER api_role', $log);
+        dbAddColumnIfMissing($conn, 'api_tokens', 'device_details', 'TEXT DEFAULT NULL AFTER api_role', $log);
         dbAddColumnIfMissing($conn, 'api_tokens', 'device_token', 'VARCHAR(512) DEFAULT NULL AFTER device_details', $log);
+        // Widen device_details for JSON device_* payload from mobile login
+        $conn->query('ALTER TABLE `api_tokens` MODIFY COLUMN `device_details` TEXT DEFAULT NULL');
     }
 
     // Ensure app_configurations default row

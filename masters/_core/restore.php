@@ -5,7 +5,7 @@
  */
 require_once __DIR__ . '/bootstrap.php';
 
-requireAccess('masters', 'delete');
+requireAccessMenu($masterKey, 'delete');
 
 $ajax = isAjaxRequest();
 $id = isset($_GET['id']) ? (int) $_GET['id'] : (int) ($_POST['id'] ?? 0);

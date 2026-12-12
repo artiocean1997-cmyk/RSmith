@@ -524,13 +524,21 @@ function softDeleteSalesOrder($id)
     $conn = getDBConnection();
     ensureSalesOrderTables($conn);
     $id = (int) $id;
+    $row = getSalesOrderRow($id);
     $deletedBy = auditUserId();
     $ok = $conn->query(
         "UPDATE sales_orders
          SET status = 'inactive', deleted_at = NOW(), deleted_by = " . (int) $deletedBy . "
          WHERE id = " . (int) $id . " AND status = 'active'"
     );
-    return $ok && (int) $conn->affected_rows > 0;
+    $done = $ok && (int) $conn->affected_rows > 0;
+    if ($done && $row && !empty($row['sales_order_no'])) {
+        if (!function_exists('crmDocumentPdfDeleteStored')) {
+            require_once __DIR__ . '/document_pdf_helper.php';
+        }
+        crmDocumentPdfDeleteStored('sales_order', (string) $row['sales_order_no']);
+    }
+    return $done;
 }
 
 function restoreSalesOrder($id)
@@ -562,17 +570,10 @@ function canAccessSalesOrderRecord(array $row)
         }
         return isSalesOrderPendingStatus((int) ($row['sales_status_id'] ?? 0));
     }
-    if (function_exists('canAccess') && canAccess('sales_orders', 'all_data')) {
-        return true;
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (function_exists('canAccess') && !canAccess('sales_orders', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    if ($uid <= 0) {
-        return false;
-    }
-    return (int) ($row['created_by'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'sales_orders', ['created_by']);
 }
 
 function saveSalesOrder(array $data, $id = 0, $userId = 0)
@@ -589,6 +590,8 @@ function saveSalesOrder(array $data, $id = 0, $userId = 0)
     $id = (int) $id;
     $userId = (int) $userId;
     $actingUserId = $userId > 0 ? $userId : auditUserId();
+    $isUpdate = $id > 0;
+    $existing = null;
 
     $quotationNo = trim((string) ($data['sales_order_no'] ?? ''));
     $rawDate = trim((string) ($data['sales_order_date'] ?? ''));
@@ -824,6 +827,18 @@ function saveSalesOrder(array $data, $id = 0, $userId = 0)
         );
     }
 
+    // If a PDF was already generated, replace it with the updated document
+    if ($isUpdate && $id > 0 && $quotationNo !== '') {
+        if (!function_exists('crmDocumentPdfRefreshAfterSave')) {
+            require_once __DIR__ . '/document_pdf_helper.php';
+        }
+        if (is_array($existing) && !empty($existing['sales_order_no'])
+            && (string) $existing['sales_order_no'] !== $quotationNo) {
+            crmDocumentPdfDeleteStored('sales_order', (string) $existing['sales_order_no']);
+        }
+        crmDocumentPdfRefreshAfterSave('sales_order', $id, false);
+    }
+
     return [
         'ok'          => true,
         'id'          => $id,
@@ -874,8 +889,10 @@ function salesOrderAjaxListJson()
         if (!$hasAllData) {
             $hasPersonalData = function_exists('canAccess') && canAccess('sales_orders', 'personal_data');
             if ($hasPersonalData) {
-                $uid = (int) ($_SESSION['user_id'] ?? 0);
-                $where[] = 'q.created_by = ' . ($uid > 0 ? $uid : 0);
+                if (!function_exists('teamScopeSql')) {
+                    require_once __DIR__ . '/permission_helper.php';
+                }
+                $where[] = teamScopeSql('q.created_by');
             } else {
                 $where[] = '1=0';
             }

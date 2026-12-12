@@ -169,20 +169,10 @@ function reverseStockHistoryForRef($refType, $refId, $userId = 0)
 
 function canAccessProductStockRecord(array $row)
 {
-    if (!function_exists('isAdmin')) {
-        require_once __DIR__ . '/auth.php';
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (isAdmin()) {
-        return true;
-    }
-    if (function_exists('canAccess') && canAccess('product_stock', 'all_data')) {
-        return true;
-    }
-    if (function_exists('canAccess') && !canAccess('product_stock', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    return $uid > 0 && (int) ($row['created_by'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'product_stock', ['created_by']);
 }
 
 /**

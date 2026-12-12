@@ -1924,27 +1924,14 @@ function transferSelectedInquiries(array $inquiryIds, $toUserId, $actorUserId = 
 }
 
 /**
- * Non-admin (Sales Person etc.) sees only inquiries they created.
+ * Non-admin sees own + team (reports_to children) inquiries.
  */
 function canAccessInquiryRecord(array $row)
 {
-    if (!function_exists('isAdmin')) {
-        require_once __DIR__ . '/auth.php';
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (isAdmin()) {
-        return true;
-    }
-    if (function_exists('canAccess') && canAccess('inquiry', 'all_data')) {
-        return true;
-    }
-    if (function_exists('canAccess') && !canAccess('inquiry', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    if ($uid <= 0) {
-        return false;
-    }
-    return (int) ($row['created_by'] ?? 0) === $uid || (int) ($row['assign_to'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'inquiry', ['created_by', 'assign_to']);
 }
 
 function inquiryAjaxListJson()
@@ -1978,6 +1965,7 @@ function inquiryAjaxListJson()
     $canConvert = function_exists('canAccess')
         ? (canAccess('customers', 'add') || canAccess('inquiry', 'edit'))
         : false;
+    $canAddQuotation = function_exists('canAccess') ? canAccess('quotation', 'add') : false;
     if (!$canDelete && $recordStatus !== 'active') {
         $recordStatus = 'active';
     }
@@ -2013,12 +2001,10 @@ function inquiryAjaxListJson()
         if (!$hasAllData) {
             $hasPersonalData = function_exists('canAccess') && canAccess('inquiry', 'personal_data');
             if ($hasPersonalData) {
-                $uid = (int) ($_SESSION['user_id'] ?? 0);
-                $uidVal = $uid > 0 ? $uid : 0;
-                $where[] = '(i.created_by = ? OR i.assign_to = ?)';
-                $types .= 'ii';
-                $params[] = $uidVal;
-                $params[] = $uidVal;
+                if (!function_exists('teamScopeSqlAny')) {
+                    require_once __DIR__ . '/permission_helper.php';
+                }
+                $where[] = teamScopeSqlAny(['i.created_by', 'i.assign_to']);
             } else {
                 $where[] = '1=0';
             }
@@ -2123,6 +2109,7 @@ function inquiryAjaxListJson()
             $dateShow = formatDateDisplay($row['inquiry_date'] ?? '') ?: '—';
             $viewUrl = app_url('inquiry/view.php?id=' . $id);
             $convertUrl = app_url('inquiry/convert_customer.php?id=' . $id);
+            $quotationUrl = app_url('quotation/add.php?inquiry_id=' . $id);
             $linkedCustomerId = (int) ($row['customer_id'] ?? 0);
             $escLabel = htmlspecialchars((string) $label);
             $lis = '';
@@ -2157,6 +2144,10 @@ function inquiryAjaxListJson()
                         . ' data-follow-up-status-id="' . (int) ($row['follow_up_status_id'] ?? 0) . '"'
                         . ' role="menuitem">'
                         . '<i class="fa-solid fa-list"></i><span>Followup List</span></button></li>';
+                }
+                if ($canAddQuotation) {
+                    $lis .= '<li role="none"><a href="' . htmlspecialchars($quotationUrl) . '" class="crm-action-item" role="menuitem">'
+                        . '<i class="fa-solid fa-file-invoice-dollar"></i><span>Add Quotation</span></a></li>';
                 }
                 if ($linkedCustomerId > 0 && (canAccess('customers', 'view') || $canView)) {
                     $lis .= '<li role="none"><a href="' . htmlspecialchars(app_url('customers/view.php?id=' . $linkedCustomerId)) . '" class="crm-action-item is-success" role="menuitem">'

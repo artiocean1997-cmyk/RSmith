@@ -77,17 +77,27 @@ COMMON RESPONSE MODEL
 --------------------------------------------------------------------------------
 REQUEST PARAMETERS
 --------------------------------------------------------------------------------
-  Name            Type     Required   Description
-  --------------  -------  ---------  ------------------------------------------
-  username        string   Yes        CRM username
-  password        string   Yes        Plain password (same as website login)
-  device_details  string   No         Device / app details
-  device_token    string   No         FCM / push device token
-  device_info     string   No         Legacy alias of device_details
-  device          string   No         Legacy alias of device_details
+  Name                 Type     Required   Description
+  -------------------  -------  ---------  ------------------------------------------
+  username             string   Yes        CRM username
+  password             string   Yes        Plain password (same as website login)
+  device_brand         string   No         Device brand (e.g. motorola)
+  device_model         string   No         Device model
+  device_id            string   No         Device id / build id
+  device_sdk           string   No         Android SDK level
+  device_version_code  string   No         OS version code
+  device_host          string   No         Device host name
+  device_serial        string   No         Device serial
+  device_token         string   No         FCM / push device token
+  app_version          string   No         App version (echoed in data.app_version)
+  device_details       string   No         Legacy free-text (used if device_* absent)
+  device_info          string   No         Legacy alias of device_details
+  device               string   No         Legacy alias of device_details
 
   Note: role request ma nathi — server account thi auto map (admin | sales_person)
         response data.role ma male.
+        device_* fields → users table columns (device_brand, device_model, …) update on login,
+        ane api_tokens.device_details ma JSON pan save thase.
 
   Example request:
   ----------------
@@ -95,51 +105,96 @@ REQUEST PARAMETERS
   Content-Type: application/json
 
   {
-    "username": "ADMIN",
+    "username": "demouser",
     "password": "your_password",
-    "device_details": "android-app",
-    "device_token": "fcm_or_device_push_token"
+    "device_brand": "motorola",
+    "device_model": "moto g73 5G",
+    "device_id": "U1TNS34.82-12-7-26",
+    "device_sdk": "34",
+    "device_version_code": "14",
+    "device_host": "ilclbld280",
+    "device_serial": "unknown"
   }
 
 --------------------------------------------------------------------------------
 RESPONSE PARAMETERS (Success — HTTP 200)
 --------------------------------------------------------------------------------
-  Field                 Type      Description
-  --------------------  --------  --------------------------------------------
-  status                boolean   true
-  message               string    "Login successful."
-  token                 string    API token (use in Authorization header)
-  data                  object    Logged-in user object
-  data.id               integer   User id
-  data.username         string    Username
-  data.full_name        string    Full name
-  data.role             string    admin | sales_person
-  data.department_id    integer   Department id (0 if none)
-  data.department_name  string    Department name
-  data.designation_id   integer   Designation id (0 if none)
-  data.designation_name string    Designation name
-  data.employee_id      integer   Employee id (0 if none)
-  data.employee_code    string    Employee code
-  data.status           string    active | inactive
+  Field                                      Type      Description
+  -----------------------------------------  --------  --------------------------------------------
+  status                                     boolean   true
+  message                                    string    "You are login successfully."
+  data                                       object    Logged-in user + token
+  data.id                                    string    User id
+  data.company_id                            string    Company id (always "1")
+  data.parent_type_id                        string    Parent type id ("0" if none)
+  data.name                                  string    Full name
+  data.email                                 string    Email
+  data.mobile_no                             string    Phone / mobile
+  data.employee_code                         string    Employee code
+  data.username                              string    Username
+  data.profile_image_url                     string    Profile image URL (empty if none)
+  data.per_minutes_request_current_location  string    Location ping interval (minutes)
+  data.request_current_location_in_meters    string    Location distance threshold (meters)
+  data.min_working_start_time                string    Min punch-in time (HH:MM:SS)
+  data.max_working_start_time                string    Max punch-in time (HH:MM:SS)
+  data.working_end_time                      string    Working end time (HH:MM:SS)
+  data.second_half_time                      string    Second-half start (HH:MM:SS)
+  data.address                               string    Address
+  data.country_id / state_id / city_id / area_id  string  Location ids
+  data.country_name / state_name / city_name / area_name  string  Location names
+  data.birth_date                            string    Birth date (empty if none)
+  data.designation_id / designation_name     string    Designation
+  data.team_role_id / team_role_name         string    CRM role id / name
+  data.app_version                           string    Echo of request app_version
+  data.status                                string    active | inactive
+  data.module_permissions                    array     App modules with rights (empty if none)
+  data.gemini_api_key                        string    Gemini key (empty if not configured)
+  data.punch_in_time                         string    Today's punch-in time or ""
+  data.token                                 string    API token (Authorization: Bearer <token>)
+  data.role                                  string    admin | sales_person
 
   Example success response:
   -------------------------
   {
     "status": true,
-    "message": "Login successful.",
-    "token": "a1b2c3d4e5f6....",
+    "message": "You are login successfully.",
     "data": {
-      "id": 1,
-      "username": "ADMIN",
-      "full_name": "Jay Ocean",
-      "role": "admin",
-      "department_id": 7,
-      "department_name": "Admin",
-      "designation_id": 14,
-      "designation_name": "Office Admin",
-      "employee_id": 0,
-      "employee_code": "",
-      "status": "active"
+      "id": "36",
+      "company_id": "1",
+      "parent_type_id": "0",
+      "name": "Demo User",
+      "email": "demo@example.com",
+      "mobile_no": "7410258963",
+      "employee_code": "EMP-002",
+      "username": "demouser",
+      "profile_image_url": "",
+      "per_minutes_request_current_location": "5",
+      "request_current_location_in_meters": "500",
+      "min_working_start_time": "09:00:00",
+      "max_working_start_time": "21:00:00",
+      "working_end_time": "19:00:00",
+      "second_half_time": "13:00:00",
+      "address": "Rajkot",
+      "country_id": "1",
+      "state_id": "1",
+      "city_id": "133679",
+      "area_id": "9",
+      "country_name": "India",
+      "state_name": "Gujarat",
+      "city_name": "Rajkot",
+      "area_name": "Rajkot",
+      "birth_date": "",
+      "designation_id": "20",
+      "designation_name": "HR",
+      "team_role_id": "49",
+      "team_role_name": "User Role",
+      "app_version": "",
+      "status": "active",
+      "module_permissions": [],
+      "gemini_api_key": "",
+      "punch_in_time": "",
+      "token": "a1b2c3d4e5f6....",
+      "role": "sales_person"
     }
   }
 
@@ -733,9 +788,6 @@ static String get taxAddEdit => "${baseURL}tax/add_edit";
 static String get masterUnitList => "${baseURL}master-unit/list";
 static String get masterUnitDelete => "${baseURL}master-unit/delete";
 static String get masterUnitAddEdit => "${baseURL}master-unit/add_edit";
-static String get orderUnitList => "${baseURL}order-unit/list";
-static String get orderUnitDelete => "${baseURL}order-unit/delete";
-static String get orderUnitAddEdit => "${baseURL}order-unit/add_edit";
 static String get followUpList => "${baseURL}follow-up/list";
 static String get followUpResponseAdd => "${baseURL}follow-up/response-add";
 static String get followUpAddEdit => "${baseURL}follow-up/add_edit";

@@ -20,7 +20,6 @@ if ($roleId > 0 && !$role) {
     exit;
 }
 
-$modules = getPermissionModules();
 $actions = getPermissionActions();
 $matrix = $roleId > 0 ? getRolePermissionMatrix($roleId, $departmentId) : [];
 
@@ -66,7 +65,7 @@ if (isset($_GET['msg'])) {
                 </div>
                 <div>
                     <h1>Set Permissions</h1>
-                    <p>Choose role, then tick View / Add / Edit / Delete / Personal Data / All Data per module</p>
+                    <p>Modules are grouped like sidebar menus. Parent menu shows if any submenu module has View.</p>
                 </div>
             </div>
         </div>
@@ -105,20 +104,15 @@ if (isset($_GET['msg'])) {
             </div>
 
             <?php
-            $webModDescriptions = [
-                'inquiry'   => 'View, create, update & transfer inquiries',
-                'customers' => 'Customer directory & contact details',
-                'masters'   => 'Manage departments, products & statuses',
-                'users'     => 'Staff login accounts & user profiles',
-                'roles'     => 'Roles & access matrix configuration',
-            ];
             $scopeActions = ['personal_data', 'all_data'];
+            $matrixRows = function_exists('getPermissionMatrixRows') ? getPermissionMatrixRows() : [];
+            $colspan = count($actions) + 2;
             ?>
             <div class="table-wrap perm-matrix-wrap">
                 <table class="data-table perm-matrix-table" id="permMatrixTable">
                     <thead>
                         <tr>
-                            <th class="th-min-210">Module</th>
+                            <th class="th-min-210">Main Menu / Sub Module</th>
                             <?php foreach ($actions as $actKey => $actLabel): ?>
                                 <?php $isScope = in_array($actKey, $scopeActions, true); ?>
                                 <th class="text-center<?php echo $isScope ? ' perm-col-scope' : ''; ?>" class="th-w-110">
@@ -132,17 +126,36 @@ if (isset($_GET['msg'])) {
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($modules as $modKey => $mod): ?>
-                            <?php $flags = $matrix[$modKey] ?? ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0]; ?>
-                            <tr data-module="<?php echo htmlspecialchars($modKey); ?>">
+                        <?php foreach ($matrixRows as $row): ?>
+                            <?php if (($row['type'] ?? '') === 'group'): ?>
+                            <tr class="perm-group-row" data-group="<?php echo htmlspecialchars((string) ($row['key'] ?? '')); ?>">
+                                <td colspan="<?php echo (int) $colspan; ?>">
+                                    <div class="perm-group-cell">
+                                        <span class="perm-group-icon"><i class="fa-solid <?php echo htmlspecialchars((string) ($row['icon'] ?? 'fa-folder')); ?>"></i></span>
+                                        <strong><?php echo htmlspecialchars((string) ($row['label'] ?? '')); ?></strong>
+                                        <small>Main menu — visible if any submenu below has View</small>
+                                    </div>
+                                </td>
+                            </tr>
+                            <?php
+                                continue;
+                            endif;
+                            $mod = $row['module'] ?? null;
+                            if (!is_array($mod) || empty($mod['key'])) {
+                                continue;
+                            }
+                            $modKey = (string) $mod['key'];
+                            $flags = $matrix[$modKey] ?? ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0];
+                            ?>
+                            <tr data-module="<?php echo htmlspecialchars($modKey); ?>" data-group="<?php echo htmlspecialchars((string) ($row['group'] ?? '')); ?>" class="perm-module-row">
                                 <td>
-                                    <div class="perm-mod-cell">
+                                    <div class="perm-mod-cell perm-mod-cell--sub">
                                         <span class="perm-mod-icon">
-                                            <i class="fa-solid <?php echo htmlspecialchars($mod['icon']); ?>"></i>
+                                            <i class="fa-solid <?php echo htmlspecialchars((string) ($mod['icon'] ?? 'fa-circle')); ?>"></i>
                                         </span>
                                         <div class="perm-mod-info">
-                                            <strong><?php echo htmlspecialchars($mod['label']); ?></strong>
-                                            <small><?php echo htmlspecialchars($webModDescriptions[$modKey] ?? ''); ?></small>
+                                            <strong><?php echo htmlspecialchars((string) ($mod['label'] ?? $modKey)); ?></strong>
+                                            <small><?php echo htmlspecialchars((string) ($mod['desc'] ?? '')); ?></small>
                                         </div>
                                     </div>
                                 </td>

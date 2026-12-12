@@ -219,12 +219,22 @@ function getCompanyName()
 }
 
 /**
- * Letterhead image path (for PDF / print documents)
+ * Letterhead path from Company Settings (PDF preferred; legacy image supported).
  */
 function getCompanyLetterhead()
 {
     $settings = getCompanySettings();
     return (string) ($settings['letterhead'] ?? '');
+}
+
+/**
+ * Ensure letterhead helper is loaded for print / PDF pages.
+ */
+function requireLetterheadHelper()
+{
+    if (!function_exists('renderCompanyPrintLetterheadHtml')) {
+        require_once __DIR__ . '/letterhead_helper.php';
+    }
 }
 
 /**

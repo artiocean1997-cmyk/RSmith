@@ -53,7 +53,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"username\": \"ADMIN\",\n  \"password\": \"your_password\",\n  \"device_details\": \"postman\",\n  \"device_token\": \"\"\n}",
+          "raw": "{\n  \"username\": \"demouser\",\n  \"password\": \"your_password\",\n  \"device_brand\": \"motorola\",\n  \"device_model\": \"moto g73 5G\",\n  \"device_id\": \"U1TNS34.82-12-7-26\",\n  \"device_sdk\": \"34\",\n  \"device_version_code\": \"14\",\n  \"device_host\": \"ilclbld280\",\n  \"device_serial\": \"unknown\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -101,10 +101,10 @@
                 "login"
               ]
             },
-            "description": "POST login — saves token.\nRequired: username, password\nOptional: device_details, device_token",
+            "description": "POST login — saves token inside data.token.\nRequired: username, password\nOptional: device_brand, device_model, device_id, device_sdk, device_version_code, device_host, device_serial, device_token, app_version",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"ADMIN\",\n  \"password\": \"your_password\",\n  \"device_details\": \"android-app\",\n  \"device_token\": \"fcm_token_here\"\n}",
+              "raw": "{\n  \"username\": \"demouser\",\n  \"password\": \"your_password\",\n  \"device_brand\": \"motorola\",\n  \"device_model\": \"moto g73 5G\",\n  \"device_id\": \"U1TNS34.82-12-7-26\",\n  \"device_sdk\": \"34\",\n  \"device_version_code\": \"14\",\n  \"device_host\": \"ilclbld280\",\n  \"device_serial\": \"unknown\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2763,138 +2763,6 @@
               ],
               "path": [
                 "master-unit",
-                "delete"
-              ]
-            },
-            "description": "Soft-delete by id. Auth: Bearer {{token}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"id\": 1\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Order Unit List",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{token}}",
-                "type": "text"
-              },
-              {
-                "key": "Accept",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}api/order-unit/list",
-              "host": [
-                "{{base_url}}api"
-              ],
-              "path": [
-                "order-unit",
-                "list"
-              ]
-            },
-            "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Order Unit Add/Edit",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{token}}",
-                "type": "text"
-              },
-              {
-                "key": "Accept",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}api/order-unit/add_edit",
-              "host": [
-                "{{base_url}}api"
-              ],
-              "path": [
-                "order-unit",
-                "add_edit"
-              ]
-            },
-            "description": "POST {{base_url}}api/order-unit/add_edit",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"id\": 0,\n  \"name\": \"Box\",\n  \"sort_order\": 1\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Order Unit Delete",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{token}}",
-                "type": "text"
-              },
-              {
-                "key": "Accept",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}api/order-unit/delete",
-              "host": [
-                "{{base_url}}api"
-              ],
-              "path": [
-                "order-unit",
                 "delete"
               ]
             },

@@ -333,20 +333,10 @@ function updateSalesOrderDispatchStatus($salesOrderId)
 
 function canAccessDispatchRecord(array $row)
 {
-    if (!function_exists('isAdmin')) {
-        require_once __DIR__ . '/auth.php';
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (isAdmin()) {
-        return true;
-    }
-    if (canAccess('dispatch', 'all_data')) {
-        return true;
-    }
-    if (!canAccess('dispatch', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    return $uid > 0 && (int) ($row['created_by'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'dispatch', ['created_by']);
 }
 
 function saveDispatchItems($dispatchId, array $data, $userId = 0)
@@ -647,6 +637,14 @@ function saveDispatch(array $data, $id = 0, $userId = 0)
     }
 
     updateSalesOrderDispatchStatus($soId);
+    if ($id > 0 && $no !== '') {
+        if (!function_exists('crmDocumentPdfDeleteStored')) {
+            require_once __DIR__ . '/document_pdf_helper.php';
+        }
+        // Stale print PDF — regenerate on next Print
+        crmDocumentPdfDeleteStored('dispatch', $no);
+    }
+
     return ['ok' => true, 'id' => $id, 'dispatch_no' => $no];
 }
 
@@ -671,6 +669,12 @@ function softDeleteDispatch($id)
         $soId = (int) ($row['sales_order_id'] ?? 0);
         if ($soId > 0) {
             updateSalesOrderDispatchStatus($soId);
+        }
+        if (!empty($row['dispatch_no'])) {
+            if (!function_exists('crmDocumentPdfDeleteStored')) {
+                require_once __DIR__ . '/document_pdf_helper.php';
+            }
+            crmDocumentPdfDeleteStored('dispatch', (string) $row['dispatch_no']);
         }
         return true;
     }
@@ -710,8 +714,10 @@ function dispatchAjaxListJson()
     if (!isAdmin()) {
         if (!canAccess('dispatch', 'all_data')) {
             if (canAccess('dispatch', 'personal_data')) {
-                $uid = (int) ($_SESSION['user_id'] ?? 0);
-                $where[] = 'd.created_by = ' . max(0, $uid);
+                if (!function_exists('teamScopeSql')) {
+                    require_once __DIR__ . '/permission_helper.php';
+                }
+                $where[] = teamScopeSql('d.created_by');
             } else {
                 $where[] = '1=0';
             }

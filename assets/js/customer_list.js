@@ -382,4 +382,246 @@
             );
         }
     }, true);
+
+    // —— Customer Follow-Ups (same flow as Inquiry) ——
+    var $custFuModal = jQuery('#customerFollowupModal');
+    var $custFuForm = jQuery('#customerFollowupForm');
+    var $custFuListModal = jQuery('#custFuListModal');
+    var $custFuRespModal = jQuery('#custFuResponseModal');
+    var _custFuCtx = {};
+
+    function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+    function custFuToast(type, msg) {
+        if (window.toastr) {
+            toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-right', timeOut: 3500 };
+            toastr[type](msg);
+        } else {
+            alert(msg);
+        }
+    }
+
+    function custFuInfoHtml() {
+        return '<div class="fu-modal-info-row"><span>Customer Code :-</span> <strong>' + (_custFuCtx.code || '—') + '</strong></div>'
+            + '<div class="fu-modal-info-row"><span>Customer Name :-</span> <strong>' + (_custFuCtx.customer || '—') + '</strong></div>'
+            + '<div class="fu-modal-info-row"><span>Company :-</span> <strong>' + (_custFuCtx.company || '—') + '</strong></div>'
+            + '<div class="fu-modal-info-row"><span>Mobile No :-</span> <strong>' + (_custFuCtx.phone || '—') + '</strong></div>';
+    }
+
+    function readCustFuBtn(btn) {
+        return {
+            id: btn.getAttribute('data-id') || '',
+            code: btn.getAttribute('data-customer-code') || '',
+            customer: btn.getAttribute('data-customer') || '',
+            company: btn.getAttribute('data-company') || '',
+            phone: btn.getAttribute('data-phone') || '',
+            whatsapp: btn.getAttribute('data-whatsapp') || '',
+            followUpStatusId: parseInt(btn.getAttribute('data-follow-up-status-id') || '0', 10) || 0
+        };
+    }
+
+    function openCustAddFollowup(ctx, statusId) {
+        if (!$custFuModal.length || !$custFuForm.length) return;
+        _custFuCtx = ctx || _custFuCtx;
+        var now = new Date();
+        var todayStr = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate());
+        var timeStr = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+        var fuStatusId = parseInt(statusId, 10) || _custFuCtx.followUpStatusId || 0;
+
+        $custFuForm[0].reset();
+        jQuery('#custFuModalCustomerId').val(_custFuCtx.id || 0);
+        jQuery('#custFuModalDate').val(todayStr);
+        jQuery('#custFuModalTime').val(timeStr);
+        jQuery('#custFuModalDetails').val('');
+        jQuery('#custFuInfoCode').text(_custFuCtx.code || '—');
+        jQuery('#custFuInfoName').text(_custFuCtx.customer || '—');
+        jQuery('#custFuInfoCompany').text(_custFuCtx.company || '—');
+        jQuery('#custFuInfoMobile').text(_custFuCtx.phone || '—');
+        jQuery('#custFuModalMeta').text(_custFuCtx.company || 'Schedule customer follow-up');
+
+        if (window.CrmSelect2 && typeof window.CrmSelect2.init === 'function') {
+            window.CrmSelect2.init($custFuModal);
+        }
+        jQuery('#custFuModalStatus').val(fuStatusId > 0 ? String(fuStatusId) : '0').trigger('change');
+        jQuery('#custFuModalReason').val('0').trigger('change');
+        jQuery('#custFuModalThrough').val('').trigger('change');
+
+        $custFuModal.prop('hidden', false).attr('aria-hidden', 'false');
+        document.body.classList.add('confirm-modal-open');
+    }
+
+    function closeCustAddFollowup() {
+        $custFuModal.prop('hidden', true).attr('aria-hidden', 'true');
+        document.body.classList.remove('confirm-modal-open');
+    }
+
+    function openCustFuList(ctx) {
+        if (!$custFuListModal.length) return;
+        _custFuCtx = ctx || _custFuCtx;
+        jQuery('#custFuListInfo').html(custFuInfoHtml());
+        jQuery('#custFuListContent').html('<p class="crm-view-empty">Loading...</p>');
+        $custFuListModal.prop('hidden', false).attr('aria-hidden', 'false');
+        document.body.classList.add('confirm-modal-open');
+
+        var fd = new FormData();
+        fd.append('action', 'list');
+        fd.append('customer_id', _custFuCtx.id || 0);
+        fd.append('ajax', '1');
+        fetch(window.CUSTOMER_FOLLOWUP_URL, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+            body: fd
+        })
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                if (!data || !data.ok) {
+                    jQuery('#custFuListContent').html('<p class="crm-view-empty">' + ((data && data.error) || 'Failed to load.') + '</p>');
+                    return;
+                }
+                jQuery('#custFuListContent').html(data.html || '<p class="crm-view-empty">No follow-ups yet.</p>');
+            })
+            .catch(function () {
+                jQuery('#custFuListContent').html('<p class="crm-view-empty">Network error.</p>');
+            });
+    }
+
+    function closeCustFuList() {
+        $custFuListModal.prop('hidden', true).attr('aria-hidden', 'true');
+        document.body.classList.remove('confirm-modal-open');
+    }
+
+    function toggleCustFuRespStatus() {
+        var show = jQuery('#custFuRespAction').val() === 'Next Follow-up';
+        jQuery('#custFuRespStatusWrap').prop('hidden', !show);
+        jQuery('#custFuRespStatus').prop('required', show);
+    }
+
+    function openCustFuResponse(fuId, statusId) {
+        if (!$custFuRespModal.length) return;
+        closeCustFuList();
+        jQuery('#custFuRespInfo').html(custFuInfoHtml());
+        jQuery('#custFuRespCustomerId').val(_custFuCtx.id || 0);
+        jQuery('#custFuRespFuId').val(fuId);
+        jQuery('#custFuRespText').val('');
+        jQuery('#custFuRespAction').val('');
+        jQuery('#custFuRespStatus').val(statusId > 0 ? String(statusId) : '0');
+        toggleCustFuRespStatus();
+        $custFuRespModal.prop('hidden', false).attr('aria-hidden', 'false');
+        document.body.classList.add('confirm-modal-open');
+    }
+
+    function closeCustFuResponse() {
+        $custFuRespModal.prop('hidden', true).attr('aria-hidden', 'true');
+        document.body.classList.remove('confirm-modal-open');
+    }
+
+    if ($custFuModal.length && $custFuForm.length && window.CUSTOMER_FOLLOWUP_URL) {
+        jQuery(document).on('click', '#customerTable .js-customer-add-followup', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            closeAllActionMenus();
+            openCustAddFollowup(readCustFuBtn(this));
+        });
+
+        jQuery(document).on('click', '#customerTable .js-customer-followup-list', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            closeAllActionMenus();
+            openCustFuList(readCustFuBtn(this));
+        });
+
+        $custFuModal.on('click', '[data-close-cust-fu]', closeCustAddFollowup);
+        $custFuListModal.on('click', '[data-close-cust-fulist]', closeCustFuList);
+        $custFuRespModal.on('click', '[data-close-cust-furesp]', closeCustFuResponse);
+        jQuery('#custFuListAddBtn').on('click', function () {
+            closeCustFuList();
+            openCustAddFollowup(_custFuCtx);
+        });
+        jQuery('#custFuRespAction').on('change', toggleCustFuRespStatus);
+
+        jQuery('#custFuListContent').on('click', '.js-cust-fu-response', function (e) {
+            e.preventDefault();
+            openCustFuResponse(
+                parseInt(this.getAttribute('data-id'), 10) || 0,
+                parseInt(this.getAttribute('data-status-id'), 10) || 0
+            );
+        });
+
+        jQuery(document).on('keydown.custFuModals', function (e) {
+            if (e.key !== 'Escape') return;
+            if ($custFuRespModal.length && !$custFuRespModal.prop('hidden')) { closeCustFuResponse(); return; }
+            if ($custFuListModal.length && !$custFuListModal.prop('hidden')) { closeCustFuList(); return; }
+            if ($custFuModal.length && !$custFuModal.prop('hidden')) { closeCustAddFollowup(); }
+        });
+
+        $custFuForm.on('submit', function (e) {
+            e.preventDefault();
+            var $btn = jQuery('#custFuModalSubmitBtn');
+            $btn.prop('disabled', true);
+            var fd = new FormData($custFuForm[0]);
+            fd.append('ajax', '1');
+            fetch(window.CUSTOMER_FOLLOWUP_URL, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                body: fd
+            })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    $btn.prop('disabled', false);
+                    if (!data || !data.ok) {
+                        custFuToast('error', (data && data.error) ? data.error : 'Failed to save follow-up.');
+                        return;
+                    }
+                    custFuToast('success', data.message || 'Follow-up added successfully.');
+                    closeCustAddFollowup();
+                    openCustFuList(_custFuCtx);
+                })
+                .catch(function () {
+                    $btn.prop('disabled', false);
+                    custFuToast('error', 'Network error.');
+                });
+        });
+
+        jQuery('#custFuResponseForm').on('submit', function (e) {
+            e.preventDefault();
+            var actionVal = jQuery('#custFuRespAction').val();
+            if (actionVal === 'Next Follow-up' && parseInt(jQuery('#custFuRespStatus').val(), 10) <= 0) {
+                custFuToast('error', 'Please select Follow-Up Status.');
+                return;
+            }
+            var $btn = jQuery('#custFuRespSubmitBtn');
+            $btn.prop('disabled', true);
+            var fd = new FormData(this);
+            fd.append('ajax', '1');
+            var nextStatusId = parseInt(jQuery('#custFuRespStatus').val(), 10) || 0;
+            fetch(window.CUSTOMER_FOLLOWUP_URL, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                body: fd
+            })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    $btn.prop('disabled', false);
+                    if (!data || !data.ok) {
+                        custFuToast('error', (data && data.error) ? data.error : 'Failed to save response.');
+                        return;
+                    }
+                    custFuToast('success', data.message || 'Response saved.');
+                    closeCustFuResponse();
+                    if (data.follow_up_action === 'Next Follow-up') {
+                        _custFuCtx.followUpStatusId = data.follow_up_status_id || nextStatusId;
+                        openCustAddFollowup(_custFuCtx, data.follow_up_status_id || nextStatusId);
+                    } else {
+                        openCustFuList(_custFuCtx);
+                    }
+                })
+                .catch(function () {
+                    $btn.prop('disabled', false);
+                    custFuToast('error', 'Network error.');
+                });
+        });
+    }
 })();

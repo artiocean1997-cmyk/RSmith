@@ -48,14 +48,14 @@ function dashboardUserScopeSql($module, $userCol = 'created_by', $assignCol = nu
     if (!canAccess($module, 'personal_data') && !canAccess($module, 'view')) {
         return ' AND 1=0';
     }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    if ($uid <= 0) {
-        return ' AND 1=0';
+    if (!function_exists('teamScopeSqlAny')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
+    $cols = [$userCol];
     if ($assignCol) {
-        return ' AND (' . $userCol . ' = ' . $uid . ' OR ' . $assignCol . ' = ' . $uid . ')';
+        $cols[] = $assignCol;
     }
-    return ' AND ' . $userCol . ' = ' . $uid;
+    return ' AND ' . teamScopeSqlAny($cols);
 }
 
 function dashboardMoney($amount)

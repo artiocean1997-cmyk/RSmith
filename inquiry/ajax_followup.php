@@ -44,7 +44,9 @@ if ($action === 'add') {
     }
 
     $id = addFollowUp([
+        'followup_type'        => 'inquiry',
         'inquiry_id'           => $inquiryId,
+        'customer_id'          => 0,
         'follow_up_date'       => $date,
         'follow_up_time'       => trim((string) ($_POST['follow_up_time'] ?? '')),
         'follow_up_status_id'  => (int) ($_POST['follow_up_status_id'] ?? 0),

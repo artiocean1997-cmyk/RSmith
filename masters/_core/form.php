@@ -7,7 +7,7 @@ require_once __DIR__ . '/bootstrap.php';
 $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 $row = null;
 if ($id > 0) {
-    requireAccess('masters', 'edit');
+    requireAccessMenu($masterKey, 'edit');
     $row = getMasterRow($master['table'], $id);
     // Soft-deleted rows cannot be edited — restore first
     if (!$row || !dbIsStatusActive($row['status'] ?? 1)) {
@@ -15,7 +15,7 @@ if ($id > 0) {
         exit;
     }
 } else {
-    requireAccess('masters', 'add');
+    requireAccessMenu($masterKey, 'add');
 }
 
 $hasCkEditor = false;

@@ -31,6 +31,10 @@ foreach ($master['list_columns'] as $col) {
     $colKeys[] = $col['key'];
 }
 $colKeys[] = 'status';
+$showProductVideoView = (($master['key'] ?? '') === 'products');
+if ($showProductVideoView) {
+    $colKeys[] = '_video_view';
+}
 $colKeys[] = 'action';
 $actionColIndex = count($colKeys) - 1;
 
@@ -198,6 +202,9 @@ foreach (getActiveMasterRows('products', 'name ASC') as $r) {
                             <th><?php echo htmlspecialchars($col['label']); ?></th>
                         <?php endforeach; ?>
                         <th>Status</th>
+                        <?php if (!empty($showProductVideoView)): ?>
+                        <th>View</th>
+                        <?php endif; ?>
                         <th>Action</th>
                     </tr>
                 </thead>

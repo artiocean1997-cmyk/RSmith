@@ -179,20 +179,10 @@ function getPoVendorOptions()
 
 function canAccessPurchaseOrderRecord(array $row)
 {
-    if (!function_exists('isAdmin')) {
-        require_once __DIR__ . '/auth.php';
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (isAdmin()) {
-        return true;
-    }
-    if (function_exists('canAccess') && canAccess('purchase_orders', 'all_data')) {
-        return true;
-    }
-    if (function_exists('canAccess') && !canAccess('purchase_orders', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    return $uid > 0 && (int) ($row['created_by'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'purchase_orders', ['created_by']);
 }
 
 function savePurchaseOrderItems($poId, array $data, $applyGst, $userId = 0)
@@ -448,8 +438,10 @@ function purchaseOrderAjaxListJson()
     if (!isAdmin()) {
         if (!canAccess('purchase_orders', 'all_data')) {
             if (canAccess('purchase_orders', 'personal_data')) {
-                $uid = (int) ($_SESSION['user_id'] ?? 0);
-                $where[] = 'p.created_by = ' . max(0, $uid);
+                if (!function_exists('teamScopeSql')) {
+                    require_once __DIR__ . '/permission_helper.php';
+                }
+                $where[] = teamScopeSql('p.created_by');
             } else {
                 $where[] = '1=0';
             }

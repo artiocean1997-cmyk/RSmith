@@ -171,8 +171,10 @@ function productApiList(array $input = [])
     }
     $whereSql = implode(' AND ', $where);
 
+    $hasVideoLink = in_array('video_link', dbTableColumns($conn, 'master_products'), true);
+    $videoSelect = $hasVideoLink ? ', p.video_link' : ', \'\' AS video_link';
     $sql = 'SELECT p.id, p.product_category_id, p.product_subcategory_id,
-                   p.name, p.code, p.hsn, p.unit, p.price, p.description, p.status,
+                   p.name, p.code, p.hsn, p.unit, p.price, p.description' . $videoSelect . ', p.status,
                    p.created_at, p.updated_at,
                    c.name AS product_category_name,
                    s.name AS product_subcategory_name
@@ -202,6 +204,7 @@ function productApiList(array $input = [])
                 'unit'                     => (string) ($row['unit'] ?? ''),
                 'price'                    => (float) ($row['price'] ?? 0),
                 'description'              => (string) ($row['description'] ?? ''),
+                'video_link'               => (string) ($row['video_link'] ?? ''),
                 'status'                   => apiRecordStatusLabel($row['status'] ?? 'active'),
                 'variants'                 => [],
                 'created_at'               => (string) ($row['created_at'] ?? ''),

@@ -1,0 +1,16 @@
+{
+    "name": "rsmith/crm",
+    "description": "R-Smith CRM",
+    "type": "project",
+    "license": "proprietary",
+    "authors": [
+        {
+            "name": "artiocean1997-cmyk",
+            "email": "arti.ocean1997@gmail.com"
+        }
+    ],
+    "minimum-stability": "stable",
+    "require": {
+        "mpdf/mpdf": "8.2"
+    }
+}

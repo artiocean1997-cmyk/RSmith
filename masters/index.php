@@ -8,9 +8,29 @@ require_once __DIR__ . '/../includes/master_helper.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
 
-requireAccess('masters', 'view');
+if (!function_exists('canAccessMenu')) {
+    require_once __DIR__ . '/../includes/permission_modules.php';
+}
+// Hub: Masters permission, OR any individual master module
+if (!canAccessMenu('masters', 'view')) {
+    $anyMaster = false;
+    foreach (getPermissionModules() as $modKey => $mod) {
+        if (!empty($mod['legacy_masters']) && canAccessMenu($modKey, 'view')) {
+            $anyMaster = true;
+            break;
+        }
+    }
+    if (!$anyMaster) {
+        requireAccessMenu('masters', 'view');
+    }
+}
 ensureMasterTables();
 $masters = getMastersConfig();
+// Only cards the role can open
+$masters = array_filter($masters, static function ($m) {
+    $key = (string) ($m['key'] ?? '');
+    return $key !== '' && canAccessMenu($key, 'view');
+});
 
 $useSidebar = true;
 $sidebarActive = 'hub';

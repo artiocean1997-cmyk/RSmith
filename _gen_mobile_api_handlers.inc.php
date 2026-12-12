@@ -1276,61 +1276,6 @@ function apiMobileUnitDelete(array $input)
     apiJson(true, 'Unit deleted successfully.');
 }
 
-function apiMobileOrderUnitList(array $input)
-{
-    apiMobileAuth(true);
-    apiMobileRequireWebAccess('masters', 'view');
-    apiJson(true, 'Order unit list fetched successfully.', apiMobileMasterSimpleList('order_units', $input));
-}
-
-function apiMobileOrderUnitSave(array $input)
-{
-    require_once __DIR__ . '/master_helper.php';
-    ensureMasterTables();
-    $conn = getDBConnection();
-    $id = (int) ($input['id'] ?? 0);
-    $name = trim((string) ($input['name'] ?? ''));
-    $sort = (int) ($input['sort_order'] ?? 0);
-    if ($name === '') {
-        apiJson(false, 'name is required.', null, 422);
-    }
-    $uid = (int) auditUserId();
-    if ($id > 0) {
-        $ok = $conn->query(
-            "UPDATE master_order_units SET name = '" . $conn->real_escape_string($name) . "',
-             sort_order = {$sort}, updated_by = {$uid} WHERE id = {$id}"
-        );
-        if (!$ok) {
-            apiJson(false, 'Update failed.', null, 500);
-        }
-        return $id;
-    }
-    $ok = $conn->query(
-        "INSERT INTO master_order_units (name, sort_order, status, created_by, updated_by)
-         VALUES ('" . $conn->real_escape_string($name) . "', {$sort}, 'active', {$uid}, {$uid})"
-    );
-    if (!$ok) {
-        apiJson(false, 'Save failed.', null, 500);
-    }
-    return (int) $conn->insert_id;
-}
-
-function apiMobileOrderUnitAddEdit(array $input)
-{
-    apiMobileAuth(true);
-    apiMobileRequireWebAccess('masters', 'edit');
-    $id = apiMobileOrderUnitSave($input);
-    apiJson(true, 'Order unit saved successfully.', ['id' => $id]);
-}
-
-function apiMobileOrderUnitDelete(array $input)
-{
-    apiMobileAuth(true);
-    apiMobileRequireWebAccess('masters', 'delete');
-    apiMobileMasterDeleteTable('order_units', $input);
-    apiJson(true, 'Order unit deleted successfully.');
-}
-
 function apiMobileProductAddEdit(array $input)
 {
     $auth = apiMobileAuth(true);
@@ -1796,12 +1741,12 @@ function apiMobileSalesOrderPdf(array $input)
     if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
         apiJson(false, 'Sales order not found.', null, 404);
     }
-    // HTML print URL (PDF library not bundled) — app can open/print/share
-    $url = app_url('sales_orders/print.php?id=' . $id);
-    apiJson(true, 'Sales order print URL ready.', [
+    $printUrl = app_url('sales_orders/print.php?id=' . $id);
+    $pdfUrl = app_url('sales_orders/print.php?id=' . $id . '&download=1');
+    apiJson(true, 'Sales order PDF ready.', [
         'id' => $id,
-        'pdf_url' => $url,
-        'print_url' => $url,
-        'note' => 'Open print_url in WebView / browser to print or save as PDF.',
+        'pdf_url' => $pdfUrl,
+        'print_url' => $printUrl,
+        'note' => 'pdf_url downloads mPDF file; print_url opens HTML print view.',
     ]);
 }

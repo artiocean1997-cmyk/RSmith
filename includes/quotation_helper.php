@@ -436,13 +436,21 @@ function softDeleteQuotation($id)
     $conn = getDBConnection();
     ensureQuotationTables($conn);
     $id = (int) $id;
+    $row = getQuotationRow($id);
     $deletedBy = auditUserId();
     $ok = $conn->query(
         "UPDATE quotation
          SET status = 'inactive', deleted_at = NOW(), deleted_by = " . (int) $deletedBy . "
          WHERE id = " . (int) $id . " AND status = 'active'"
     );
-    return $ok && (int) $conn->affected_rows > 0;
+    $done = $ok && (int) $conn->affected_rows > 0;
+    if ($done && $row && !empty($row['quotation_no'])) {
+        if (!function_exists('crmDocumentPdfDeleteStored')) {
+            require_once __DIR__ . '/document_pdf_helper.php';
+        }
+        crmDocumentPdfDeleteStored('quotation', (string) $row['quotation_no']);
+    }
+    return $done;
 }
 
 function restoreQuotation($id)
@@ -461,23 +469,10 @@ function restoreQuotation($id)
 
 function canAccessQuotationRecord(array $row)
 {
-    if (!function_exists('isAdmin')) {
-        require_once __DIR__ . '/auth.php';
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (isAdmin()) {
-        return true;
-    }
-    if (function_exists('canAccess') && canAccess('quotation', 'all_data')) {
-        return true;
-    }
-    if (function_exists('canAccess') && !canAccess('quotation', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    if ($uid <= 0) {
-        return false;
-    }
-    return (int) ($row['created_by'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'quotation', ['created_by']);
 }
 
 function saveQuotation(array $data, $id = 0, $userId = 0)
@@ -494,6 +489,8 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
     $id = (int) $id;
     $userId = (int) $userId;
     $actingUserId = $userId > 0 ? $userId : auditUserId();
+    $isUpdate = $id > 0;
+    $existing = null;
 
     $quotationNo = trim((string) ($data['quotation_no'] ?? ''));
     $rawDate = trim((string) ($data['quotation_date'] ?? ''));
@@ -693,6 +690,18 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
         );
     }
 
+    // If a PDF was already generated, replace it with the updated document
+    if ($isUpdate && $id > 0 && $quotationNo !== '') {
+        if (!function_exists('crmDocumentPdfRefreshAfterSave')) {
+            require_once __DIR__ . '/document_pdf_helper.php';
+        }
+        if (is_array($existing) && !empty($existing['quotation_no'])
+            && (string) $existing['quotation_no'] !== $quotationNo) {
+            crmDocumentPdfDeleteStored('quotation', (string) $existing['quotation_no']);
+        }
+        crmDocumentPdfRefreshAfterSave('quotation', $id, false);
+    }
+
     return [
         'ok'          => true,
         'id'          => $id,
@@ -711,6 +720,7 @@ function quotationAjaxListJson()
     $canDelete = function_exists('canAccess') ? canAccess('quotation', 'delete') : false;
     $canEdit = function_exists('canAccess') ? canAccess('quotation', 'edit') : false;
     $canView = function_exists('canAccess') ? canAccess('quotation', 'view') : false;
+    $canAddOrder = function_exists('canAccess') ? canAccess('sales_orders', 'add') : false;
     if (!$canDelete && $recordStatus !== 'active') {
         $recordStatus = 'active';
     }
@@ -730,8 +740,10 @@ function quotationAjaxListJson()
         if (!$hasAllData) {
             $hasPersonalData = function_exists('canAccess') && canAccess('quotation', 'personal_data');
             if ($hasPersonalData) {
-                $uid = (int) ($_SESSION['user_id'] ?? 0);
-                $where[] = 'q.created_by = ' . ($uid > 0 ? $uid : 0);
+                if (!function_exists('teamScopeSql')) {
+                    require_once __DIR__ . '/permission_helper.php';
+                }
+                $where[] = teamScopeSql('q.created_by');
             } else {
                 $where[] = '1=0';
             }
@@ -777,6 +789,11 @@ function quotationAjaxListJson()
             if ($canView) {
                 $menuItems .= '<a href="' . htmlspecialchars($viewUrl) . '" class="crm-action-item" role="menuitem">'
                     . '<i class="fa-solid fa-eye"></i><span>View</span></a>';
+            }
+            if ($isActive && $canAddOrder) {
+                $orderUrl = app_url('sales_orders/add.php?quotation_id=' . $id);
+                $menuItems .= '<a href="' . htmlspecialchars($orderUrl) . '" class="crm-action-item" role="menuitem">'
+                    . '<i class="fa-solid fa-cart-plus"></i><span>Convert to Order</span></a>';
             }
             if ($isActive) {
                 if ($canDelete) {

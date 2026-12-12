@@ -1,0 +1,1302 @@
+<?php
+/**
+ * Clean A4 mPDF HTML builders (table-based — no flex/grid).
+ */
+
+require_once __DIR__ . '/mpdf_helper.php';
+
+/**
+ * Absolute path for letterhead banner image, or ''.
+ */
+function crmPdfLetterheadImgSrc()
+{
+    $rel = getCompanyLetterheadPrintImage(false);
+    if ($rel === '') {
+        return '';
+    }
+    $abs = letterheadAbsPath($rel);
+    return $abs !== '' ? $abs : '';
+}
+
+/**
+ * Escape for PDF HTML.
+ */
+function crmPdfEsc($v)
+{
+    return htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+/**
+ * Format money for PDF on a single line (non-breaking space after ₹).
+ */
+function crmPdfMoney($amount, $withSymbol = true)
+{
+    $n = number_format((float) $amount, 2);
+    return $withSymbol ? ('₹&nbsp;' . $n) : $n;
+}
+
+/**
+ * Build quotation PDF HTML for mPDF.
+ *
+ * @param array<string,mixed> $row
+ * @param array<int,array<string,mixed>> $items
+ * @param array<string,mixed> $opts
+ */
+function crmBuildQuotationPdfHtml(array $row, array $items, array $opts = [])
+{
+    $title = (string) ($opts['doc_title'] ?? 'QUOTATION');
+    $isIGST = !empty($opts['is_igst']);
+    $hideAmounts = !empty($opts['hide_amounts']);
+    $metaNoLabel = (string) ($opts['meta_no_label'] ?? 'Quotation No');
+    // Letterhead PDF is stamped by mPDF on every page — do not embed banner in body
+    $embedLetterheadImg = !empty($opts['embed_letterhead_img']);
+    $showSign = !array_key_exists('show_sign', $opts) || !empty($opts['show_sign']);
+    $lh = $embedLetterheadImg ? crmPdfLetterheadImgSrc() : '';
+
+    $qNo = crmPdfEsc($row['quotation_no'] ?? '');
+    $qDate = '';
+    $rawDate = trim((string) ($row['quotation_date'] ?? ''));
+    if ($rawDate !== '' && strtotime($rawDate)) {
+        $qDate = date('d-m-Y', strtotime($rawDate));
+    }
+    $grand = number_format((float) ($row['grand_total'] ?? 0), 2);
+    $subtotal = number_format((float) ($row['subtotal'] ?? 0), 2);
+    $taxTotal = number_format((float) ($row['tax_total'] ?? 0), 2);
+    $transportChargesVal = (float) ($row['transport_charges'] ?? 0);
+    $freightChargesVal = (float) ($row['freight_charges'] ?? 0);
+
+    $customerName = trim((string) ($row['customer_name'] ?? ''));
+    $companyName = trim((string) ($row['company_name'] ?? ''));
+    $phone = trim((string) ($row['phone'] ?? ''));
+    $email = trim((string) ($row['email'] ?? ''));
+    $gstin = trim((string) ($row['gstin'] ?? ''));
+    $transportBy = trim((string) ($row['transport_by'] ?? ''));
+    $transporterDetail = trim((string) ($row['transporter_detail'] ?? ''));
+    $billing = trim((string) ($row['billing_address'] ?? ''));
+    $shipping = trim((string) ($row['shipping_address'] ?? ''));
+    $terms = (string) ($opts['terms_html'] ?? '');
+
+    $html = '';
+    if ($lh !== '') {
+        $html .= '<div class="pdf-lh"><img src="' . crmPdfEsc($lh) . '" alt=""></div>';
+    }
+
+    // Table cell = mPDF does not clip bold title glyphs the way a div often does
+    $html .= '<table class="pdf-title-wrap" width="100%" cellspacing="0" cellpadding="0">'
+        . '<tr><td class="pdf-title">' . crmPdfEsc($title) . '</td></tr></table>';
+
+    $html .= '<table class="pdf-meta" width="100%" cellspacing="0" cellpadding="0"><tr>';
+    $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">' . crmPdfEsc($metaNoLabel) . '</div><div class="val">' . $qNo . '</div></td>';
+    $html .= '<td class="pdf-meta-gap" width="2%"></td>';
+    $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">Date</div><div class="val">' . crmPdfEsc($qDate) . '</div></td>';
+    $html .= '<td class="pdf-meta-gap" width="2%"></td>';
+    if ($hideAmounts) {
+        $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">&nbsp;</div><div class="val">&nbsp;</div></td>';
+    } else {
+        $html .= '<td class="pdf-meta-box pdf-meta-total" width="32%"><div class="lbl">Grand Total</div><div class="val pdf-num">'
+            . crmPdfMoney($row['grand_total'] ?? 0) . '</div></td>';
+    }
+    $html .= '</tr></table>';
+
+    // Flat lines (not nested tables) — mPDF often drops nested tables inside pdf-2col cells
+    $whatsapp = trim((string) ($row['whatsapp'] ?? ''));
+    $custRows = [
+        'Name' => $customerName,
+        'Company' => $companyName,
+        'Phone' => $phone,
+        'WhatsApp' => $whatsapp,
+        'Email' => $email,
+        'GSTIN' => $gstin,
+    ];
+    $custLines = '';
+    foreach ($custRows as $lbl => $val) {
+        if ($val === '') {
+            continue;
+        }
+        $custLines .= '<div class="pdf-line"><span class="pdf-line-lbl">' . crmPdfEsc($lbl) . ':</span> '
+            . crmPdfEsc($val) . '</div>';
+    }
+    if ($custLines === '') {
+        $custLines = '<div class="pdf-line">—</div>';
+    }
+
+    $delRows = [
+        'Transport' => $transportBy,
+        'Transporter' => $transporterDetail,
+    ];
+    $delLines = '';
+    foreach ($delRows as $lbl => $val) {
+        if ($val === '') {
+            continue;
+        }
+        $delLines .= '<div class="pdf-line"><span class="pdf-line-lbl">' . crmPdfEsc($lbl) . ':</span> '
+            . crmPdfEsc($val) . '</div>';
+    }
+    if ($delLines === '') {
+        $delLines = '<div class="pdf-line">—</div>';
+    }
+
+    $html .= '<table class="pdf-2col" width="100%" cellspacing="0" cellpadding="0"><tr>';
+    $html .= '<td class="pdf-box" width="49%"><div class="pdf-box-title">Customer Details</div>' . $custLines . '</td>';
+    $html .= '<td class="pdf-gap" width="2%"></td>';
+    $html .= '<td class="pdf-box" width="49%"><div class="pdf-box-title">Delivery Details</div>' . $delLines . '</td>';
+    $html .= '</tr></table>';
+
+    if ($billing !== '' || $shipping !== '') {
+        $html .= '<table class="pdf-2col" width="100%" cellspacing="0" cellpadding="0"><tr>';
+        $html .= '<td class="pdf-box" width="49%"><div class="pdf-box-title">Billing Address</div><div>'
+            . nl2br(crmPdfEsc($billing !== '' ? $billing : '—')) . '</div></td>';
+        $html .= '<td class="pdf-gap" width="2%"></td>';
+        $html .= '<td class="pdf-box" width="49%"><div class="pdf-box-title">Shipping Address</div><div>'
+            . nl2br(crmPdfEsc($shipping !== '' ? $shipping : '—')) . '</div></td>';
+        $html .= '</tr></table>';
+    }
+
+    if ($hideAmounts) {
+        $html .= '<table class="pdf-items" width="100%" cellspacing="0" cellpadding="0">';
+        $html .= '<thead><tr>'
+            . '<th width="8%" align="center">Sr.</th>'
+            . '<th width="48%" align="left">Product</th>'
+            . '<th width="16%" align="left">HSN</th>'
+            . '<th width="14%" align="left">Unit</th>'
+            . '<th width="14%" align="right">Qty</th>'
+            . '</tr></thead><tbody>';
+        if ($items === []) {
+            $html .= '<tr><td colspan="5" align="center">No items</td></tr>';
+        } else {
+            foreach ($items as $i => $it) {
+                $html .= '<tr>';
+                $html .= '<td align="center">' . ($i + 1) . '</td>';
+                $html .= '<td>' . crmPdfEsc($it['product_name'] ?? '') . '</td>';
+                $html .= '<td>' . crmPdfEsc($it['hsn'] ?? '') . '</td>';
+                $html .= '<td>' . crmPdfEsc($it['unit'] ?? '') . '</td>';
+                $html .= '<td align="right">' . number_format((float) ($it['qty'] ?? 0), 2) . '</td>';
+                $html .= '</tr>';
+            }
+        }
+        $html .= '</tbody></table>';
+    } else {
+        // Product ~30% so typical names stay one line; money cols stay nowrap
+        $taxHead = $isIGST
+            ? '<th class="pdf-num" width="10%" align="right">IGST</th>'
+            : '<th class="pdf-num" width="8%" align="right">CGST</th><th class="pdf-num" width="8%" align="right">SGST</th>';
+
+        $html .= '<table class="pdf-items" width="100%" cellspacing="0" cellpadding="0">';
+        $html .= '<thead><tr>'
+            . '<th width="3%" align="center">Sr.</th>'
+            . '<th width="' . ($isIGST ? '33%' : '30%') . '" align="left">Product</th>'
+            . '<th class="pdf-num" width="8%" align="left">HSN</th>'
+            . '<th width="5%" align="left">Unit</th>'
+            . '<th class="pdf-num" width="5%" align="right">Qty</th>'
+            . '<th class="pdf-num" width="11%" align="right">Rate</th>'
+            . '<th class="pdf-num" width="6%" align="right">GST%</th>'
+            . $taxHead
+            . '<th class="pdf-num" width="14%" align="right">Amount (₹)</th>'
+            . '</tr></thead><tbody>';
+
+        if ($items === []) {
+            $colspan = $isIGST ? 9 : 10;
+            $html .= '<tr><td colspan="' . $colspan . '" align="center">No items</td></tr>';
+        } else {
+            foreach ($items as $i => $it) {
+                $itemTax = (float) ($it['tax_amount'] ?? 0);
+                $html .= '<tr>';
+                $html .= '<td align="center">' . ($i + 1) . '</td>';
+                $html .= '<td class="pdf-prod">' . crmPdfEsc($it['product_name'] ?? '') . '</td>';
+                $html .= '<td class="pdf-num" align="left">' . crmPdfEsc($it['hsn'] ?? '') . '</td>';
+                $html .= '<td>' . crmPdfEsc($it['unit'] ?? '') . '</td>';
+                $html .= '<td class="pdf-num" align="right">' . number_format((float) ($it['qty'] ?? 0), 2) . '</td>';
+                $html .= '<td class="pdf-num" align="right">' . crmPdfMoney($it['rate'] ?? 0, false) . '</td>';
+                $html .= '<td class="pdf-num" align="right">' . number_format((float) ($it['gst_rate'] ?? 0), 2) . '</td>';
+                if ($isIGST) {
+                    $html .= '<td class="pdf-num" align="right">' . crmPdfMoney($itemTax, false) . '</td>';
+                } else {
+                    $html .= '<td class="pdf-num" align="right">' . crmPdfMoney($itemTax / 2, false) . '</td>';
+                    $html .= '<td class="pdf-num" align="right">' . crmPdfMoney($itemTax / 2, false) . '</td>';
+                }
+                $html .= '<td class="pdf-num" align="right"><b>' . crmPdfMoney($it['amount'] ?? 0, true) . '</b></td>';
+                $html .= '</tr>';
+            }
+        }
+        $html .= '</tbody></table>';
+
+        $html .= '<table class="pdf-totals" width="100%" cellspacing="0" cellpadding="0"><tr><td width="48%"></td><td width="52%">';
+        $html .= '<table class="pdf-totals-inner" width="100%" cellspacing="0" cellpadding="0">';
+        $html .= '<tr><td class="lbl">Subtotal</td><td class="val pdf-num">' . crmPdfMoney($row['subtotal'] ?? 0) . '</td></tr>';
+        $html .= '<tr><td class="lbl">Tax Total</td><td class="val pdf-num">' . crmPdfMoney($row['tax_total'] ?? 0) . '</td></tr>';
+        if ($transportChargesVal > 0) {
+            $html .= '<tr><td class="lbl">Transport Charges</td><td class="val pdf-num">' . crmPdfMoney($transportChargesVal) . '</td></tr>';
+        }
+        if ($freightChargesVal > 0) {
+            $html .= '<tr><td class="lbl">Freight Charges</td><td class="val pdf-num">' . crmPdfMoney($freightChargesVal) . '</td></tr>';
+        }
+        // Inline white color — mPDF often keeps .val { color:#111 } over tr.grand
+        $html .= '<tr class="grand">'
+            . '<td class="lbl" style="background:#0F172A;color:#ffffff;border:0;font-weight:700;">Grand Total</td>'
+            . '<td class="val pdf-num" style="background:#0F172A;color:#ffffff;border:0;font-weight:700;white-space:nowrap;">'
+            . crmPdfMoney($row['grand_total'] ?? 0)
+            . '</td>'
+            . '</tr>';
+        $html .= '</table></td></tr></table>';
+    }
+
+    if (trim(strip_tags($terms)) !== '') {
+        $html .= '<div class="pdf-sec"><div class="pdf-sec-title">Terms &amp; Conditions</div><div class="pdf-sec-body">' . $terms . '</div></div>';
+    }
+
+    // Remarks / company footer / generated stamp / signature are omitted —
+    // letterhead PDF already carries company header + authorised signatory.
+    if ($showSign) {
+        $html .= '<table class="pdf-sign" width="100%" cellspacing="0" cellpadding="0"><tr>';
+        $html .= '<td width="55%"></td>';
+        $html .= '<td width="45%" align="center"><div class="pdf-sign-line">Authorized Signature</div></td>';
+        $html .= '</tr></table>';
+    }
+
+    return $html;
+}
+
+/**
+ * Shared document styles for mPDF + browser print (same look / larger fonts).
+ *
+ * @param string $unit pt|px
+ * @param string $brand Hex brand color
+ */
+function crmDocumentSharedCss($unit = 'pt', $brand = '#ea5e20')
+{
+    $u = $unit === 'px' ? 'px' : 'pt';
+    if (!preg_match('/^#[0-9A-Fa-f]{6}$/', (string) $brand)) {
+        $brand = '#ea5e20';
+    }
+    // Larger readable scale (approx 1pt ≈ 1.33px for browser)
+    $s = $unit === 'px'
+        ? [
+            'body' => 15, 'title' => 18, 'metaLbl' => 11, 'metaVal' => 15,
+            'boxTitle' => 14, 'boxBody' => 13, 'th' => 11, 'td' => 13,
+            'tot' => 14, 'grand' => 15, 'secTitle' => 14, 'secBody' => 13,
+        ]
+        : [
+            'body' => 11, 'title' => 13.5, 'metaLbl' => 9, 'metaVal' => 12,
+            'boxTitle' => 11, 'boxBody' => 10.5, 'th' => 9, 'td' => 10.5,
+            'tot' => 11, 'grand' => 12, 'secTitle' => 11, 'secBody' => 10.5,
+        ];
+
+    return '
+      .pdf-lh { width: 100%; margin: 0 0 10px; padding: 0; text-align: center; }
+      .pdf-lh img { width: 100%; height: auto; display: block; }
+      table.pdf-title-wrap {
+        width: 100%; border-collapse: collapse; border-spacing: 0;
+        margin: 10px 0 14px;
+      }
+      .pdf-title {
+        background: #0F172A; color: #fff; text-align: center; font-weight: 700;
+        padding: 10px 8px 9px; margin: 0; font-size: 12pt;
+        letter-spacing: 0.4px; text-transform: uppercase; line-height: 1.55;
+      }
+      table.pdf-meta { width: 100%; border-collapse: collapse; border-spacing: 0; margin: 0 0 12px; }
+      table.pdf-meta td.pdf-meta-box {
+        border: 1px solid #cbd5e1; padding: 10px 10px 9px; text-align: center; vertical-align: middle;
+      }
+      table.pdf-meta td.pdf-meta-gap { border: 0; width: 2%; padding: 0; }
+      table.pdf-meta td.pdf-meta-total { border-color: ' . $brand . '; background: #fff7ed; }
+      table.pdf-meta .lbl {
+        font-size: 8.5pt; color: #64748b; text-transform: uppercase; font-weight: 700;
+        white-space: nowrap; line-height: 1.5; padding: 2px 0 0;
+      }
+      table.pdf-meta .val {
+        font-size: 11pt; font-weight: 700; margin-top: 4px; color: #111;
+        white-space: nowrap; line-height: 1.5;
+      }
+      table.pdf-2col { width: 100%; margin: 0 0 12px; border-collapse: collapse; border-spacing: 0; }
+      td.pdf-box { border: 1px solid #cbd5e1; padding: 11px 11px 10px; vertical-align: top; }
+      td.pdf-gap { border: 0; width: 2%; padding: 0; }
+      .pdf-box-title {
+        font-weight: 700; font-size: 10pt; margin: 0 0 7px; padding: 3px 0 0; color: #0F172A;
+        white-space: nowrap; line-height: 1.5;
+      }
+      td.pdf-box div { font-size: ' . $s['boxBody'] . $u . '; line-height: 1.45; color: #111; }
+      .pdf-line {
+        font-size: ' . $s['boxBody'] . $u . '; line-height: 1.45; color: #111;
+        margin: 0 0 3px; padding: 0;
+      }
+      .pdf-line-lbl { font-weight: 700; color: #111; }
+      table.pdf-kv { width: 100%; border-collapse: collapse; table-layout: auto; }
+      table.pdf-kv td { font-size: ' . $s['boxBody'] . $u . '; padding: 2px 0; vertical-align: top; border: 0; line-height: 1.4; }
+      table.pdf-kv td.pdf-lbl {
+        width: 1%; font-weight: 700; white-space: nowrap; color: #111; padding-right: 10px;
+        overflow: visible; line-height: 1.4;
+      }
+      table.pdf-kv td.pdf-val { width: 99%; color: #111; white-space: normal; line-height: 1.4; }
+      table.pdf-items {
+        width: 100%; border-collapse: collapse; margin: 4px 0 12px; table-layout: fixed;
+      }
+      table.pdf-items th {
+        background: #0F172A; color: #fff; font-size: 8pt; font-weight: 700;
+        padding: 7px 3px 6px; border: 1px solid #0F172A; white-space: nowrap;
+        overflow: visible; line-height: 1.35;
+      }
+      table.pdf-items td {
+        font-size: 8pt; padding: 6px 3px; border: 1px solid #cbd5e1;
+        vertical-align: middle; word-wrap: break-word; overflow-wrap: break-word; line-height: 1.35;
+      }
+      table.pdf-items td.pdf-prod {
+        font-size: 7.5pt; white-space: nowrap; word-wrap: normal; overflow-wrap: normal;
+        overflow: visible;
+      }
+      table.pdf-items th.pdf-num,
+      table.pdf-items td.pdf-num,
+      .pdf-num {
+        white-space: nowrap !important; word-wrap: normal !important; overflow-wrap: normal !important;
+        word-break: keep-all !important; text-align: right;
+      }
+      table.pdf-items td.pdf-num[align="left"],
+      table.pdf-items th.pdf-num[align="left"] { text-align: left; }
+      table.pdf-totals { width: 100%; margin: 4px 0 12px; }
+      table.pdf-totals-inner { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      table.pdf-totals-inner td {
+        padding: 7px 8px; font-size: ' . $s['tot'] . $u . '; border-bottom: 1px solid #e2e8f0;
+      }
+      table.pdf-totals-inner .lbl { text-align: right; color: #475569; font-weight: 600; width: 48%; }
+      table.pdf-totals-inner .val {
+        text-align: right; font-weight: 700; width: 52%; color: #111;
+        white-space: nowrap; word-wrap: normal; overflow-wrap: normal;
+      }
+      table.pdf-totals-inner tr.grand td,
+      table.pdf-totals-inner tr.grand td.lbl,
+      table.pdf-totals-inner tr.grand td.val {
+        background: #0F172A; color: #ffffff; border: 0;
+        font-size: ' . $s['grand'] . $u . '; font-weight: 700;
+        white-space: nowrap;
+      }
+      .pdf-sec { margin: 14px 0 0; }
+      .pdf-sec-title { font-weight: 700; font-size: ' . $s['secTitle'] . $u . '; margin-bottom: 6px; color: #0F172A; }
+      .pdf-sec-body { font-size: ' . $s['secBody'] . $u . '; line-height: 1.5; color: #111; }
+      .pdf-sec-body p { margin: 0 0 6px; }
+      table.pdf-sign { width: 100%; margin-top: 18px; }
+      .pdf-sign-line {
+        border-top: 1px solid #111; margin-top: 28px; padding-top: 5px;
+        font-size: ' . $s['boxBody'] . $u . '; font-weight: 700; text-align: center;
+      }
+    ';
+}
+
+/**
+ * Theme brand color for document accents (letterhead / company theme).
+ */
+function crmDocumentBrandColor()
+{
+    if (!function_exists('letterheadBrandColor')) {
+        require_once __DIR__ . '/letterhead_layout.php';
+    }
+    return letterheadBrandColor();
+}
+
+/**
+ * CSS for document PDF builder (mPDF) — Arial theme fonts + brand accent.
+ */
+function crmDocumentPdfCss()
+{
+    $brand = crmDocumentBrandColor();
+    // Arial = theme / letterhead font; DejaVu keeps ₹ glyph available
+    return 'body { font-family: arial, dejavusans, helvetica, sans-serif; font-size: 10.5pt; color: #111; }'
+        . crmDocumentSharedCss('pt', $brand);
+}
+
+/**
+ * CSS for browser print preview (same layout as PDF).
+ */
+function crmDocumentBrowserCss()
+{
+    $brand = crmDocumentBrandColor();
+    return '
+      .quo-print {
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 15px;
+        color: #111;
+        line-height: 1.45;
+      }
+    ' . crmDocumentSharedCss('px', $brand);
+}
+
+/**
+ * Ensure project-root uploads/pdf/{type} exists (NOT assets/uploads).
+ * Returns absolute dir path or ''.
+ *
+ * @param string $type quotation|sales_order|…
+ */
+function crmDocumentPdfUploadDir($type = 'quotation')
+{
+    $type = preg_replace('/[^a-z0-9_\-]+/i', '', (string) $type);
+    if ($type === '') {
+        $type = 'quotation';
+    }
+    // Normalize legacy plural folder names
+    if ($type === 'quotations') {
+        $type = 'quotation';
+    }
+    if ($type === 'sales_orders') {
+        $type = 'sales_order';
+    }
+    if ($type === 'dispatches') {
+        $type = 'dispatch';
+    }
+    if ($type === 'inwards') {
+        $type = 'inward';
+    }
+    $dir = dirname(__DIR__) . '/uploads/pdf/' . $type;
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    return is_dir($dir) ? $dir : '';
+}
+
+/**
+ * Absolute storage path for a document PDF filename.
+ *
+ * @param string $type quotation|sales_order
+ * @param string $docNo
+ */
+function crmDocumentPdfStoragePath($type, $docNo)
+{
+    $dir = crmDocumentPdfUploadDir($type);
+    if ($dir === '') {
+        return '';
+    }
+    $safe = preg_replace('/[^A-Za-z0-9_\-]+/', '_', trim((string) $docNo));
+    if ($safe === '') {
+        $safe = $type . '_' . date('Ymd_His');
+    }
+    return $dir . '/' . $safe . '.pdf';
+}
+
+/**
+ * Delete a stored document PDF if present.
+ *
+ * @param string $type quotation|sales_order
+ * @param string $docNo
+ */
+function crmDocumentPdfDeleteStored($type, $docNo)
+{
+    $path = crmDocumentPdfStoragePath($type, $docNo);
+    if ($path === '' || !is_file($path)) {
+        return false;
+    }
+    return @unlink($path);
+}
+
+/**
+ * True when a stored PDF already exists for this document.
+ */
+function crmDocumentPdfExists($type, $docNo)
+{
+    $path = crmDocumentPdfStoragePath($type, $docNo);
+    return $path !== '' && is_file($path);
+}
+
+/**
+ * After edit: remove stale PDF and write a fresh one (same path).
+ * Only regenerates when a PDF was already generated once (or $force).
+ *
+ * @param string $type quotation|sales_order
+ * @param int $id
+ * @param bool $force
+ * @return string Absolute path of new PDF, or '' if skipped/failed
+ */
+function crmDocumentPdfRefreshAfterSave($type, $id, $force = false)
+{
+    $type = $type === 'sales_orders' ? 'sales_order' : $type;
+    $type = $type === 'quotations' ? 'quotation' : $type;
+    $id = (int) $id;
+    if ($id <= 0) {
+        return '';
+    }
+
+    try {
+        if ($type === 'quotation') {
+            if (!function_exists('getQuotationRow')) {
+                require_once __DIR__ . '/quotation_helper.php';
+            }
+            $row = getQuotationRow($id);
+            if (!$row) {
+                return '';
+            }
+            $docNo = (string) ($row['quotation_no'] ?? '');
+            $existed = crmDocumentPdfExists('quotation', $docNo);
+            if (!$force && !$existed) {
+                return '';
+            }
+            // Drop any PDF for previous/current number, then rewrite
+            if ($docNo !== '') {
+                crmDocumentPdfDeleteStored('quotation', $docNo);
+            }
+            $items = getQuotationItems($id);
+            $gujaratStateId = 1;
+            $custStateId = (int) ($row['state_id'] ?? 0);
+            $isIGST = ($custStateId > 0 && $custStateId !== $gujaratStateId);
+            $termsHtml = function_exists('sanitizeQuotationHtml')
+                ? sanitizeQuotationHtml($row['terms_conditions'] ?? '')
+                : trim((string) ($row['terms_conditions'] ?? ''));
+            $path = crmDocumentPdfStoragePath('quotation', $docNo);
+            $saved = crmOutputQuotationPdf($row, $items, [
+                'dest' => 'F',
+                'file' => $path,
+                'is_igst' => $isIGST,
+                'terms_html' => $termsHtml,
+                'letterhead' => true,
+                'show_sign' => false,
+                'embed_letterhead_img' => false,
+                'watermark' => true,
+            ]);
+            return (is_string($saved) && is_file($saved)) ? $saved : (is_file($path) ? $path : '');
+        }
+
+        if ($type === 'sales_order') {
+            if (!function_exists('getSalesOrderRow')) {
+                require_once __DIR__ . '/sales_order_helper.php';
+            }
+            $row = getSalesOrderRow($id);
+            if (!$row) {
+                return '';
+            }
+            $docNo = (string) ($row['sales_order_no'] ?? '');
+            $existed = crmDocumentPdfExists('sales_order', $docNo);
+            if (!$force && !$existed) {
+                return '';
+            }
+            if ($docNo !== '') {
+                crmDocumentPdfDeleteStored('sales_order', $docNo);
+            }
+            $items = getSalesOrderItems($id);
+            $gujaratStateId = 1;
+            $custStateId = (int) ($row['state_id'] ?? 0);
+            $isIGST = ($custStateId > 0 && $custStateId !== $gujaratStateId);
+            $isProductionView = function_exists('isProductionRole') && isProductionRole();
+            $termsHtml = function_exists('sanitizeSalesOrderHtml')
+                ? sanitizeSalesOrderHtml($row['terms_conditions'] ?? '')
+                : trim((string) ($row['terms_conditions'] ?? ''));
+            $path = crmDocumentPdfStoragePath('sales_order', $docNo);
+            $saved = crmOutputSalesOrderPdf($row, $items, [
+                'dest' => 'F',
+                'file' => $path,
+                'is_igst' => $isIGST,
+                'terms_html' => $isProductionView ? '' : $termsHtml,
+                'doc_title' => $isProductionView ? 'PRODUCTION ORDER' : 'SALES ORDER',
+                'meta_no_label' => 'Sales Order No',
+                'hide_amounts' => $isProductionView,
+                'letterhead' => true,
+                'show_sign' => false,
+                'embed_letterhead_img' => false,
+                'watermark' => true,
+            ]);
+            return (is_string($saved) && is_file($saved)) ? $saved : (is_file($path) ? $path : '');
+        }
+
+        if ($type === 'dispatch') {
+            if (!function_exists('getDispatchRow')) {
+                require_once __DIR__ . '/dispatch_helper.php';
+            }
+            $row = getDispatchRow($id);
+            if (!$row) {
+                return '';
+            }
+            $docNo = (string) ($row['dispatch_no'] ?? '');
+            $existed = crmDocumentPdfExists('dispatch', $docNo);
+            if (!$force && !$existed) {
+                return '';
+            }
+            if ($docNo !== '') {
+                crmDocumentPdfDeleteStored('dispatch', $docNo);
+            }
+            $items = getDispatchItems($id);
+            $ctx = getDispatchViewContext($row);
+            $path = crmDocumentPdfStoragePath('dispatch', $docNo);
+            $saved = crmOutputDispatchPdf($row, $items, [
+                'dest' => 'F',
+                'file' => $path,
+                'letterhead' => true,
+                'show_sign' => false,
+                'embed_letterhead_img' => false,
+                'watermark' => true,
+                'context' => $ctx,
+            ]);
+            return (is_string($saved) && is_file($saved)) ? $saved : (is_file($path) ? $path : '');
+        }
+
+        if ($type === 'inward') {
+            if (!function_exists('getInwardRow')) {
+                require_once __DIR__ . '/inward_helper.php';
+            }
+            $row = getInwardRow($id);
+            if (!$row) {
+                return '';
+            }
+            $docNo = (string) ($row['inward_no'] ?? '');
+            $existed = crmDocumentPdfExists('inward', $docNo);
+            if (!$force && !$existed) {
+                return '';
+            }
+            if ($docNo !== '') {
+                crmDocumentPdfDeleteStored('inward', $docNo);
+            }
+            $items = getInwardItems($id);
+            $path = crmDocumentPdfStoragePath('inward', $docNo);
+            $saved = crmOutputInwardPdf($row, $items, [
+                'dest' => 'F',
+                'file' => $path,
+                'letterhead' => true,
+                'show_sign' => false,
+                'embed_letterhead_img' => false,
+                'watermark' => true,
+            ]);
+            return (is_string($saved) && is_file($saved)) ? $saved : (is_file($path) ? $path : '');
+        }
+    } catch (Throwable $e) {
+        return '';
+    }
+
+    return '';
+}
+
+/**
+ * Project-relative path for a stored PDF (e.g. uploads/pdf/quotation/QT-1.pdf).
+ */
+function crmDocumentPdfRelPath($absPath)
+{
+    $absPath = str_replace('\\', '/', (string) $absPath);
+    $root = str_replace('\\', '/', dirname(__DIR__));
+    if (strpos($absPath, $root . '/') === 0) {
+        return ltrim(substr($absPath, strlen($root)), '/');
+    }
+    return '';
+}
+
+/**
+ * Public URL for a stored PDF under uploads/pdf/…
+ */
+function crmDocumentPdfPublicUrl($absPath)
+{
+    $rel = crmDocumentPdfRelPath($absPath);
+    if ($rel === '' || !is_file($absPath)) {
+        return '';
+    }
+    if (function_exists('app_url')) {
+        $url = app_url($rel);
+    } else {
+        $base = '';
+        if (defined('APP_BASE_URL')) {
+            $base = rtrim((string) APP_BASE_URL, '/');
+        }
+        // CLI / missing config: keep /RSmith when project lives under htdocs/RSmith
+        if ($base === '' && stripos(str_replace('\\', '/', dirname(__DIR__)), '/RSmith') !== false) {
+            $base = '/RSmith';
+        }
+        $url = ($base === '' ? '' : $base) . '/' . ltrim($rel, '/');
+    }
+    $url .= (strpos($url, '?') === false ? '?' : '&') . 'v=' . (string) (@filemtime($absPath) ?: time());
+    return $url;
+}
+
+/**
+ * Redirect browser to the uploaded PDF file (not streamed via print.php).
+ */
+function crmRedirectToStoredPdf($absPath)
+{
+    $url = crmDocumentPdfPublicUrl($absPath);
+    if ($url === '') {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo 'PDF not found.';
+        exit;
+    }
+    header('Location: ' . $url);
+    exit;
+}
+
+/**
+ * Stream a saved PDF file as download (from upload folder file).
+ *
+ * @param string $absPath
+ * @param string $filename
+ * @param string $disposition inline|attachment
+ */
+function crmStreamStoredPdf($absPath, $filename, $disposition = 'inline')
+{
+    if ($absPath === '' || !is_file($absPath)) {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo 'PDF not found.';
+        exit;
+    }
+    $disposition = strtolower($disposition) === 'attachment' ? 'attachment' : 'inline';
+    $filename = preg_replace('/[^A-Za-z0-9_\.\-]+/', '_', (string) $filename);
+    if ($filename === '') {
+        $filename = 'document.pdf';
+    }
+    header('Content-Type: application/pdf');
+    header('Content-Length: ' . (string) filesize($absPath));
+    header('Content-Disposition: ' . $disposition . '; filename="' . $filename . '"');
+    header('Cache-Control: private, max-age=0, must-revalidate');
+    header('Pragma: public');
+    readfile($absPath);
+    exit;
+}
+
+/**
+ * Output quotation as mPDF download/inline.
+ *
+ * @param array<string,mixed> $row
+ * @param array<int,array<string,mixed>> $items
+ * @param array<string,mixed> $opts
+ */
+function crmOutputQuotationPdf(array $row, array $items, array $opts = [])
+{
+    $useLh = !array_key_exists('letterhead', $opts) || !empty($opts['letterhead']);
+    $buildOpts = $opts;
+    if ($useLh) {
+        $buildOpts['embed_letterhead_img'] = false;
+        $buildOpts['show_sign'] = false;
+        // Ensure letterhead header/footer assets ready
+        if (function_exists('ensureCompanyLetterheadBanner')) {
+            ensureCompanyLetterheadBanner(false);
+        }
+        if (function_exists('ensureCompanyLetterheadFooterBanner')) {
+            ensureCompanyLetterheadFooterBanner(false);
+        }
+        if (function_exists('ensureCompanyLetterheadMargins')) {
+            ensureCompanyLetterheadMargins();
+        }
+    }
+    $html = crmBuildQuotationPdfHtml($row, $items, $buildOpts);
+    $docNo = (string) ($row['quotation_no'] ?? 'quotation');
+    $safeName = preg_replace('/[^A-Za-z0-9_\-]+/', '_', $docNo);
+    $filename = 'Quotation-' . $safeName . '.pdf';
+
+    $dest = strtoupper((string) ($opts['dest'] ?? 'F'));
+    // Always save under uploads/pdf/quotation/ unless caller set file
+    if (!array_key_exists('file', $opts)) {
+        $storePath = crmDocumentPdfStoragePath('quotation', $docNo);
+        if ($storePath !== '') {
+            $opts['file'] = $storePath;
+        }
+    }
+    // View/download are handled by caller via redirect / stream of saved file
+    if ($dest === 'I' || $dest === 'D' || $dest === 'SAVE' || $dest === 'REDIRECT') {
+        $dest = 'F';
+    }
+
+    $pdfOpts = [
+        'dest' => $dest,
+        'title' => 'Quotation ' . $docNo,
+        'letterhead' => $useLh,
+        'css' => crmDocumentPdfCss(),
+        'watermark' => !array_key_exists('watermark', $opts) || !empty($opts['watermark']),
+    ];
+    foreach (['margin_top', 'margin_bottom', 'margin_left', 'margin_right', 'file', 'watermark'] as $k) {
+        if (array_key_exists($k, $opts)) {
+            $pdfOpts[$k] = $opts[$k];
+        }
+    }
+    return crmMpdfOutputHtml($html, $filename, $pdfOpts);
+}
+
+/**
+ * Output sales order as mPDF (reuses quotation layout).
+ *
+ * @param array<string,mixed> $row
+ * @param array<int,array<string,mixed>> $items
+ * @param array<string,mixed> $opts
+ */
+function crmOutputSalesOrderPdf(array $row, array $items, array $opts = [])
+{
+    $mapped = $row;
+    $mapped['quotation_no'] = (string) ($row['sales_order_no'] ?? '');
+    $mapped['quotation_date'] = (string) ($row['sales_order_date'] ?? '');
+    $opts['doc_title'] = $opts['doc_title'] ?? 'SALES ORDER';
+    $useLh = !array_key_exists('letterhead', $opts) || !empty($opts['letterhead']);
+    $buildOpts = $opts;
+    if ($useLh) {
+        $buildOpts['embed_letterhead_img'] = false;
+        $buildOpts['show_sign'] = false;
+        if (function_exists('ensureCompanyLetterheadBanner')) {
+            ensureCompanyLetterheadBanner(false);
+        }
+        if (function_exists('ensureCompanyLetterheadFooterBanner')) {
+            ensureCompanyLetterheadFooterBanner(false);
+        }
+        if (function_exists('ensureCompanyLetterheadMargins')) {
+            ensureCompanyLetterheadMargins();
+        }
+    }
+    if (empty($buildOpts['meta_no_label'])) {
+        $buildOpts['meta_no_label'] = 'Sales Order No';
+    }
+    $html = crmBuildQuotationPdfHtml($mapped, $items, $buildOpts);
+    $docNo = (string) ($row['sales_order_no'] ?? 'sales-order');
+    $safeName = preg_replace('/[^A-Za-z0-9_\-]+/', '_', $docNo);
+    $filename = 'SalesOrder-' . $safeName . '.pdf';
+
+    $dest = strtoupper((string) ($opts['dest'] ?? 'F'));
+    if (!array_key_exists('file', $opts)) {
+        $storePath = crmDocumentPdfStoragePath('sales_order', $docNo);
+        if ($storePath !== '') {
+            $opts['file'] = $storePath;
+        }
+    }
+    if ($dest === 'I' || $dest === 'D' || $dest === 'SAVE' || $dest === 'REDIRECT') {
+        $dest = 'F';
+    }
+
+    $pdfOpts = [
+        'dest' => $dest,
+        'title' => 'Sales Order ' . $docNo,
+        'letterhead' => $useLh,
+        'css' => crmDocumentPdfCss(),
+        'watermark' => !array_key_exists('watermark', $opts) || !empty($opts['watermark']),
+    ];
+    foreach (['margin_top', 'margin_bottom', 'margin_left', 'margin_right', 'file', 'watermark'] as $k) {
+        if (array_key_exists($k, $opts)) {
+            $pdfOpts[$k] = $opts[$k];
+        }
+    }
+    return crmMpdfOutputHtml($html, $filename, $pdfOpts);
+}
+
+/**
+ * Format qty for dispatch PDF (trim trailing zeros).
+ */
+function crmPdfQty($q)
+{
+    $n = (float) $q;
+    if (abs($n - round($n)) < 0.0005) {
+        return (string) (int) round($n);
+    }
+    return rtrim(rtrim(number_format($n, 2, '.', ''), '0'), '.');
+}
+
+/**
+ * Build dispatch PDF HTML for mPDF (qty-focused — no amount columns).
+ *
+ * @param array<string,mixed> $row
+ * @param array<int,array<string,mixed>> $items
+ * @param array<string,mixed> $opts
+ */
+function crmBuildDispatchPdfHtml(array $row, array $items, array $opts = [])
+{
+    $title = (string) ($opts['doc_title'] ?? 'DISPATCH');
+    $embedLetterheadImg = !empty($opts['embed_letterhead_img']);
+    $showSign = !array_key_exists('show_sign', $opts) || !empty($opts['show_sign']);
+    $lh = $embedLetterheadImg ? crmPdfLetterheadImgSrc() : '';
+
+    $ctx = is_array($opts['context'] ?? null) ? $opts['context'] : [];
+    $so = is_array($ctx['so'] ?? null) ? $ctx['so'] : [];
+    $customer = is_array($ctx['customer'] ?? null) ? $ctx['customer'] : [];
+
+    $dNo = crmPdfEsc($row['dispatch_no'] ?? '');
+    $dDate = '';
+    $rawDate = trim((string) ($row['dispatch_date'] ?? ''));
+    if ($rawDate !== '' && strtotime($rawDate)) {
+        $dDate = date('d-m-Y', strtotime($rawDate));
+    }
+    $soNo = trim((string) ($so['sales_order_no'] ?? ''));
+
+    $companyName = trim((string) ($so['company_name'] ?? ($customer['company_name'] ?? '')));
+    $person = trim((string) ($so['customer_name'] ?? ($customer['customer_name'] ?? ($customer['contact_person'] ?? ($row['customer_name'] ?? '')))));
+    if ($companyName === '' && $person !== '') {
+        $companyName = $person;
+        $person = '';
+    }
+    $phone = trim((string) ($so['phone'] ?? ($customer['phone'] ?? '')));
+    $email = trim((string) ($so['email'] ?? ($customer['email'] ?? '')));
+    $gstin = trim((string) ($so['gstin'] ?? ($customer['gstin'] ?? '')));
+    $transportBy = trim((string) ($row['transport_by'] ?? ($so['transport_by'] ?? '')));
+    $transporterDetail = trim((string) ($row['transporter_detail'] ?? ($so['transporter_detail'] ?? '')));
+    $vehicleNo = trim((string) ($row['vehicle_no'] ?? ''));
+    $lrNo = trim((string) ($row['lr_no'] ?? ''));
+    $billing = trim((string) ($so['billing_address'] ?? ($customer['billing_address'] ?? ($customer['address'] ?? ''))));
+    $shipping = trim((string) ($so['shipping_address'] ?? ($customer['shipping_address'] ?? '')));
+    $remarks = trim((string) ($row['remarks'] ?? ''));
+
+    $html = '';
+    if ($lh !== '') {
+        $html .= '<div class="pdf-lh"><img src="' . crmPdfEsc($lh) . '" alt=""></div>';
+    }
+
+    $html .= '<table class="pdf-title-wrap" width="100%" cellspacing="0" cellpadding="0">'
+        . '<tr><td class="pdf-title">' . crmPdfEsc($title) . '</td></tr></table>';
+
+    $html .= '<table class="pdf-meta" width="100%" cellspacing="0" cellpadding="0"><tr>';
+    $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">Dispatch No</div><div class="val">' . $dNo . '</div></td>';
+    $html .= '<td class="pdf-meta-gap" width="2%"></td>';
+    $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">Dispatch Date</div><div class="val">' . crmPdfEsc($dDate) . '</div></td>';
+    $html .= '<td class="pdf-meta-gap" width="2%"></td>';
+    $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">Sales Order No</div><div class="val">'
+        . crmPdfEsc($soNo !== '' ? $soNo : '—') . '</div></td>';
+    $html .= '</tr></table>';
+
+    $custRows = [
+        'Name' => $companyName,
+        'Person' => $person,
+        'Phone' => $phone,
+        'Email' => $email,
+        'GSTIN' => $gstin,
+    ];
+    $custLines = '';
+    foreach ($custRows as $lbl => $val) {
+        if ($val === '') {
+            continue;
+        }
+        $custLines .= '<div class="pdf-line"><span class="pdf-line-lbl">' . crmPdfEsc($lbl) . ':</span> '
+            . crmPdfEsc($val) . '</div>';
+    }
+    if ($custLines === '') {
+        $custLines = '<div class="pdf-line">—</div>';
+    }
+
+    $delRows = [
+        'Transport' => $transportBy,
+        'Transporter' => $transporterDetail,
+        'Vehicle No' => $vehicleNo,
+        'LR No' => $lrNo,
+    ];
+    $delLines = '';
+    foreach ($delRows as $lbl => $val) {
+        if ($val === '') {
+            continue;
+        }
+        $delLines .= '<div class="pdf-line"><span class="pdf-line-lbl">' . crmPdfEsc($lbl) . ':</span> '
+            . crmPdfEsc($val) . '</div>';
+    }
+    if ($delLines === '') {
+        $delLines = '<div class="pdf-line">—</div>';
+    }
+
+    $html .= '<table class="pdf-2col" width="100%" cellspacing="0" cellpadding="0"><tr>';
+    $html .= '<td class="pdf-box" width="49%"><div class="pdf-box-title">Customer Details</div>' . $custLines . '</td>';
+    $html .= '<td class="pdf-gap" width="2%"></td>';
+    $html .= '<td class="pdf-box" width="49%"><div class="pdf-box-title">Transport Details</div>' . $delLines . '</td>';
+    $html .= '</tr></table>';
+
+    if ($billing !== '' || $shipping !== '') {
+        $html .= '<table class="pdf-2col" width="100%" cellspacing="0" cellpadding="0"><tr>';
+        $html .= '<td class="pdf-box" width="49%"><div class="pdf-box-title">Billing Address</div><div>'
+            . nl2br(crmPdfEsc($billing !== '' ? $billing : '—')) . '</div></td>';
+        $html .= '<td class="pdf-gap" width="2%"></td>';
+        $html .= '<td class="pdf-box" width="49%"><div class="pdf-box-title">Shipping Address</div><div>'
+            . nl2br(crmPdfEsc($shipping !== '' ? $shipping : '—')) . '</div></td>';
+        $html .= '</tr></table>';
+    }
+
+    $html .= '<table class="pdf-items" width="100%" cellspacing="0" cellpadding="0">';
+    $html .= '<thead><tr>'
+        . '<th width="8%" align="center">Sr.</th>'
+        . '<th width="34%" align="left">Item</th>'
+        . '<th width="26%" align="left">Description</th>'
+        . '<th width="12%" align="left">HSN</th>'
+        . '<th width="10%" align="left">Unit</th>'
+        . '<th width="10%" align="right">Qty</th>'
+        . '</tr></thead><tbody>';
+
+    if ($items === []) {
+        $html .= '<tr><td colspan="6" align="center">No items</td></tr>';
+    } else {
+        foreach ($items as $i => $it) {
+            $name = trim((string) ($it['product_name'] ?? ''));
+            if ($name === '') {
+                $name = trim((string) ($it['so_product_name'] ?? ''));
+            }
+            $html .= '<tr>';
+            $html .= '<td align="center">' . ($i + 1) . '</td>';
+            $html .= '<td class="pdf-prod">' . crmPdfEsc($name) . '</td>';
+            $html .= '<td>' . crmPdfEsc($it['description'] ?? '') . '</td>';
+            $html .= '<td>' . crmPdfEsc($it['hsn'] ?? '') . '</td>';
+            $html .= '<td>' . crmPdfEsc($it['unit'] ?? '') . '</td>';
+            $html .= '<td align="right">' . crmPdfEsc(crmPdfQty($it['qty'] ?? 0)) . '</td>';
+            $html .= '</tr>';
+        }
+    }
+    $html .= '</tbody></table>';
+
+    if ($remarks !== '') {
+        $html .= '<div class="pdf-sec"><div class="pdf-sec-title">Note</div><div class="pdf-sec-body">'
+            . nl2br(crmPdfEsc($remarks)) . '</div></div>';
+    }
+
+    if ($showSign) {
+        $html .= '<table class="pdf-sign" width="100%" cellspacing="0" cellpadding="0"><tr>';
+        $html .= '<td width="55%"></td>';
+        $html .= '<td width="45%" align="center"><div class="pdf-sign-line">Authorized Signature</div></td>';
+        $html .= '</tr></table>';
+    }
+
+    return $html;
+}
+
+/**
+ * Output dispatch as mPDF — save under uploads/pdf/dispatch/.
+ *
+ * @param array<string,mixed> $row
+ * @param array<int,array<string,mixed>> $items
+ * @param array<string,mixed> $opts
+ */
+function crmOutputDispatchPdf(array $row, array $items, array $opts = [])
+{
+    $useLh = !array_key_exists('letterhead', $opts) || !empty($opts['letterhead']);
+    $buildOpts = $opts;
+    if ($useLh) {
+        $buildOpts['embed_letterhead_img'] = false;
+        $buildOpts['show_sign'] = false;
+        if (function_exists('ensureCompanyLetterheadBanner')) {
+            ensureCompanyLetterheadBanner(false);
+        }
+        if (function_exists('ensureCompanyLetterheadFooterBanner')) {
+            ensureCompanyLetterheadFooterBanner(false);
+        }
+        if (function_exists('ensureCompanyLetterheadMargins')) {
+            ensureCompanyLetterheadMargins();
+        }
+    }
+    if (empty($buildOpts['context']) && function_exists('getDispatchViewContext')) {
+        $buildOpts['context'] = getDispatchViewContext($row);
+    }
+    $html = crmBuildDispatchPdfHtml($row, $items, $buildOpts);
+    $docNo = (string) ($row['dispatch_no'] ?? 'dispatch');
+    $safeName = preg_replace('/[^A-Za-z0-9_\-]+/', '_', $docNo);
+    $filename = 'Dispatch-' . $safeName . '.pdf';
+
+    $dest = strtoupper((string) ($opts['dest'] ?? 'F'));
+    if (!array_key_exists('file', $opts)) {
+        $storePath = crmDocumentPdfStoragePath('dispatch', $docNo);
+        if ($storePath !== '') {
+            $opts['file'] = $storePath;
+        }
+    }
+    if ($dest === 'I' || $dest === 'D' || $dest === 'SAVE' || $dest === 'REDIRECT') {
+        $dest = 'F';
+    }
+
+    $pdfOpts = [
+        'dest' => $dest,
+        'title' => 'Dispatch ' . $docNo,
+        'letterhead' => $useLh,
+        'css' => crmDocumentPdfCss(),
+        'watermark' => !array_key_exists('watermark', $opts) || !empty($opts['watermark']),
+    ];
+    foreach (['margin_top', 'margin_bottom', 'margin_left', 'margin_right', 'file', 'watermark'] as $k) {
+        if (array_key_exists($k, $opts)) {
+            $pdfOpts[$k] = $opts[$k];
+        }
+    }
+    return crmMpdfOutputHtml($html, $filename, $pdfOpts);
+}
+
+/**
+ * Build inward PDF HTML for mPDF (vendor + qty items).
+ *
+ * @param array<string,mixed> $row
+ * @param array<int,array<string,mixed>> $items
+ * @param array<string,mixed> $opts
+ */
+function crmBuildInwardPdfHtml(array $row, array $items, array $opts = [])
+{
+    $title = (string) ($opts['doc_title'] ?? 'INWARD');
+    $embedLetterheadImg = !empty($opts['embed_letterhead_img']);
+    $showSign = !array_key_exists('show_sign', $opts) || !empty($opts['show_sign']);
+    $lh = $embedLetterheadImg ? crmPdfLetterheadImgSrc() : '';
+
+    $vendor = is_array($opts['vendor'] ?? null) ? $opts['vendor'] : [];
+    $poNo = trim((string) ($opts['po_no'] ?? ''));
+
+    $inNo = crmPdfEsc($row['inward_no'] ?? '');
+    $inDate = '';
+    $rawDate = trim((string) ($row['inward_date'] ?? ''));
+    if ($rawDate !== '' && strtotime($rawDate)) {
+        $inDate = date('d-m-Y', strtotime($rawDate));
+    }
+
+    $vendorName = trim((string) ($row['vendor_name'] ?? ''));
+    if ($vendorName === '') {
+        $vendorName = trim((string) ($vendor['name'] ?? ''));
+        if ($vendorName === '') {
+            $vendorName = trim((string) ($vendor['company_name'] ?? ''));
+        }
+    }
+    $vendorPhone = trim((string) ($vendor['phone'] ?? ''));
+    $vendorAddress = trim((string) ($vendor['address'] ?? ''));
+    $vendorGstin = strtoupper(trim((string) ($vendor['gstin'] ?? '')));
+    $transportBy = trim((string) ($row['transport_by'] ?? ''));
+    $transporterDetail = trim((string) ($row['transporter_detail'] ?? ''));
+    $remarks = trim((string) ($row['remarks'] ?? ''));
+
+    $html = '';
+    if ($lh !== '') {
+        $html .= '<div class="pdf-lh"><img src="' . crmPdfEsc($lh) . '" alt=""></div>';
+    }
+
+    $html .= '<table class="pdf-title-wrap" width="100%" cellspacing="0" cellpadding="0">'
+        . '<tr><td class="pdf-title">' . crmPdfEsc($title) . '</td></tr></table>';
+
+    $html .= '<table class="pdf-meta" width="100%" cellspacing="0" cellpadding="0"><tr>';
+    $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">Inward No</div><div class="val">' . $inNo . '</div></td>';
+    $html .= '<td class="pdf-meta-gap" width="2%"></td>';
+    $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">Inward Date</div><div class="val">' . crmPdfEsc($inDate) . '</div></td>';
+    $html .= '<td class="pdf-meta-gap" width="2%"></td>';
+    $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">PO No</div><div class="val">'
+        . crmPdfEsc($poNo !== '' ? $poNo : '—') . '</div></td>';
+    $html .= '</tr></table>';
+
+    $vendorRows = [
+        'Name' => $vendorName,
+        'Phone' => $vendorPhone,
+        'Address' => $vendorAddress,
+        'GSTIN' => $vendorGstin,
+    ];
+    $vendorLines = '';
+    foreach ($vendorRows as $lbl => $val) {
+        if ($val === '') {
+            continue;
+        }
+        $vendorLines .= '<div class="pdf-line"><span class="pdf-line-lbl">' . crmPdfEsc($lbl) . ':</span> '
+            . crmPdfEsc($val) . '</div>';
+    }
+    if ($vendorLines === '') {
+        $vendorLines = '<div class="pdf-line">—</div>';
+    }
+
+    $transportRows = [
+        'Transport' => $transportBy,
+        'Transporter' => $transporterDetail,
+    ];
+    $transportLines = '';
+    foreach ($transportRows as $lbl => $val) {
+        if ($val === '') {
+            continue;
+        }
+        $transportLines .= '<div class="pdf-line"><span class="pdf-line-lbl">' . crmPdfEsc($lbl) . ':</span> '
+            . crmPdfEsc($val) . '</div>';
+    }
+    if ($transportLines === '') {
+        $transportLines = '<div class="pdf-line">—</div>';
+    }
+
+    $html .= '<table class="pdf-2col" width="100%" cellspacing="0" cellpadding="0"><tr>';
+    $html .= '<td class="pdf-box" width="49%"><div class="pdf-box-title">Vendor Details</div>' . $vendorLines . '</td>';
+    $html .= '<td class="pdf-gap" width="2%"></td>';
+    $html .= '<td class="pdf-box" width="49%"><div class="pdf-box-title">Transport Details</div>' . $transportLines . '</td>';
+    $html .= '</tr></table>';
+
+    $html .= '<table class="pdf-items" width="100%" cellspacing="0" cellpadding="0">';
+    $html .= '<thead><tr>'
+        . '<th width="8%" align="center">Sr.</th>'
+        . '<th width="40%" align="left">Item</th>'
+        . '<th width="28%" align="left">Description</th>'
+        . '<th width="12%" align="left">Unit</th>'
+        . '<th width="12%" align="right">Inward Qty</th>'
+        . '</tr></thead><tbody>';
+
+    if ($items === []) {
+        $html .= '<tr><td colspan="5" align="center">No items</td></tr>';
+    } else {
+        foreach ($items as $i => $it) {
+            $html .= '<tr>';
+            $html .= '<td align="center">' . ($i + 1) . '</td>';
+            $html .= '<td class="pdf-prod">' . crmPdfEsc($it['product_name'] ?? '') . '</td>';
+            $html .= '<td>' . crmPdfEsc($it['product_description'] ?? '') . '</td>';
+            $html .= '<td>' . crmPdfEsc($it['unit'] ?? '') . '</td>';
+            $html .= '<td align="right">' . crmPdfEsc(crmPdfQty($it['qty'] ?? 0)) . '</td>';
+            $html .= '</tr>';
+        }
+    }
+    $html .= '</tbody></table>';
+
+    if ($remarks !== '') {
+        $html .= '<div class="pdf-sec"><div class="pdf-sec-title">Remarks</div><div class="pdf-sec-body">'
+            . nl2br(crmPdfEsc($remarks)) . '</div></div>';
+    }
+
+    if ($showSign) {
+        $html .= '<table class="pdf-sign" width="100%" cellspacing="0" cellpadding="0"><tr>';
+        $html .= '<td width="55%"></td>';
+        $html .= '<td width="45%" align="center"><div class="pdf-sign-line">Authorized Signature</div></td>';
+        $html .= '</tr></table>';
+    }
+
+    return $html;
+}
+
+/**
+ * Output inward as mPDF — save under uploads/pdf/inward/.
+ *
+ * @param array<string,mixed> $row
+ * @param array<int,array<string,mixed>> $items
+ * @param array<string,mixed> $opts
+ */
+function crmOutputInwardPdf(array $row, array $items, array $opts = [])
+{
+    $useLh = !array_key_exists('letterhead', $opts) || !empty($opts['letterhead']);
+    $buildOpts = $opts;
+    if ($useLh) {
+        $buildOpts['embed_letterhead_img'] = false;
+        $buildOpts['show_sign'] = false;
+        if (function_exists('ensureCompanyLetterheadBanner')) {
+            ensureCompanyLetterheadBanner(false);
+        }
+        if (function_exists('ensureCompanyLetterheadFooterBanner')) {
+            ensureCompanyLetterheadFooterBanner(false);
+        }
+        if (function_exists('ensureCompanyLetterheadMargins')) {
+            ensureCompanyLetterheadMargins();
+        }
+    }
+
+    // Vendor + PO context
+    if (empty($buildOpts['vendor']) && (int) ($row['vendor_id'] ?? 0) > 0) {
+        if (!function_exists('getVendorRow')) {
+            require_once __DIR__ . '/vendor_helper.php';
+        }
+        $v = getVendorRow((int) $row['vendor_id']);
+        if ($v) {
+            $buildOpts['vendor'] = $v;
+        }
+    }
+    if (empty($buildOpts['po_no']) && (int) ($row['purchase_order_id'] ?? 0) > 0) {
+        $conn = getDBConnection();
+        if (function_exists('dbTableExists') && dbTableExists($conn, 'purchase_orders')) {
+            $pres = $conn->query(
+                'SELECT po_no FROM purchase_orders WHERE id = ' . (int) $row['purchase_order_id'] . ' LIMIT 1'
+            );
+            if ($pres && ($prow = $pres->fetch_assoc())) {
+                $buildOpts['po_no'] = (string) ($prow['po_no'] ?? '');
+            }
+        }
+    }
+
+    $html = crmBuildInwardPdfHtml($row, $items, $buildOpts);
+    $docNo = (string) ($row['inward_no'] ?? 'inward');
+    $safeName = preg_replace('/[^A-Za-z0-9_\-]+/', '_', $docNo);
+    $filename = 'Inward-' . $safeName . '.pdf';
+
+    $dest = strtoupper((string) ($opts['dest'] ?? 'F'));
+    if (!array_key_exists('file', $opts)) {
+        $storePath = crmDocumentPdfStoragePath('inward', $docNo);
+        if ($storePath !== '') {
+            $opts['file'] = $storePath;
+        }
+    }
+    if ($dest === 'I' || $dest === 'D' || $dest === 'SAVE' || $dest === 'REDIRECT') {
+        $dest = 'F';
+    }
+
+    $pdfOpts = [
+        'dest' => $dest,
+        'title' => 'Inward ' . $docNo,
+        'letterhead' => $useLh,
+        'css' => crmDocumentPdfCss(),
+        'watermark' => !array_key_exists('watermark', $opts) || !empty($opts['watermark']),
+    ];
+    foreach (['margin_top', 'margin_bottom', 'margin_left', 'margin_right', 'file', 'watermark'] as $k) {
+        if (array_key_exists($k, $opts)) {
+            $pdfOpts[$k] = $opts[$k];
+        }
+    }
+    return crmMpdfOutputHtml($html, $filename, $pdfOpts);
+}

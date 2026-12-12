@@ -3,6 +3,7 @@ require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
 require_once __DIR__ . '/../includes/sales_order_helper.php';
+require_once __DIR__ . '/../includes/quotation_helper.php';
 require_once __DIR__ . '/../includes/inquiry_helper.php';
 require_once __DIR__ . '/../includes/customer_helper.php';
 require_once __DIR__ . '/../includes/price_list_helper.php';
@@ -35,20 +36,87 @@ $row = [
     'id' => 0,
     'sales_order_no' => '',
     'sales_order_date' => date('Y-m-d'),
+    'quotation_id' => (int) ($_GET['quotation_id'] ?? 0),
     'inquiry_id' => (int) ($_GET['inquiry_id'] ?? 0),
     'customer_id' => (int) ($_GET['customer_id'] ?? 0),
     'transport_by' => '',
     'transporter_detail' => '',
     'terms_conditions' => '',
     'remarks' => '',
+    'gstin' => '',
+    'apply_gst' => '1',
+    'billing_address' => '',
+    'shipping_address' => '',
     'grand_total' => 0,
 ];
 
 $salesOrderItems = [];
 
-// Prefill from inquiry → linked / converted customer
+// Prefill from quotation (convert quotation → sales order)
+$quotId = (int) $row['quotation_id'];
+if ($quotId > 0 && function_exists('getQuotationRow')) {
+    $quot = getQuotationRow($quotId);
+    if ($quot && dbIsStatusActive($quot['status'] ?? 0)) {
+        $row['quotation_id'] = $quotId;
+        $row['inquiry_id'] = (int) ($quot['inquiry_id'] ?? 0);
+        $row['customer_id'] = (int) ($quot['customer_id'] ?? 0);
+        $row['gstin'] = (string) ($quot['gstin'] ?? '');
+        $row['apply_gst'] = isset($quot['apply_gst']) ? (string) $quot['apply_gst'] : '1';
+        $row['transport_by'] = (string) ($quot['transport_by'] ?? '');
+        $row['transporter_detail'] = (string) ($quot['transporter_detail'] ?? '');
+        $row['terms_conditions'] = (string) ($quot['terms_conditions'] ?? '');
+        $row['remarks'] = (string) ($quot['remarks'] ?? '');
+        $row['billing_address'] = (string) ($quot['billing_address'] ?? '');
+        $row['shipping_address'] = (string) ($quot['shipping_address'] ?? '');
+        if ($row['billing_address'] === '' && trim((string) ($quot['address'] ?? '')) !== '') {
+            $row['billing_address'] = (string) $quot['address'];
+        }
+        if ($row['shipping_address'] === '' && $row['billing_address'] !== '') {
+            $row['shipping_address'] = $row['billing_address'];
+        }
+
+        $cid = (int) $row['customer_id'];
+        $plId = $cid > 0 ? getCustomerPriceListId($cid) : 0;
+        $opts = getSalesOrderProductOptions($plId);
+        $qItems = function_exists('getQuotationItems') ? getQuotationItems($quotId) : [];
+        foreach ($qItems as $qi) {
+            $pid = (int) ($qi['product_id'] ?? 0);
+            if ($pid <= 0) {
+                continue;
+            }
+            // Prefer quotation rate; fall back to price-list / product price
+            $rate = (float) ($qi['rate'] ?? 0);
+            if ($rate <= 0 && isset($opts[$pid])) {
+                $rate = (float) $opts[$pid]['price'];
+            }
+            $qty = (float) ($qi['qty'] ?? 1);
+            if ($qty <= 0) {
+                $qty = 1;
+            }
+            $hsn = trim((string) ($qi['hsn'] ?? ''));
+            $unit = trim((string) ($qi['unit'] ?? ''));
+            if ($hsn === '' && isset($opts[$pid])) {
+                $hsn = (string) ($opts[$pid]['hsn'] ?? '');
+            }
+            if ($unit === '' && isset($opts[$pid])) {
+                $unit = (string) ($opts[$pid]['unit'] ?? '');
+            }
+            $salesOrderItems[] = [
+                'product_id' => $pid,
+                'hsn' => $hsn,
+                'unit' => $unit,
+                'qty' => $qty,
+                'rate' => $rate,
+                'amount' => round($qty * $rate, 2),
+                'requirements' => (string) ($qi['requirements'] ?? ''),
+            ];
+        }
+    }
+}
+
+// Prefill from inquiry → linked / converted customer (when not from quotation)
 $inqId = (int) $row['inquiry_id'];
-if ($inqId > 0 && function_exists('getInquiryRow')) {
+if ($quotId <= 0 && $inqId > 0 && function_exists('getInquiryRow')) {
     $inq = getInquiryRow($inqId);
     if ($inq && dbIsStatusActive($inq['status'] ?? 0)) {
         $cid = (int) ($inq['customer_id'] ?? 0);
@@ -122,13 +190,17 @@ if ($formFlash !== []) {
 $customerOptions = getSalesOrderCustomerOptions();
 $soPriceListId = 0;
 $selCustomerId = (int) ($row['customer_id'] ?? 0);
+$fromQuotation = $quotId > 0 && !empty($salesOrderItems);
 if ($selCustomerId > 0) {
     $soPriceListId = getCustomerPriceListId($selCustomerId);
     if (trim((string) ($row['gstin'] ?? '')) === '' && !empty($customerOptions[$selCustomerId]['gstin'])) {
         $row['gstin'] = (string) $customerOptions[$selCustomerId]['gstin'];
     }
 }
-$productOptions = $selCustomerId > 0 ? getSalesOrderProductOptions($soPriceListId) : [];
+// Quotation convert: load full product catalog so all quoted lines remain selectable
+$productOptions = $selCustomerId > 0
+    ? getSalesOrderProductOptions($fromQuotation ? 0 : $soPriceListId)
+    : [];
 
 $pageTitle = 'Add Sales Order';
 $extraCss = [

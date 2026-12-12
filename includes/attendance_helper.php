@@ -51,20 +51,10 @@ function getAttendanceRow($id)
 
 function canAccessAttendanceRecord(array $row)
 {
-    if (!function_exists('isAdmin')) {
-        require_once __DIR__ . '/auth.php';
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (isAdmin()) {
-        return true;
-    }
-    if (function_exists('canAccess') && canAccess('attendance', 'all_data')) {
-        return true;
-    }
-    if (function_exists('canAccess') && !canAccess('attendance', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    return $uid > 0 && (int) ($row['user_id'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'attendance', ['user_id']);
 }
 
 function canEditAttendanceForUser($targetUserId)
@@ -75,8 +65,10 @@ function canEditAttendanceForUser($targetUserId)
     if (isAdmin() || (function_exists('canAccess') && canAccess('attendance', 'all_data'))) {
         return true;
     }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    return $uid > 0 && (int) $targetUserId === $uid;
+    if (!function_exists('isUserInTeamScope')) {
+        require_once __DIR__ . '/permission_helper.php';
+    }
+    return isUserInTeamScope((int) $targetUserId);
 }
 
 function normalizeAttendanceStatus($value)
@@ -247,8 +239,10 @@ function attendanceAjaxListJson()
     if (!isAdmin()) {
         if (!canAccess('attendance', 'all_data')) {
             if (canAccess('attendance', 'personal_data')) {
-                $uid = (int) ($_SESSION['user_id'] ?? 0);
-                $where[] = 'a.user_id = ' . max(0, $uid);
+                if (!function_exists('teamScopeSql')) {
+                    require_once __DIR__ . '/permission_helper.php';
+                }
+                $where[] = teamScopeSql('a.user_id');
             } else {
                 $where[] = '1=0';
             }

@@ -5,6 +5,7 @@ require_once __DIR__ . '/../includes/permission_helper.php';
 require_once __DIR__ . '/../includes/inward_helper.php';
 require_once __DIR__ . '/../includes/vendor_helper.php';
 require_once __DIR__ . '/../includes/settings.php';
+require_once __DIR__ . '/../includes/letterhead_helper.php';
 
 requireLogin();
 requireAccess('inwards', 'view');
@@ -23,8 +24,12 @@ $canDelete = $isActive && canAccess('inwards', 'delete');
 
 $company = getCompanySettings();
 $companyName = (string) ($company['company_name'] ?? 'Ocean CRM');
-$letterhead = function_exists('getCompanyLetterhead') ? trim(getCompanyLetterhead()) : '';
-$logoPath = $letterhead !== '' ? $letterhead : getCompanyLogo();
+$letterheadHtml = renderCompanyPrintLetterheadHtml([
+    'class' => 'inw-view-letterhead',
+    'img_class' => 'inw-view-letterhead-img',
+]);
+$watermarkHtml = renderCompanyPrintWatermarkHtml(['class' => 'crm-print-watermark']);
+$logoPath = getCompanyLogo();
 
 $vendorName = trim((string) ($row['vendor_name'] ?? ''));
 $vendorPhone = '';
@@ -88,9 +93,9 @@ require_once __DIR__ . '/../includes/header.php';
                 <i class="fa-solid fa-trash"></i> Delete
             </a>
             <?php endif; ?>
-            <button type="button" class="btn-primary" onclick="window.print()">
+            <a href="<?php echo app_url('inwards/print.php?id=' . $id); ?>" class="btn-primary" target="_blank" rel="noopener">
                 <i class="fa-solid fa-print"></i> Print
-            </button>
+            </a>
         </div>
     </div>
 
@@ -99,6 +104,10 @@ require_once __DIR__ . '/../includes/header.php';
     <?php endif; ?>
 
     <div class="inw-view-sheet" id="inwViewSheet">
+        <?php echo $watermarkHtml; ?>
+        <?php if ($letterheadHtml !== ''): ?>
+            <?php echo $letterheadHtml; ?>
+        <?php else: ?>
         <div class="inw-view-brand">
             <?php if ($logoPath): ?>
                 <img src="<?php echo app_url($logoPath); ?>"
@@ -109,6 +118,7 @@ require_once __DIR__ . '/../includes/header.php';
             <?php endif; ?>
             <div class="inw-view-brand-rule"></div>
         </div>
+        <?php endif; ?>
 
         <div class="inw-view-meta">
             <div class="inw-view-col">

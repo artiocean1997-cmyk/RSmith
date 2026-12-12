@@ -50,20 +50,10 @@ function getShareProductStockProductOptions()
 
 function canAccessShareProductStockRecord(array $row)
 {
-    if (!function_exists('isAdmin')) {
-        require_once __DIR__ . '/auth.php';
+    if (!function_exists('canAccessTeamOwnedRecord')) {
+        require_once __DIR__ . '/permission_helper.php';
     }
-    if (isAdmin()) {
-        return true;
-    }
-    if (function_exists('canAccess') && canAccess('share_product_stock', 'all_data')) {
-        return true;
-    }
-    if (function_exists('canAccess') && !canAccess('share_product_stock', 'personal_data')) {
-        return false;
-    }
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
-    return $uid > 0 && (int) ($row['created_by'] ?? 0) === $uid;
+    return canAccessTeamOwnedRecord($row, 'share_product_stock', ['created_by']);
 }
 
 function saveShareProductStock(array $data, $id = 0, $userId = 0)
@@ -192,8 +182,10 @@ function shareProductStockAjaxListJson()
     if (!isAdmin()) {
         if (!canAccess('share_product_stock', 'all_data')) {
             if (canAccess('share_product_stock', 'personal_data')) {
-                $uid = (int) ($_SESSION['user_id'] ?? 0);
-                $where[] = 's.created_by = ' . max(0, $uid);
+                if (!function_exists('teamScopeSql')) {
+                    require_once __DIR__ . '/permission_helper.php';
+                }
+                $where[] = teamScopeSql('s.created_by');
             } else {
                 $where[] = '1=0';
             }

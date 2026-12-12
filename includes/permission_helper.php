@@ -624,28 +624,145 @@ function getUserSubordinateIds($managerId, $conn = null)
 }
 
 /**
- * Data visibility scope for role users (Sales Person etc.).
- * Own created records only (created_by = self). Admin sees all.
+ * Team data scope: current user + all nested subordinates (reports_to tree).
+ * Admin / all_data callers should skip filtering; this is for personal/team views.
  *
  * @return int[]
  */
-function getInquiryScopeUserIds($userId = null)
+function getTeamScopeUserIds($userId = null, $conn = null)
 {
     $uid = $userId !== null ? (int) $userId : (int) ($_SESSION['user_id'] ?? 0);
     if ($uid <= 0) {
         return [];
     }
-    return [$uid];
+    $ids = [$uid];
+    foreach (getUserSubordinateIds($uid, $conn) as $sid) {
+        $sid = (int) $sid;
+        if ($sid > 0) {
+            $ids[] = $sid;
+        }
+    }
+    return array_values(array_unique(array_map('intval', $ids)));
 }
 
 /**
- * Same own-data scope for customers / other modules.
+ * Comma-separated id list for SQL IN (...). Empty → '0'.
+ */
+function sqlUserIdList(array $ids)
+{
+    $clean = [];
+    foreach ($ids as $id) {
+        $id = (int) $id;
+        if ($id > 0) {
+            $clean[$id] = true;
+        }
+    }
+    if ($clean === []) {
+        return '0';
+    }
+    return implode(',', array_map('intval', array_keys($clean)));
+}
+
+/**
+ * Whether an owner user id falls inside the viewer's team scope.
+ */
+function isUserInTeamScope($ownerUserId, $viewerUserId = null)
+{
+    $ownerUserId = (int) $ownerUserId;
+    if ($ownerUserId <= 0) {
+        return false;
+    }
+    return in_array($ownerUserId, getTeamScopeUserIds($viewerUserId), true);
+}
+
+/**
+ * SQL fragment: col IN (self + subordinates).
+ */
+function teamScopeSql($column)
+{
+    $column = trim((string) $column);
+    if ($column === '') {
+        return '1=0';
+    }
+    return $column . ' IN (' . sqlUserIdList(getTeamScopeUserIds()) . ')';
+}
+
+/**
+ * SQL fragment for modules that match created_by OR assign_to (inquiry-style).
+ *
+ * @param string[] $columns
+ */
+function teamScopeSqlAny(array $columns)
+{
+    $parts = [];
+    $list = sqlUserIdList(getTeamScopeUserIds());
+    foreach ($columns as $col) {
+        $col = trim((string) $col);
+        if ($col === '') {
+            continue;
+        }
+        $parts[] = $col . ' IN (' . $list . ')';
+    }
+    if ($parts === []) {
+        return '1=0';
+    }
+    if (count($parts) === 1) {
+        return $parts[0];
+    }
+    return '(' . implode(' OR ', $parts) . ')';
+}
+
+/**
+ * Data visibility scope for inquiry / marketing lists.
+ * Self + child users under reports_to. Admin sees all (caller skips filter).
+ *
+ * @return int[]
+ */
+function getInquiryScopeUserIds($userId = null)
+{
+    return getTeamScopeUserIds($userId);
+}
+
+/**
+ * Same team scope for customers / other modules.
  *
  * @return int[]
  */
 function getOwnDataScopeUserIds($userId = null)
 {
-    return getInquiryScopeUserIds($userId);
+    return getTeamScopeUserIds($userId);
+}
+
+/**
+ * Shared record access: Admin / all_data → yes; else owner in team scope.
+ *
+ * @param string[] $ownerKeys Row keys holding owning user id(s)
+ */
+function canAccessTeamOwnedRecord(array $row, $module, array $ownerKeys = ['created_by'])
+{
+    if (!function_exists('isAdmin')) {
+        require_once __DIR__ . '/auth.php';
+    }
+    if (isAdmin()) {
+        return true;
+    }
+    if (function_exists('canAccess') && canAccess($module, 'all_data')) {
+        return true;
+    }
+    if (function_exists('canAccess') && !canAccess($module, 'personal_data')) {
+        return false;
+    }
+    $scope = getTeamScopeUserIds();
+    if ($scope === []) {
+        return false;
+    }
+    foreach ($ownerKeys as $key) {
+        $oid = (int) ($row[$key] ?? 0);
+        if ($oid > 0 && in_array($oid, $scope, true)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /**
@@ -754,7 +871,7 @@ function fetchStaffUsers($recordStatus = 'active', array $filters = [])
             LEFT JOIN master_designations ds ON ds.id = u.designation_id
             LEFT JOIN users m ON m.id = u.reports_to
             WHERE " . implode(' AND ', $where) . "
-            ORDER BY (u.role_id IS NULL OR u.role_id = 0) DESC, u.full_name ASC";
+            ORDER BY (u.role_id IS NULL OR u.role_id = 0) DESC, u.id DESC";
 
     $rows = [];
     $res = $conn->query($sql);
@@ -790,8 +907,11 @@ function saveStaffUser(array $data, $id = 0)
 {
     ensureRoleTables();
     $id = (int) $id;
-    $username = forceDetailUpper($data['username'] ?? '');
-    $fullName = forceDetailUpper($data['full_name'] ?? '');
+    if (!function_exists('forceDetailLower') || !function_exists('forceNameTitle')) {
+        require_once __DIR__ . '/text_case.php';
+    }
+    $username = forceDetailLower($data['username'] ?? '');
+    $fullName = forceNameTitle($data['full_name'] ?? '');
     $employeeCode = forceDetailUpper($data['employee_code'] ?? '');
     $password = (string) ($data['password'] ?? '');
     $departmentId = (int) ($data['department_id'] ?? 0);
@@ -816,10 +936,7 @@ function saveStaffUser(array $data, $id = 0)
     $stateId = (int) ($data['state_id'] ?? 0);
     $cityId = (int) ($data['city_id'] ?? 0);
     $areaId = (int) ($data['area_id'] ?? 0);
-    $address = trim((string) ($data['address'] ?? ''));
-    if (function_exists('forceDetailUpper') && $address !== '') {
-        // keep address as typed (mixed case allowed)
-    }
+    $address = forceDetailLower($data['address'] ?? '');
     if (mb_strlen($address) > 255) {
         $address = mb_substr($address, 0, 255);
     }
@@ -830,9 +947,9 @@ function saveStaffUser(array $data, $id = 0)
     if (mb_strlen($email) > 150) {
         $email = mb_substr($email, 0, 150);
     }
-    $phone = trim((string) ($data['phone'] ?? ''));
-    if (mb_strlen($phone) > 40) {
-        $phone = mb_substr($phone, 0, 40);
+    $phone = preg_replace('/\D+/', '', (string) ($data['phone'] ?? ''));
+    if (strlen($phone) > 15) {
+        $phone = substr($phone, 0, 15);
     }
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         return ['ok' => false, 'error' => 'Enter a valid email address.'];
@@ -1222,17 +1339,36 @@ function userAjaxListJson()
                 . '</ul></div>';
         }
 
-        $actions = '<div class="actions-cell js-user-actions">';
+        if (!function_exists('crmActionMenuHtml')) {
+            require_once __DIR__ . '/list_filter_ui.php';
+        }
+        $menuItems = '';
         if (!$uIsDeleted) {
-            $actions .= '<a href="' . htmlspecialchars(app_url('users/app_permissions.php?role_id=' . ($uRoleId > 0 ? $uRoleId : 0) . '&user_id=' . $id)) . '" class="action-btn key" title="App Rights / Permission"><i class="fa-solid fa-key"></i></a>';
-            $actions .= '<a href="' . htmlspecialchars(app_url('users/edit.php?id=' . $id)) . '" class="action-btn edit" title="Edit"><i class="fa-solid fa-pen"></i></a>';
+            $menuItems .= crmActionItemLink(
+                app_url('users/app_permissions.php?role_id=' . ($uRoleId > 0 ? $uRoleId : 0) . '&user_id=' . $id),
+                'fa-key',
+                'App Rights'
+            );
+            $menuItems .= crmActionItemLink(app_url('users/edit.php?id=' . $id), 'fa-pen', 'Edit');
             if (!$uIsSelf) {
-                $actions .= '<a href="' . htmlspecialchars(app_url('users/delete.php?id=' . $id)) . '" class="action-btn delete btn-delete" data-name="' . $escName . '" title="Delete"><i class="fa-solid fa-trash"></i></a>';
+                $menuItems .= crmActionItemLink(
+                    app_url('users/delete.php?id=' . $id),
+                    'fa-trash',
+                    'Delete',
+                    'is-danger btn-delete',
+                    'data-name="' . $escName . '"'
+                );
             }
         } else {
-            $actions .= '<a href="' . htmlspecialchars(app_url('users/restore.php?id=' . $id)) . '" class="action-btn restore btn-restore" data-name="' . $escName . '" title="Restore"><i class="fa-solid fa-rotate-left"></i></a>';
+            $menuItems .= crmActionItemLink(
+                app_url('users/restore.php?id=' . $id),
+                'fa-rotate-left',
+                'Restore',
+                'btn-restore',
+                'data-name="' . $escName . '"'
+            );
         }
-        $actions .= '</div>';
+        $actions = crmActionMenuHtml($menuItems);
 
         $data[] = [
             '<span class="crm-sr">0</span>',
@@ -1413,7 +1549,10 @@ function assignEmployeePortalLogin(array $data)
     $userId = (int) ($data['user_id'] ?? 0);
     $employeeId = (int) ($data['employee_id'] ?? 0);
     $roleId = (int) ($data['role_id'] ?? 0);
-    $username = forceDetailUpper($data['username'] ?? '');
+    if (!function_exists('forceDetailLower') || !function_exists('forceNameTitle')) {
+        require_once __DIR__ . '/text_case.php';
+    }
+    $username = forceDetailLower($data['username'] ?? '');
     $password = (string) ($data['password'] ?? '');
     if (!function_exists('dbNormalizeRecordStatus')) {
         require_once __DIR__ . '/dbsync.php';
@@ -1434,7 +1573,7 @@ function assignEmployeePortalLogin(array $data)
     if (!$emp || !dbIsStatusActive($emp['status'] ?? 0)) {
         return ['ok' => false, 'error' => 'Employee not found or inactive.'];
     }
-    $fullName = forceDetailUpper($emp['employee_name'] ?? '');
+    $fullName = forceNameTitle($emp['employee_name'] ?? '');
     $departmentId = (int) ($emp['department_id'] ?? 0);
     $deptBind = $departmentId > 0 ? $departmentId : 0;
 

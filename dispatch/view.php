@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
 require_once __DIR__ . '/../includes/dispatch_helper.php';
 require_once __DIR__ . '/../includes/settings.php';
+require_once __DIR__ . '/../includes/letterhead_helper.php';
 require_once __DIR__ . '/../includes/sales_order_helper.php';
 
 requireLogin();
@@ -28,6 +29,11 @@ $canEdit = $isActive && canAccess('dispatch', 'edit') && empty($ctx['is_full']);
 $logoPath = getCompanyLogo();
 $company = getCompanySettings();
 $companyName = (string) ($company['company_name'] ?? '');
+$letterheadHtml = renderCompanyPrintLetterheadHtml([
+    'class' => 'dsp-view-letterhead',
+    'img_class' => 'dsp-view-letterhead-img',
+]);
+$watermarkHtml = renderCompanyPrintWatermarkHtml(['class' => 'crm-print-watermark']);
 
 function dspVal($v)
 {
@@ -112,13 +118,17 @@ require_once __DIR__ . '/../includes/header.php';
                 <i class="fa-solid fa-trash"></i> Delete
             </a>
             <?php endif; ?>
-            <button type="button" class="btn-primary" onclick="window.print()">
+            <a href="<?php echo app_url('dispatch/print.php?id=' . $id); ?>" class="btn-primary" target="_blank" rel="noopener">
                 <i class="fa-solid fa-print"></i> Print
-            </button>
+            </a>
         </div>
     </div>
 
     <div class="dsp-view-sheet" id="dspViewSheet">
+        <?php echo $watermarkHtml; ?>
+        <?php if ($letterheadHtml !== ''): ?>
+            <?php echo $letterheadHtml; ?>
+        <?php else: ?>
         <div class="dsp-view-brand">
             <?php if ($logoPath): ?>
                 <img src="<?php echo app_url($logoPath); ?>" alt="<?php echo htmlspecialchars($companyName !== '' ? $companyName : 'Logo'); ?>" class="dsp-view-logo">
@@ -126,6 +136,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="dsp-view-company"><?php echo htmlspecialchars($companyName); ?></div>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
 
         <h1 class="dsp-view-title">Dispatch</h1>
 
