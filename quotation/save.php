@@ -16,7 +16,7 @@ $id = (int) ($_POST['id'] ?? 0);
 if ($id > 0) {
     requireAccess('quotation', 'edit');
     $existing = getQuotationRow($id);
-    if (!$existing || !canAccessQuotationRecord($existing) || !dbIsStatusActive($existing['status'] ?? 0)) {
+    if (!$existing || !canAccessQuotationRecord($existing) || !dbIsStatusActive($existing['status'] ?? 0) || isQuotationExpired($existing)) {
         header('Location: ' . app_url('quotation/index.php'));
         exit;
     }

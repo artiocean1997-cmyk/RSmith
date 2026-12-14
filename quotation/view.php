@@ -25,8 +25,9 @@ if (!$row || !canAccessQuotationRecord($row)) {
 }
 
 $isActive = dbIsStatusActive($row['status'] ?? 0);
-$canEdit = $isActive && canAccess('quotation', 'edit');
-$canAddOrder = $isActive && canAccess('sales_orders', 'add')
+$isExpired = isQuotationExpired($row);
+$canEdit = $isActive && !$isExpired && canAccess('quotation', 'edit');
+$canAddOrder = $isActive && !$isExpired && canAccess('sales_orders', 'add')
     && !(function_exists('isProductionRole') && isProductionRole());
 $items = getQuotationItems($id);
 $inqNo = '';

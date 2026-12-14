@@ -901,17 +901,25 @@ function crmDocumentPdfPublicUrl($absPath)
 }
 
 /**
- * Redirect browser to the uploaded PDF file (not streamed via print.php).
+ * Redirect browser to the in-app PDF viewer (Company Settings favicon applies).
+ * Raw /uploads/pdf/… URLs cannot set a custom tab icon in most browsers.
  */
 function crmRedirectToStoredPdf($absPath)
 {
-    $url = crmDocumentPdfPublicUrl($absPath);
-    if ($url === '') {
+    $rel = crmDocumentPdfRelPath($absPath);
+    if ($rel === '' || !is_file($absPath)) {
         http_response_code(404);
         header('Content-Type: text/plain; charset=utf-8');
         echo 'PDF not found.';
         exit;
     }
+    $viewer = function_exists('app_url')
+        ? app_url('pdf_view.php')
+        : '/pdf_view.php';
+    $url = $viewer
+        . (strpos($viewer, '?') === false ? '?' : '&')
+        . 'f=' . rawurlencode($rel)
+        . '&v=' . (string) (@filemtime($absPath) ?: time());
     header('Location: ' . $url);
     exit;
 }

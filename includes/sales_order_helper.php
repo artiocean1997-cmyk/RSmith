@@ -620,6 +620,15 @@ function saveSalesOrder(array $data, $id = 0, $userId = 0)
 
     $inquiryId = (int) ($data['inquiry_id'] ?? 0);
     $quotationId = (int) ($data['quotation_id'] ?? 0);
+    if (!$isUpdate && $quotationId > 0) {
+        if (!function_exists('getQuotationRow')) {
+            require_once __DIR__ . '/quotation_helper.php';
+        }
+        $quotCheck = getQuotationRow($quotationId);
+        if ($quotCheck && function_exists('isQuotationExpired') && isQuotationExpired($quotCheck)) {
+            return ['ok' => false, 'error' => 'This quotation has expired. Convert to Order is not allowed.', 'id' => 0];
+        }
+    }
     // Status is system-managed (Pending on create; workflow actions change it later).
     $salesStatusId = 0;
     if ($id > 0) {

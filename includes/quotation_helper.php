@@ -487,6 +487,25 @@ function canAccessQuotationRecord(array $row)
     return canAccessTeamOwnedRecord($row, 'quotation', ['created_by']);
 }
 
+/**
+ * True when quotation expiry_date is set and is before today (expired).
+ * Empty expiry = not expired.
+ *
+ * @param array|string|null $rowOrDate Quotation row or Y-m-d expiry string
+ */
+function isQuotationExpired($rowOrDate)
+{
+    if (is_array($rowOrDate)) {
+        $expiry = trim((string) ($rowOrDate['expiry_date'] ?? ''));
+    } else {
+        $expiry = trim((string) $rowOrDate);
+    }
+    if ($expiry === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $expiry)) {
+        return false;
+    }
+    return $expiry < date('Y-m-d');
+}
+
 function saveQuotation(array $data, $id = 0, $userId = 0)
 {
     $conn = getDBConnection();
@@ -830,8 +849,9 @@ function quotationAjaxListJson()
             $delUrl = app_url('quotation/delete.php?id=' . $id);
             $escLabel = htmlspecialchars((string) $label);
 
+            $isExpired = isQuotationExpired($row);
             $menuItems = '';
-            if ($isActive) {
+            if ($isActive && !$isExpired) {
                 if ($canEdit) {
                     $menuItems .= '<a href="' . htmlspecialchars($editUrl) . '" class="crm-action-item" role="menuitem">'
                         . '<i class="fa-solid fa-pen"></i><span>Edit</span></a>';
@@ -841,7 +861,7 @@ function quotationAjaxListJson()
                 $menuItems .= '<a href="' . htmlspecialchars($viewUrl) . '" class="crm-action-item" role="menuitem">'
                     . '<i class="fa-solid fa-eye"></i><span>View</span></a>';
             }
-            if ($isActive && $canAddOrder) {
+            if ($isActive && !$isExpired && $canAddOrder) {
                 $orderUrl = app_url('sales_orders/add.php?quotation_id=' . $id);
                 $menuItems .= '<a href="' . htmlspecialchars($orderUrl) . '" class="crm-action-item" role="menuitem">'
                     . '<i class="fa-solid fa-cart-plus"></i><span>Convert to Order</span></a>';

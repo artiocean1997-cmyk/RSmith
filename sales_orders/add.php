@@ -56,6 +56,11 @@ $salesOrderItems = [];
 $quotId = (int) $row['quotation_id'];
 if ($quotId > 0 && function_exists('getQuotationRow')) {
     $quot = getQuotationRow($quotId);
+    if ($quot && function_exists('isQuotationExpired') && isQuotationExpired($quot)) {
+        $_SESSION['sales_order_form_error'] = 'This quotation has expired. Convert to Order is not allowed.';
+        header('Location: ' . app_url('quotation/view.php?id=' . $quotId));
+        exit;
+    }
     if ($quot && dbIsStatusActive($quot['status'] ?? 0)) {
         $row['quotation_id'] = $quotId;
         $row['inquiry_id'] = (int) ($quot['inquiry_id'] ?? 0);

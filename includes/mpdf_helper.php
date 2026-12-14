@@ -245,17 +245,13 @@ function crmMpdfApplyLetterhead(\Mpdf\Mpdf $mpdf, $resolved = null)
 
     $hasFooterImg = !empty($lh['footer_path']) && is_file((string) $lh['footer_path']);
 
-    // Full uploaded letterhead PDF as page background (header + footer on every page)
+    // Full uploaded letterhead PDF as page background (header + footer on every page).
+    // Use ONLY SetDocTemplate — ImportPage+SetPageTemplate on top of it stamped the
+    // letterhead (and its watermark) twice, most visible on sparse last pages.
     if ($mode === 'pdf_template' && !empty($lh['path']) && is_file((string) $lh['path'])) {
         try {
             $mpdf->SetDocTemplate((string) $lh['path'], 1);
-            $pageCount = $mpdf->SetSourceFile((string) $lh['path']);
-            if ($pageCount >= 1) {
-                $tplId = $mpdf->ImportPage(1);
-                $mpdf->SetPageTemplate($tplId);
-                $lh['tpl'] = $tplId;
-                return $lh;
-            }
+            return $lh;
         } catch (Throwable $e) {
             // fall through to image header/footer
             $mode = ($hasFooterImg && !empty($lh['header_path'])) ? 'image_header_footer' : 'image_header';
@@ -516,12 +512,14 @@ function crmMpdfOutputHtml($html, $filename = 'document.pdf', array $opts = [])
     ]);
 
     if ($useLetterhead && $mode !== 'none') {
-        crmMpdfApplyLetterhead($mpdf, $lh);
+        $lh = crmMpdfApplyLetterhead($mpdf, $lh);
+        $mode = (string) ($lh['mode'] ?? $mode);
     }
 
-    // Company logo watermark behind document content (letterhead PDF alone often gets covered)
+    // Soft logo watermark for header-image letterhead only.
+    // Full PDF letterhead already includes its own watermark — applying again doubles it.
     $wantWm = !array_key_exists('watermark', $opts) || !empty($opts['watermark']);
-    if ($wantWm && $useLetterhead) {
+    if ($wantWm && $useLetterhead && $mode !== 'pdf_template' && $mode !== 'none') {
         crmMpdfApplyLogoWatermark($mpdf);
     }
 

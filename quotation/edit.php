@@ -19,7 +19,7 @@ if ($id <= 0) {
 }
 
 $row = getQuotationRow($id);
-if (!$row || !canAccessQuotationRecord($row) || !dbIsStatusActive($row['status'] ?? 0)) {
+if (!$row || !canAccessQuotationRecord($row) || !dbIsStatusActive($row['status'] ?? 0) || isQuotationExpired($row)) {
     header('Location: ' . app_url('quotation/index.php'));
     exit;
 }
