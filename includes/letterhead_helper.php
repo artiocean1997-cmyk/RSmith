@@ -8,6 +8,37 @@ if (!function_exists('getCompanyLetterhead')) {
 }
 
 /**
+ * True when PHP exec() is available (not disabled on shared hosts).
+ */
+function letterheadCanExec()
+{
+    if (!function_exists('exec')) {
+        return false;
+    }
+    $disabled = array_map('trim', explode(',', (string) ini_get('disable_functions')));
+    return !in_array('exec', $disabled, true);
+}
+
+/**
+ * Run a shell command via exec when allowed; otherwise return false.
+ *
+ * @param string $cmd
+ * @param array|null $outLines
+ * @param int|null $code
+ * @return bool
+ */
+function letterheadSafeExec($cmd, &$outLines = null, &$code = null)
+{
+    $outLines = [];
+    $code = 1;
+    if (!letterheadCanExec()) {
+        return false;
+    }
+    @exec($cmd, $outLines, $code);
+    return true;
+}
+
+/**
  * Absolute filesystem path for a project-relative asset, or ''.
  */
 function letterheadAbsPath($rel)
@@ -116,13 +147,17 @@ function ensureCompanyLetterheadBanner($force = false, $pdfRelOverride = null)
         }
     }
     $script = $root . '/tools/letterhead_raster/raster.js';
-    if ($node === '' || !is_file($script)) {
+    if ($node === '' || !is_file($script) || !letterheadCanExec()) {
         return is_file($bannerAbs) ? $bannerRel : '';
     }
 
     // Scan top of page and trim whitespace so print header has no huge blank gap
     $cmd = '"' . $node . '" "' . $script . '" "' . $pdfAbs . '" "' . $bannerAbs . '" 0.40';
-    @exec($cmd, $outLines, $code);
+    $outLines = [];
+    $code = 1;
+    if (!letterheadSafeExec($cmd, $outLines, $code)) {
+        return is_file($bannerAbs) ? $bannerRel : '';
+    }
 
     if ($code !== 0 || !is_file($bannerAbs) || filesize($bannerAbs) < 2000) {
         return is_file($bannerAbs) && filesize($bannerAbs) > 2000 ? $bannerRel : '';
@@ -343,12 +378,16 @@ function ensureCompanyLetterheadFooterBanner($force = false, $pdfRelOverride = n
         }
     }
     $script = $root . '/tools/letterhead_raster/footer_raster.js';
-    if ($node === '' || !is_file($script)) {
+    if ($node === '' || !is_file($script) || !letterheadCanExec()) {
         return is_file($footerAbs) ? $footerRel : '';
     }
 
     $cmd = '"' . $node . '" "' . $script . '" "' . $pdfAbs . '" "' . $footerAbs . '" 0.20';
-    @exec($cmd, $outLines, $code);
+    $outLines = [];
+    $code = 1;
+    if (!letterheadSafeExec($cmd, $outLines, $code)) {
+        return is_file($footerAbs) ? $footerRel : '';
+    }
 
     if ($code !== 0 || !is_file($footerAbs) || filesize($footerAbs) < 2000) {
         return is_file($footerAbs) && filesize($footerAbs) > 2000 ? $footerRel : '';
