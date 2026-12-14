@@ -48,6 +48,10 @@ assets/uploads/*
 assets/uploads/mpdf_tmp/*
 !assets/uploads/mpdf_tmp/.gitkeep
 
+# Project uploads (products, PDF docs, etc.) — keep folder, ignore contents
+/uploads/*
+!/uploads/.gitkeep
+
 # Composer / vendor
 /vendor/
 # composer.lock is tracked for reproducible installs
