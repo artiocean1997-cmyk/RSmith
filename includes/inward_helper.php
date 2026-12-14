@@ -539,7 +539,8 @@ function inwardAjaxListJson()
 {
     $conn = getDBConnection();
     ensureInwardTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = canAccess('inwards', 'delete');
     if (!$canDelete && $recordStatus !== 'active') {
@@ -563,6 +564,7 @@ function inwardAjaxListJson()
             }
         }
     }
+    $whereBase = $where;
     if ($q !== '') {
         $like = $conn->real_escape_string('%' . $q . '%');
         $where[] = "(i.inward_no LIKE '{$like}' OR i.vendor_name LIKE '{$like}')";
@@ -570,12 +572,18 @@ function inwardAjaxListJson()
     if ($where === []) {
         $where[] = '1=1';
     }
-    $res = $conn->query(
-        "SELECT i.*, (SELECT COUNT(*) FROM inward_items x WHERE x.inward_id = i.id) AS item_count
-         FROM inwards i WHERE " . implode(' AND ', $where) . ' ORDER BY i.id DESC LIMIT 1000'
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'i.*, (SELECT COUNT(*) FROM inward_items x WHERE x.inward_id = i.id) AS item_count',
+        'inwards i WHERE ' . $whereSql,
+        'i.id DESC',
+        $dt,
+        'inwards i WHERE ' . $whereBaseSql
     );
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -590,11 +598,11 @@ function inwardAjaxListJson()
                 'activate_url' => app_url('inwards/restore.php?id=' . $id),
                 'deactivate_url' => app_url('inwards/delete.php?id=' . $id),
             ]);
-            $dt = (string) ($row['inward_date'] ?? '');
+            $inwardDate = (string) ($row['inward_date'] ?? '');
             $data[] = [
                 '<span class="crm-sr">' . ($sr++) . '</span>',
                 '<span class="code-badge">' . htmlspecialchars($label) . '</span>',
-                htmlspecialchars($dt !== '' ? date('d-m-Y', strtotime($dt)) : '—'),
+                htmlspecialchars($inwardDate !== '' ? date('d-m-Y', strtotime($inwardDate)) : '—'),
                 htmlspecialchars((string) ($row['vendor_name'] ?? '—')),
                 '<span class="crm-badge">' . (int) ($row['item_count'] ?? 0) . '</span>',
                 $recordStatusCell,
@@ -602,7 +610,7 @@ function inwardAjaxListJson()
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 function _inwardActionMenu($id, $label, $isActive, $canDelete)

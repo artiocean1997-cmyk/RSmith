@@ -28,16 +28,16 @@
     --font-ui: "Manrope", "Segoe UI", system-ui, -apple-system, sans-serif;
     --font-input: "Manrope", "Segoe UI", system-ui, sans-serif;
     /* Global type scale — used across list / form / view modules */
-    --fs-base: 16px;
-    --fs-sm: 14.5px;
-    --fs-md: 15.5px;
-    --fs-lg: 17px;
-    --fs-page-title: 22px;
-    --fs-label: 13.5px;
-    --fs-table-head: 12.5px;
-    --fs-table-cell: 14.5px;
-    --fs-view-label: 12px;
-    --fs-view-value: 14.5px;
+    --fs-base: 20px;
+    --fs-sm: 18.5px;
+    --fs-md: 19.5px;
+    --fs-lg: 21px;
+    --fs-page-title: 27px;
+    --fs-label: 17.5px;
+    --fs-table-head: 16.5px;
+    --fs-table-cell: 18.5px;
+    --fs-view-label: 16px;
+    --fs-view-value: 18.5px;
 }
 
 * {
@@ -625,6 +625,37 @@ a.ind-kpi:hover {
     color: #9ca3af;
 }
 .ind-kpi.is-primary .ind-kpi-hint { color: rgba(255, 255, 255, 0.75); }
+
+.ind-followups-card {
+    margin-bottom: 12px;
+}
+.ind-followups-head-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.ind-fu-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 750;
+    background: #fff7ed;
+    color: #c2410c;
+    border: 1px solid rgba(234, 94, 32, 0.22);
+}
+.ind-fu-pill.is-overdue {
+    background: #fef2f2;
+    color: #b91c1c;
+    border-color: rgba(185, 28, 28, 0.22);
+    text-decoration: none;
+}
+.ind-fu-date {
+    color: #b91c1c;
+    white-space: nowrap;
+}
 
 .ind-mid {
     display: grid;
@@ -2931,6 +2962,7 @@ textarea.is-synced-addr {
     font-weight: 700;
     font-size: 13.5px;
     line-height: 1.3;
+    white-space: nowrap;
 }
 
 .pdf-links { white-space: nowrap; }
@@ -6505,6 +6537,31 @@ label .req,
     margin-top: 4px;
 }
 
+.master-form .master-file-preview {
+    margin-top: 10px;
+}
+.master-form .master-file-preview.is-empty {
+    display: none;
+}
+.master-form .master-file-preview-link {
+    display: inline-block;
+    line-height: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+.master-form .master-file-preview-img {
+    display: block;
+    width: 140px;
+    height: 140px;
+    object-fit: cover;
+}
+.master-form .master-file-preview-name {
+    display: block;
+    margin-top: 6px;
+}
+
 /* Expense subcategory list — employee chips */
 .exp-emp-stack {
     display: flex;
@@ -7005,7 +7062,7 @@ body.confirm-modal-open {
     margin: 0 2px;
     border-radius: 10px;
     color: #64748b;
-    font-size: 15.5px;
+    font-size: var(--fs-md);
     font-weight: 600;
     line-height: 1.25;
     transition: background 0.15s, color 0.15s, box-shadow 0.15s;
@@ -7278,7 +7335,7 @@ body.confirm-modal-open {
     border-radius: 10px;
     padding: 6px 8px;
     margin: 1px 0;
-    font-size: 13.5px;
+    font-size: 14.5px;
 }
 
 .app-sidebar--styled .sidebar-sublink i {
@@ -7659,7 +7716,7 @@ body.confirm-modal-open {
 }
 
 .sidebar-sublink {
-    font-size: 13.5px;
+    font-size: 14.5px;
     padding: 6px 8px;
 }
 
@@ -7859,7 +7916,7 @@ select.select2-hidden-accessible {
 }
 
 .select2-container--default .select2-results__option {
-    font-size: 13.5px;
+    font-size: var(--fs-label);
     font-weight: 500;
     padding: 9px 12px;
     border-radius: 8px;
@@ -13647,6 +13704,50 @@ body.co-about-open { overflow: hidden; }
     border-spacing: 0 !important;
     margin: 0 !important;
 }
+/* DataTables scrollX clones thead — fully hide body clone (no second header row) */
+div.dataTables_scrollBody > table > thead,
+div.dataTables_scrollBody > table > thead > tr {
+    height: 0 !important;
+    max-height: 0 !important;
+    line-height: 0 !important;
+    border: none !important;
+}
+div.dataTables_scrollBody > table > thead > tr > th,
+div.dataTables_scrollBody > table > thead > tr > td {
+    height: 0 !important;
+    max-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    line-height: 0 !important;
+    font-size: 0 !important;
+    color: transparent !important;
+    overflow: hidden !important;
+    visibility: hidden !important;
+    background: transparent !important;
+    background-image: none !important;
+}
+div.dataTables_scrollBody > table > thead .sorting,
+div.dataTables_scrollBody > table > thead .sorting_asc,
+div.dataTables_scrollBody > table > thead .sorting_desc,
+div.dataTables_scrollBody > table > thead .sorting_asc_disabled,
+div.dataTables_scrollBody > table > thead .sorting_desc_disabled {
+    background-image: none !important;
+    cursor: default !important;
+}
+div.dataTables_scrollBody > table > thead .sorting:before,
+div.dataTables_scrollBody > table > thead .sorting:after,
+div.dataTables_scrollBody > table > thead .sorting_asc:before,
+div.dataTables_scrollBody > table > thead .sorting_asc:after,
+div.dataTables_scrollBody > table > thead .sorting_desc:before,
+div.dataTables_scrollBody > table > thead .sorting_desc:after,
+div.dataTables_scrollBody > table > thead th:before,
+div.dataTables_scrollBody > table > thead th:after {
+    display: none !important;
+    content: none !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+}
 /* Kill DataTables sorted-column tint that looks like a broken cell bg */
 table.dataTable tbody tr td.sorting_1,
 table.dataTable tbody tr td.sorting_2,
@@ -13783,12 +13884,45 @@ table.dataTable.display tbody tr:hover td.sorting_1,
     box-shadow: none !important;
 }
 .crm-dt-wrap {
-    overflow: visible;
+    overflow-x: auto;
+    overflow-y: visible;
     width: 100%;
+    -webkit-overflow-scrolling: touch;
+}
+.crm-dt-shell .dataTables_scroll {
+    clear: both;
+}
+.crm-dt-shell .dataTables_scrollHead {
+    overflow: hidden !important;
+}
+.crm-dt-shell .dataTables_scrollHeadInner {
+    width: 100% !important;
+}
+.crm-dt-shell .dataTables_scrollHead,
+.crm-dt-shell .dataTables_scrollBody {
+    width: 100% !important;
+}
+.crm-dt-shell .dataTables_scrollBody {
+    overflow-x: auto !important;
+    overflow-y: auto !important;
+}
+/* Single-line sortable headers (label + arrows stay on one row) */
+.crm-dt-shell .dataTables_scrollHead table.crm-dt-table thead th,
+.crm-dt-table thead th {
+    white-space: nowrap !important;
+}
+table.dataTable thead > tr > th.sorting,
+table.dataTable thead > tr > th.sorting_asc,
+table.dataTable thead > tr > th.sorting_desc,
+table.dataTable thead > tr > th.sorting_asc_disabled,
+table.dataTable thead > tr > th.sorting_desc_disabled {
+    padding-right: 26px !important;
+    background-position: right 8px center !important;
 }
 .crm-dt-shell .crm-dt-table {
-    table-layout: fixed;
+    table-layout: auto;
     width: 100% !important;
+    min-width: 960px;
 }
 .crm-dt-shell .crm-dt-table.crm-dt-products {
     table-layout: auto;
@@ -13825,15 +13959,18 @@ table.dataTable.display tbody tr:hover td.sorting_1,
     text-transform: uppercase;
     font-weight: 800 !important;
     border-bottom: 1px solid #e2e8f0 !important;
-    padding: 10px 10px !important;
-    white-space: nowrap;
+    padding: 10px 12px !important;
+    white-space: nowrap !important;
+    overflow: hidden;
     vertical-align: middle;
     text-align: left !important;
+    line-height: 1.35 !important;
 }
 .crm-dt-table thead th:first-child {
     padding-left: 14px !important;
     text-align: center !important;
     width: 56px;
+    min-width: 52px;
 }
 .crm-dt-table thead th:last-child {
     padding-right: 14px !important;
@@ -13841,19 +13978,24 @@ table.dataTable.display tbody tr:hover td.sorting_1,
 }
 .crm-dt-table thead th.sorting,
 .crm-dt-table thead th.sorting_asc,
-.crm-dt-table thead th.sorting_desc {
+.crm-dt-table thead th.sorting_desc,
+.crm-dt-table thead th.sorting_asc_disabled,
+.crm-dt-table thead th.sorting_desc_disabled {
     cursor: pointer;
+    padding-right: 26px !important;
+    background-position: right 8px center !important;
 }
 .crm-dt-table tbody td {
     font-size: var(--fs-table-cell);
     color: #1e293b;
-    padding: 8px 10px !important;
+    padding: 8px 12px !important;
     border-bottom: 1px solid #eef2f7 !important;
     vertical-align: middle !important;
     background: #fff;
     transition: background-color .15s ease;
-    white-space: normal;
-    word-break: break-word;
+    white-space: nowrap;
+    word-break: normal;
+    overflow-wrap: normal;
     text-align: left !important;
 }
 .crm-dt-table tbody td:first-child {
@@ -13872,7 +14014,16 @@ table.dataTable.display tbody tr:hover td.sorting_1,
 .crm-dt-table .crm-col-customer,
 .crm-dt-table .crm-col-company,
 .crm-dt-table .crm-col-location {
-    overflow: hidden;
+    overflow: visible;
+}
+.crm-dt-table .crm-col-customer,
+.crm-dt-table .crm-col-company,
+.crm-dt-table .crm-col-location,
+.crm-dt-table td.crm-col-wrap {
+    white-space: normal;
+    word-break: break-word;
+    min-width: 120px;
+    max-width: 220px;
 }
 .crm-dt-table .crm-col-date,
 .crm-dt-table .crm-col-phone,
@@ -14291,7 +14442,8 @@ table.dataTable.display tbody tr:hover td.sorting_1,
     display: none !important;
 }
 .table-wrap.crm-dt-wrap {
-    overflow: visible;
+    overflow-x: auto;
+    overflow-y: visible;
 }
 .crm-action-dropdown > li {
     margin: 0;
@@ -14716,9 +14868,10 @@ table.dataTable.display tbody tr:hover td.sorting_1,
     font-weight: 700;
 }
 
-/* Narrow screens only: allow scroll as fallback */
+/* Keep list tables scrollable on narrower viewports */
 @media (max-width: 1100px) {
-    .crm-dt-wrap {
+    .crm-dt-wrap,
+    .table-wrap.crm-dt-wrap {
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
     }
@@ -16121,6 +16274,26 @@ body.confirm-modal-open .select2-container--open {
     color: #64748b;
     font-size: 11px;
 }
+.perm-group-all-cell {
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.perm-group-select-all {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    margin: 0;
+    font-weight: 700;
+    color: #0f172a;
+    user-select: none;
+}
+.perm-group-select-all-text {
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
 .perm-mod-cell--sub {
     padding-left: 18px;
 }
@@ -16163,7 +16336,8 @@ body.confirm-modal-open .select2-container--open {
 /* Large custom accessible checkbox (22x22) */
 .perm-matrix-table input[type="checkbox"].perm-check,
 .perm-matrix-table input[type="checkbox"].perm-col-all,
-.perm-matrix-table input[type="checkbox"].perm-row-all {
+.perm-matrix-table input[type="checkbox"].perm-row-all,
+.perm-matrix-table input[type="checkbox"].perm-group-all {
     -webkit-appearance: none;
     appearance: none;
     width: 22px;
@@ -16183,7 +16357,8 @@ body.confirm-modal-open .select2-container--open {
 }
 
 .perm-matrix-table input[type="checkbox"].perm-col-all,
-.perm-matrix-table input[type="checkbox"].perm-row-all {
+.perm-matrix-table input[type="checkbox"].perm-row-all,
+.perm-matrix-table input[type="checkbox"].perm-group-all {
     width: 20px;
     height: 20px;
     min-width: 20px;
@@ -16192,7 +16367,8 @@ body.confirm-modal-open .select2-container--open {
 
 .perm-matrix-table input[type="checkbox"].perm-check:hover,
 .perm-matrix-table input[type="checkbox"].perm-col-all:hover,
-.perm-matrix-table input[type="checkbox"].perm-row-all:hover {
+.perm-matrix-table input[type="checkbox"].perm-row-all:hover,
+.perm-matrix-table input[type="checkbox"].perm-group-all:hover {
     border-color: var(--brand);
     box-shadow: 0 0 0 4px rgba(var(--brand-rgb), 0.14);
     transform: translateY(-1px);
@@ -16200,7 +16376,8 @@ body.confirm-modal-open .select2-container--open {
 
 .perm-matrix-table input[type="checkbox"].perm-check::before,
 .perm-matrix-table input[type="checkbox"].perm-col-all::before,
-.perm-matrix-table input[type="checkbox"].perm-row-all::before {
+.perm-matrix-table input[type="checkbox"].perm-row-all::before,
+.perm-matrix-table input[type="checkbox"].perm-group-all::before {
     content: "";
     width: 6px;
     height: 11px;
@@ -16213,7 +16390,8 @@ body.confirm-modal-open .select2-container--open {
 
 .perm-matrix-table input[type="checkbox"].perm-check:checked,
 .perm-matrix-table input[type="checkbox"].perm-col-all:checked,
-.perm-matrix-table input[type="checkbox"].perm-row-all:checked {
+.perm-matrix-table input[type="checkbox"].perm-row-all:checked,
+.perm-matrix-table input[type="checkbox"].perm-group-all:checked {
     border-color: #d97706;
     background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
     box-shadow: 0 3px 8px rgba(217, 119, 6, 0.28);
@@ -16221,7 +16399,8 @@ body.confirm-modal-open .select2-container--open {
 
 .perm-matrix-table input[type="checkbox"].perm-check:checked::before,
 .perm-matrix-table input[type="checkbox"].perm-col-all:checked::before,
-.perm-matrix-table input[type="checkbox"].perm-row-all:checked::before {
+.perm-matrix-table input[type="checkbox"].perm-row-all:checked::before,
+.perm-matrix-table input[type="checkbox"].perm-group-all:checked::before {
     transform: rotate(45deg) scale(1);
 }
 
@@ -16240,7 +16419,8 @@ body.confirm-modal-open .select2-container--open {
     box-shadow: 0 3px 8px rgba(37, 99, 235, 0.28);
 }
 
-.perm-matrix-table input[type="checkbox"].perm-row-all:checked {
+.perm-matrix-table input[type="checkbox"].perm-row-all:checked,
+.perm-matrix-table input[type="checkbox"].perm-group-all:checked {
     border-color: #0f766e;
     background: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%);
     box-shadow: 0 3px 8px rgba(15, 118, 110, 0.25);
@@ -17285,36 +17465,71 @@ body.quo-print-page .quo-footer { display: none; }
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    min-width: 1080px;
+    min-width: 960px;
 }
 .quo-items-table th {
-    padding: 12px 14px !important;
+    padding: 12px 12px !important;
     font-size: 11.5px !important;
     letter-spacing: 0.03em;
     white-space: nowrap;
 }
 .quo-items-table td {
-    padding: 12px 14px !important;
+    padding: 10px 12px !important;
     vertical-align: middle;
 }
+/* Default CGST/SGST (Gujarat) */
 .quo-items-table .quo-th-product,
 .quo-items-table .quo-td-product { width: 26%; }
 .quo-items-table .quo-th-hsn,
-.quo-items-table .quo-td-hsn { width: 9%; }
+.quo-items-table .quo-td-hsn { width: 8%; }
 .quo-items-table .quo-th-unit,
-.quo-items-table .quo-td-unit { width: 7%; }
+.quo-items-table .quo-td-unit { width: 6%; }
 .quo-items-table .quo-th-qty,
-.quo-items-table .quo-td-qty { width: 8%; }
+.quo-items-table .quo-td-qty { width: 6%; }
 .quo-items-table .quo-th-rate,
-.quo-items-table .quo-td-rate { width: 11%; }
+.quo-items-table .quo-td-rate { width: 10%; }
 .quo-items-table .quo-th-gst,
-.quo-items-table .quo-td-gst { width: 8%; }
+.quo-items-table .quo-td-gst { width: 6%; }
+.quo-items-table .quo-th-cgst,
+.quo-items-table .quo-td-cgst,
+.quo-items-table .quo-th-sgst,
+.quo-items-table .quo-td-sgst,
+.quo-items-table .quo-th-igst,
+.quo-items-table .quo-td-igst { width: 9%; }
 .quo-items-table .quo-th-tax,
-.quo-items-table .quo-td-tax { width: 11%; }
+.quo-items-table .quo-td-tax { width: 0; }
 .quo-items-table .quo-th-amount,
-.quo-items-table .quo-td-amount { width: 12%; }
+.quo-items-table .quo-td-amount { width: 11%; }
 .quo-items-table .quo-th-action,
-.quo-items-table .quo-td-action { width: 56px; text-align: center; }
+.quo-items-table .quo-td-action { width: 52px; text-align: center; }
+/* IGST (other India states) */
+.quo-items-table.is-gst-igst {
+    min-width: 920px;
+}
+.quo-items-table.is-gst-igst .quo-th-product,
+.quo-items-table.is-gst-igst .quo-td-product { width: 32%; }
+.quo-items-table.is-gst-igst .quo-th-rate,
+.quo-items-table.is-gst-igst .quo-td-rate { width: 12%; }
+.quo-items-table.is-gst-igst .quo-th-igst,
+.quo-items-table.is-gst-igst .quo-td-igst { width: 12%; }
+.quo-items-table.is-gst-igst .quo-th-amount,
+.quo-items-table.is-gst-igst .quo-td-amount { width: 13%; }
+/* Non-India / GST hidden */
+.quo-items-table.is-gst-off {
+    min-width: 820px;
+}
+.quo-items-table.is-gst-off .quo-th-product,
+.quo-items-table.is-gst-off .quo-td-product { width: 42%; }
+.quo-items-table.is-gst-off .quo-th-hsn,
+.quo-items-table.is-gst-off .quo-td-hsn { width: 11%; }
+.quo-items-table.is-gst-off .quo-th-unit,
+.quo-items-table.is-gst-off .quo-td-unit { width: 8%; }
+.quo-items-table.is-gst-off .quo-th-qty,
+.quo-items-table.is-gst-off .quo-td-qty { width: 8%; }
+.quo-items-table.is-gst-off .quo-th-rate,
+.quo-items-table.is-gst-off .quo-td-rate { width: 14%; }
+.quo-items-table.is-gst-off .quo-th-amount,
+.quo-items-table.is-gst-off .quo-td-amount { width: 14%; }
 .quo-items-table .quo-item-row:hover td {
     background: #fffaf3;
 }
@@ -17325,11 +17540,14 @@ body.quo-print-page .quo-footer { display: none; }
     line-height: 1.4;
     color: #0f172a;
     word-break: break-word;
+    overflow-wrap: anywhere;
     padding-right: 4px;
 }
 .quo-items-table .form-control {
     width: 100%;
     min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
     height: 38px;
     padding: 6px 10px;
     font-size: 13.5px;
@@ -17345,9 +17563,47 @@ body.quo-print-page .quo-footer { display: none; }
 .quo-items-table .quo-qty,
 .quo-items-table .quo-rate,
 .quo-items-table .quo-gst-rate,
+.quo-items-table .quo-cgst-amount,
+.quo-items-table .quo-sgst-amount,
+.quo-items-table .quo-igst-amount,
 .quo-items-table .quo-tax-amount,
 .quo-items-table .quo-amount {
     text-align: right;
+}
+.quo-items-table .quo-th-qty,
+.quo-items-table .quo-th-rate,
+.quo-items-table .quo-th-gst,
+.quo-items-table .quo-th-cgst,
+.quo-items-table .quo-th-sgst,
+.quo-items-table .quo-th-igst,
+.quo-items-table .quo-th-tax,
+.quo-items-table .quo-th-amount {
+    text-align: right;
+}
+.js-gst-block.is-gst-off,
+.js-vendor-gst-block.is-gst-off {
+    display: none !important;
+}
+.quo-items-table.is-gst-off .js-gst-col,
+.quo-items-table.is-gst-off .js-cgst-col,
+.quo-items-table.is-gst-off .js-sgst-col,
+.quo-items-table.is-gst-off .js-igst-col,
+.quo-items-table.is-gst-off .js-cgst-total-row,
+.quo-items-table.is-gst-off .js-sgst-total-row,
+.quo-items-table.is-gst-off .js-igst-total-row {
+    display: none !important;
+}
+/* Gujarat → CGST + SGST */
+.quo-items-table.is-gst-cgst .js-igst-col,
+.quo-items-table.is-gst-cgst .js-igst-total-row {
+    display: none !important;
+}
+/* Other India states → IGST */
+.quo-items-table.is-gst-igst .js-cgst-col,
+.quo-items-table.is-gst-igst .js-sgst-col,
+.quo-items-table.is-gst-igst .js-cgst-total-row,
+.quo-items-table.is-gst-igst .js-sgst-total-row {
+    display: none !important;
 }
 #quoItemsTable.quo-items-table,
 #poItemsTable.quo-items-table {
@@ -17679,7 +17935,7 @@ body.quo-print-page .quo-footer { display: none; }
     text-align: right;
     font-weight: 700;
     color: #0f172a;
-    min-width: 120px;
+    width: 12%;
     white-space: nowrap;
 }
 .quo-items-table .quo-totals-val .quo-extra-charge {

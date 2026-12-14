@@ -36,7 +36,7 @@ if ($sidebarLogoSrc !== '') {
 $sidebarCompanyName = function_exists('getCompanyName') ? getCompanyName() : 'Ocean CRM';
 
 $masterKeys = [
-    'hub', 'departments', 'designations', 'countries', 'states', 'cities', 'areas',
+    'hub', 'departments', 'designations', 'countries', 'states', 'cities', 'areas', 'branches',
     'packing_types', 'product_combos',
 ];
 $mastersOpen = in_array($sidebarActive, $masterKeys, true);
@@ -134,8 +134,9 @@ $canViewStates = canAccessMenu('states', 'view');
 $canViewCities = canAccessMenu('cities', 'view');
 $canViewAreas = canAccessMenu('areas', 'view');
 $canViewIntegrations = canAccessMenu('integrations', 'view');
-$canViewRoles = canAccessMenu('roles', 'view');
-$canViewCompanySettings = isAdmin() || canAccessMenu('company_settings', 'view');
+// Roles & Access / Company Settings — Admin login only (not role-matrix)
+$canViewRoles = isAdmin();
+$canViewCompanySettings = isAdmin();
 
 if ($showMasters && !function_exists('getMastersConfig')) {
     require_once __DIR__ . '/masters_config.php';
@@ -632,7 +633,7 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
                 </div>
                 <?php endif; ?>
 
-                <?php if (isAdmin() || $canViewRoles || $canViewCompanySettings): ?>
+                <?php if ($canViewRoles || $canViewCompanySettings): ?>
                 <div class="sidebar-accordion<?php echo $adminOpen ? ' is-open' : ''; ?>"
                      data-accordion="administration"
                      <?php echo $adminOpen ? 'data-default-open="1"' : ''; ?>>
@@ -646,7 +647,7 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
                         <i class="fa-solid fa-chevron-down sidebar-acc-caret" aria-hidden="true"></i>
                     </button>
                     <div class="sidebar-submenu sidebar-submenu-scroll">
-                        <?php if (isAdmin() || $canViewRoles): ?>
+                        <?php if ($canViewRoles): ?>
                         <a href="<?php echo app_url('roles/index.php'); ?>"
                            class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'roles' ? 'active' : ''; ?>">
                             <i class="fa-solid fa-user-shield"></i><span>Roles &amp; Access</span>

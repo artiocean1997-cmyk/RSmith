@@ -61,11 +61,183 @@ function ensureStatusMasterDefaults($conn = null)
 }
 
 /**
+ * Active India country id from master_countries (name India / code IN).
+ */
+function getIndiaCountryId($conn = null)
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    $cached = 0;
+    if (!dbTableExists($conn, 'master_countries')) {
+        return $cached;
+    }
+    $res = $conn->query(
+        "SELECT id FROM master_countries
+         WHERE status = 'active'
+           AND (LOWER(TRIM(name)) = 'india' OR UPPER(TRIM(code)) = 'IN')
+         ORDER BY id ASC
+         LIMIT 1"
+    );
+    if ($res && ($row = $res->fetch_assoc())) {
+        $cached = (int) ($row['id'] ?? 0);
+    }
+    return $cached;
+}
+
+/**
+ * True when country is India, or country is unset / India master missing (legacy rows).
+ */
+function isIndiaCountryId($countryId, $conn = null)
+{
+    $countryId = (int) $countryId;
+    if ($countryId <= 0) {
+        return true;
+    }
+    $indiaId = getIndiaCountryId($conn);
+    if ($indiaId <= 0) {
+        return true;
+    }
+    return $countryId === $indiaId;
+}
+
+/**
+ * Currency symbol for a country (master_countries.currency_symbol). Defaults to ₹.
+ */
+function getCountryCurrencySymbol($countryId = 0, $conn = null)
+{
+    static $cache = [];
+    $countryId = (int) $countryId;
+    if ($countryId <= 0) {
+        $indiaId = getIndiaCountryId($conn);
+        if ($indiaId > 0) {
+            return getCountryCurrencySymbol($indiaId, $conn);
+        }
+        return '₹';
+    }
+    if (array_key_exists($countryId, $cache)) {
+        return $cache[$countryId];
+    }
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    $sym = '';
+    if (dbTableExists($conn, 'master_countries')) {
+        $cols = dbTableColumns($conn, 'master_countries');
+        if (in_array('currency_symbol', $cols, true)) {
+            $res = $conn->query(
+                'SELECT currency_symbol FROM master_countries WHERE id = ' . $countryId . ' LIMIT 1'
+            );
+            if ($res && ($row = $res->fetch_assoc())) {
+                $sym = trim((string) ($row['currency_symbol'] ?? ''));
+            }
+        }
+    }
+    $cache[$countryId] = $sym !== '' ? $sym : '₹';
+    return $cache[$countryId];
+}
+
+/**
+ * Format amount with country currency symbol (HTML-safe text).
+ */
+function formatCrmMoney($amount, $countryId = 0, $withSymbol = true)
+{
+    $n = number_format((float) $amount, 2);
+    if (!$withSymbol) {
+        return $n;
+    }
+    return getCountryCurrencySymbol($countryId) . ' ' . $n;
+}
+
+/**
+ * Active Gujarat state id (company home state for CGST/SGST vs IGST).
+ */
+function getGujaratStateId($conn = null)
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    $cached = 0;
+    if (!dbTableExists($conn, 'master_states')) {
+        return $cached;
+    }
+    $indiaId = getIndiaCountryId($conn);
+    $sql = "SELECT id FROM master_states
+            WHERE status = 'active'
+              AND LOWER(TRIM(name)) = 'gujarat'";
+    if ($indiaId > 0) {
+        $sql .= ' AND country_id = ' . (int) $indiaId;
+    }
+    $sql .= ' ORDER BY id ASC LIMIT 1';
+    $res = $conn->query($sql);
+    if ($res && ($row = $res->fetch_assoc())) {
+        $cached = (int) ($row['id'] ?? 0);
+    }
+    return $cached;
+}
+
+/**
+ * True when GST should be IGST (India customer whose state is not Gujarat).
+ * Unset state → treat as CGST/SGST (same as Gujarat / home).
+ */
+function isIgstForCustomerState($stateId, $conn = null)
+{
+    $stateId = (int) $stateId;
+    if ($stateId <= 0) {
+        return false;
+    }
+    $gujaratId = getGujaratStateId($conn);
+    if ($gujaratId <= 0) {
+        return false;
+    }
+    return $stateId !== $gujaratId;
+}
+
+/**
  * Seed Inquiry Status / Follow-Up Status / Source of Inquiry (insert missing by name).
  *
  * @param array{force?:bool} $opts force unused for now — always fills missing names
  * @return array{ok:bool,message:string,counts:array<string,int>}
  */
+if (!function_exists('crmLightenHexColor')) {
+    /**
+     * Lighten hex toward white by $ratio (0..1). Returns '' if invalid.
+     */
+    function crmLightenHexColor($hex, $ratio = 0.82)
+    {
+        $hex = preg_replace('/[^#0-9a-fA-F]/', '', (string) $hex);
+        if ($hex === '') {
+            return '';
+        }
+        if ($hex[0] !== '#') {
+            $hex = '#' . $hex;
+        }
+        $raw = ltrim($hex, '#');
+        if (strlen($raw) === 3) {
+            $raw = $raw[0] . $raw[0] . $raw[1] . $raw[1] . $raw[2] . $raw[2];
+        }
+        if (strlen($raw) !== 6) {
+            return '';
+        }
+        $ratio = max(0.0, min(1.0, (float) $ratio));
+        $r = hexdec(substr($raw, 0, 2));
+        $g = hexdec(substr($raw, 2, 2));
+        $b = hexdec(substr($raw, 4, 2));
+        $r = (int) round($r + ((255 - $r) * $ratio));
+        $g = (int) round($g + ((255 - $g) * $ratio));
+        $b = (int) round($b + ((255 - $b) * $ratio));
+        return sprintf('#%02X%02X%02X', $r, $g, $b);
+    }
+}
+
 function seedInquiryPipelineMasters($conn = null, array $opts = []): array
 {
     if ($conn === null) {
@@ -132,20 +304,49 @@ function seedInquiryPipelineMasters($conn = null, array $opts = []): array
                 continue;
             }
             $codeEsc = $conn->real_escape_string((string) ($row['code'] ?? ''));
-            $colorEsc = $conn->real_escape_string((string) ($row['color'] ?? ''));
+            $textColor = trim((string) ($row['text_color'] ?? ($row['color'] ?? '')));
+            if ($textColor !== '' && $textColor[0] !== '#') {
+                $textColor = '#' . $textColor;
+            }
+            $bgColor = trim((string) ($row['bg_color'] ?? ''));
+            if ($bgColor === '' && $textColor !== '' && function_exists('crmLightenHexColor')) {
+                $bgColor = crmLightenHexColor($textColor, 0.82);
+            }
+            if ($bgColor === '') {
+                $bgColor = $textColor;
+            }
+            $colorEsc = $conn->real_escape_string($bgColor);
+            $textEsc = $conn->real_escape_string($textColor);
+            $hasTextColor = function_exists('dbTableColumns')
+                && in_array('text_color', dbTableColumns($conn, $table), true);
             $isDefault = !empty($row['is_default']) ? 1 : 0;
             $sort = (int) ($row['sort'] ?? 0);
-            $ok = $conn->query(
-                "INSERT INTO `{$table}` (name, code, color, is_default, sort_order, status)
-                 VALUES (
-                    '{$nameEsc}',
-                    " . ($codeEsc !== '' ? "'{$codeEsc}'" : 'NULL') . ",
-                    " . ($colorEsc !== '' ? "'{$colorEsc}'" : 'NULL') . ",
-                    {$isDefault},
-                    {$sort},
-                    'active'
-                 )"
-            );
+            if ($hasTextColor) {
+                $ok = $conn->query(
+                    "INSERT INTO `{$table}` (name, code, color, text_color, is_default, sort_order, status)
+                     VALUES (
+                        '{$nameEsc}',
+                        " . ($codeEsc !== '' ? "'{$codeEsc}'" : 'NULL') . ",
+                        " . ($colorEsc !== '' ? "'{$colorEsc}'" : 'NULL') . ",
+                        " . ($textEsc !== '' ? "'{$textEsc}'" : 'NULL') . ",
+                        {$isDefault},
+                        {$sort},
+                        'active'
+                     )"
+                );
+            } else {
+                $ok = $conn->query(
+                    "INSERT INTO `{$table}` (name, code, color, is_default, sort_order, status)
+                     VALUES (
+                        '{$nameEsc}',
+                        " . ($codeEsc !== '' ? "'{$codeEsc}'" : 'NULL') . ",
+                        " . ($colorEsc !== '' ? "'{$colorEsc}'" : 'NULL') . ",
+                        {$isDefault},
+                        {$sort},
+                        'active'
+                     )"
+                );
+            }
             if ($ok) {
                 $counts[$key]++;
                 if ($isDefault === 1) {
@@ -322,11 +523,32 @@ function ensureTransportMasterDefaults($conn = null)
         $cnt = $conn->query('SELECT COUNT(*) AS c FROM master_transporter_details');
         $has = $cnt ? (int) ($cnt->fetch_assoc()['c'] ?? 0) : 0;
         if ($has === 0) {
+            $tbId = 0;
+            $tbCols = dbTableColumns($conn, 'master_transporter_details');
+            $hasTb = in_array('transport_by_id', $tbCols, true);
+            if ($hasTb && dbTableExists($conn, 'master_transport_by')) {
+                $tbRes = $conn->query(
+                    "SELECT id FROM master_transport_by
+                     WHERE status = 'active' AND LOWER(TRIM(name)) IN ('self', 'by road')
+                     ORDER BY CASE WHEN LOWER(TRIM(name)) = 'self' THEN 0 ELSE 1 END, id ASC
+                     LIMIT 1"
+                );
+                if ($tbRes && ($tbRow = $tbRes->fetch_assoc())) {
+                    $tbId = (int) ($tbRow['id'] ?? 0);
+                }
+            }
             $nameEsc = $conn->real_escape_string('Own Transport');
-            $conn->query(
-                "INSERT INTO master_transporter_details (name, sort_order, status)
-                 VALUES ('{$nameEsc}', 1, 'active')"
-            );
+            if ($hasTb) {
+                $conn->query(
+                    "INSERT INTO master_transporter_details (transport_by_id, name, sort_order, status)
+                     VALUES (" . (int) $tbId . ", '{$nameEsc}', 1, 'active')"
+                );
+            } else {
+                $conn->query(
+                    "INSERT INTO master_transporter_details (name, sort_order, status)
+                     VALUES ('{$nameEsc}', 1, 'active')"
+                );
+            }
         }
     }
 }
@@ -497,7 +719,7 @@ function resolveMasterTableName($keyOrTable)
     // Known bare master names → prefix
     static $bare = [
         'departments' => 1, 'designations' => 1, 'countries' => 1, 'states' => 1,
-        'cities' => 1, 'areas' => 1, 'inquiry_statuses' => 1, 'follow_up_statuses' => 1,
+        'cities' => 1, 'areas' => 1, 'branches' => 1, 'inquiry_statuses' => 1, 'follow_up_statuses' => 1,
         'follow_up_reasons' => 1, 'follow_up_through' => 1,
         'inquiry_sources' => 1, 'customer_types' => 1,
         'terms_conditions' => 1, 'transport_by' => 1, 'transporter_details' => 1,
@@ -846,6 +1068,7 @@ function masterNameUniqueScopeColumns(array $config)
         'product_subcategories'  => ['product_category_id'],
         'expense_subcategories'  => ['category_id', 'expense_type'],
         'product_variants'       => ['product_id'],
+        'transporter_details'    => ['transport_by_id'],
     ];
     return $map[$config['key'] ?? ''] ?? [];
 }
@@ -1017,6 +1240,32 @@ function validateMasterData(array $config, array $data, $excludeId = 0)
         }
     }
 
+    // Branch: latitude + longitude must be unique among active rows
+    if (($config['key'] ?? '') === 'branches') {
+        $lat = isset($data['latitude']) ? (float) $data['latitude'] : 0.0;
+        $lng = isset($data['longitude']) ? (float) $data['longitude'] : 0.0;
+        if ($lat != 0.0 || $lng != 0.0) {
+            $conn = getDBConnection();
+            ensureMasterTables($conn);
+            $latSql = number_format($lat, 7, '.', '');
+            $lngSql = number_format($lng, 7, '.', '');
+            $sql = "SELECT id, name FROM master_branches
+                    WHERE status = 'active'
+                      AND ROUND(latitude, 7) = ROUND({$latSql}, 7)
+                      AND ROUND(longitude, 7) = ROUND({$lngSql}, 7)
+                      AND id <> " . (int) $excludeId . '
+                    LIMIT 1';
+            $res = $conn->query($sql);
+            if ($res && ($dup = $res->fetch_assoc())) {
+                $dupName = trim((string) ($dup['name'] ?? ''));
+                if ($dupName === '') {
+                    $dupName = '#' . (int) ($dup['id'] ?? 0);
+                }
+                return 'This Latitude & Longitude already used by branch "' . $dupName . '". Location must be unique.';
+            }
+        }
+    }
+
     if ($nameField !== '' && array_key_exists($nameField, $data)) {
         $nameVal = trim((string) ($data[$nameField] ?? ''));
         if ($nameVal !== '' && masterNameExists($config, $nameVal, (int) $excludeId, $data)) {
@@ -1087,17 +1336,65 @@ function getMasterSelectOptions($table, $orderBy = 'name ASC')
 }
 
 /**
- * id => name map (cached per request)
+ * id => name map (cached per request).
+ * Huge tables (cities/areas) stay lazy — pass $primeIds to load only needed rows.
+ *
+ * @param string $table
+ * @param int[]|null $primeIds When set, fetch/merge these ids into the cache (no full table load).
+ * @return array<int,string>
  */
-function getMasterNameMap($table)
+function getMasterNameMap($table, array $primeIds = null)
 {
     static $cache = [];
+    static $loadedFull = [];
     $table = resolveMasterTableName($table);
     if ($table === '') {
         return [];
     }
-    if (!isset($cache[$table])) {
+
+    $huge = ($table === 'master_cities' || $table === 'master_areas');
+
+    if ($primeIds !== null) {
+        if (!isset($cache[$table])) {
+            $cache[$table] = [];
+        }
+        $need = [];
+        foreach ($primeIds as $id) {
+            $id = (int) $id;
+            if ($id > 0 && !array_key_exists($id, $cache[$table])) {
+                $need[] = $id;
+            }
+        }
+        if ($need !== []) {
+            $conn = getDBConnection();
+            ensureMasterTables($conn);
+            $idList = implode(',', array_values(array_unique($need)));
+            $res = $conn->query("SELECT id, name FROM `{$table}` WHERE id IN ({$idList})");
+            if ($res) {
+                while ($r = $res->fetch_assoc()) {
+                    $cache[$table][(int) $r['id']] = (string) ($r['name'] ?? ('#' . $r['id']));
+                }
+            }
+            // Mark missing ids so we don't re-query every cell
+            foreach ($need as $id) {
+                if (!array_key_exists($id, $cache[$table])) {
+                    $cache[$table][$id] = '';
+                }
+            }
+        }
+        return $cache[$table];
+    }
+
+    if ($huge) {
+        if (!isset($cache[$table])) {
+            $cache[$table] = [];
+        }
+        return $cache[$table];
+    }
+
+    if (empty($loadedFull[$table])) {
         $cache[$table] = getMasterSelectOptions($table);
+        $loadedFull[$table] = true;
     }
     return $cache[$table];
 }
@@ -1254,6 +1551,53 @@ function saveMasterRow(array $config, array $data, $id = 0)
     ensureMasterTables($conn);
 
     $table = preg_replace('/[^a-z0-9_]/', '', $config['table']);
+    // City: keep country_id in sync with selected state when missing/mismatched
+    if ($table === 'master_cities' && in_array('country_id', dbTableColumns($conn, $table), true)) {
+        $stateId = (int) ($data['state_id'] ?? 0);
+        $countryId = (int) ($data['country_id'] ?? 0);
+        if ($stateId > 0) {
+            $sRes = $conn->query(
+                'SELECT country_id FROM master_states WHERE id = ' . $stateId . ' LIMIT 1'
+            );
+            $stateCountry = 0;
+            if ($sRes && ($sRow = $sRes->fetch_assoc())) {
+                $stateCountry = (int) ($sRow['country_id'] ?? 0);
+            }
+            if ($stateCountry > 0 && ($countryId <= 0 || $countryId !== $stateCountry)) {
+                $data['country_id'] = $stateCountry;
+            }
+        }
+    }
+    // Area: keep country_id / state_id in sync with selected city
+    if ($table === 'master_areas') {
+        $areaCols = dbTableColumns($conn, $table);
+        $cityId = (int) ($data['city_id'] ?? 0);
+        if ($cityId > 0 && dbTableExists($conn, 'master_cities')) {
+            $cityHasCountry = in_array('country_id', dbTableColumns($conn, 'master_cities'), true);
+            $cSql = $cityHasCountry
+                ? 'SELECT state_id, country_id FROM master_cities WHERE id = ' . $cityId . ' LIMIT 1'
+                : 'SELECT state_id FROM master_cities WHERE id = ' . $cityId . ' LIMIT 1';
+            $cRes = $conn->query($cSql);
+            if ($cRes && ($cRow = $cRes->fetch_assoc())) {
+                $cityState = (int) ($cRow['state_id'] ?? 0);
+                $cityCountry = (int) ($cRow['country_id'] ?? 0);
+                if ($cityCountry <= 0 && $cityState > 0) {
+                    $sRes = $conn->query(
+                        'SELECT country_id FROM master_states WHERE id = ' . $cityState . ' LIMIT 1'
+                    );
+                    if ($sRes && ($sRow = $sRes->fetch_assoc())) {
+                        $cityCountry = (int) ($sRow['country_id'] ?? 0);
+                    }
+                }
+                if (in_array('state_id', $areaCols, true) && $cityState > 0) {
+                    $data['state_id'] = $cityState;
+                }
+                if (in_array('country_id', $areaCols, true) && $cityCountry > 0) {
+                    $data['country_id'] = $cityCountry;
+                }
+            }
+        }
+    }
     if ($table === 'master_products' && array_key_exists('product_tax_id', $data)) {
         $taxId = (int) $data['product_tax_id'];
         $taxRate = 0.0;
@@ -1583,7 +1927,7 @@ function formatMasterCell($key, $value, array $col = [])
         return '<span class="crm-cell-empty">—</span>';
     }
 
-    if ($key === 'color' || $key === 'icon_color') {
+    if ($key === 'color' || $key === 'text_color' || $key === 'icon_color') {
         $c = htmlspecialchars((string) $value);
         return '<span class="crm-color-cell">'
             . '<span class="color-swatch" style="--swatch-bg:' . $c . '"></span>'
@@ -1668,8 +2012,13 @@ function masterAjaxListJson(array $config)
     $stateId      = (int) ($_POST['state_id'] ?? 0);
     $cityId       = (int) ($_POST['city_id'] ?? 0);
     $departmentId = (int) ($_POST['department_id'] ?? 0);
-    $q            = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
+    $serverSide = true;
+    $draw = $dt['draw'];
+    $start = $dt['start'];
+    $length = $dt['length'];
 
     // Only users with delete right can browse inactive / restore
     if (!function_exists('canAccessMaster')) {
@@ -1701,32 +2050,60 @@ function masterAjaxListJson(array $config)
             $where[] = "t.name LIKE '{$likeEsc}'";
         }
     } elseif ($key === 'cities') {
-        // No JOIN: filter by state_id, or resolve state IDs for country
+        // Prefer stored country_id; fall back to state→country resolution for older rows
+        $cityCols = dbTableColumns($conn, $table);
+        $hasCityCountry = in_array('country_id', $cityCols, true);
         if ($stateId > 0) {
             $where[] = 't.state_id = ' . (int) $stateId;
         } elseif ($countryId > 0) {
-            $where[] = masterInClause('t.state_id', getMasterIdsByParent('states', 'country_id', $countryId));
+            if ($hasCityCountry) {
+                $where[] = 't.country_id = ' . (int) $countryId;
+            } else {
+                $where[] = masterInClause('t.state_id', getMasterIdsByParent('states', 'country_id', $countryId));
+            }
         }
         if ($q !== '') {
             $where[] = "t.name LIKE '{$likeEsc}'";
         }
     } elseif ($key === 'areas') {
-        // Filter by city / state / country when set (full list OK now — ~9k rows, not 100k+)
+        $areaCols = dbTableColumns($conn, $table);
+        $hasAreaCountry = in_array('country_id', $areaCols, true);
+        $hasAreaState = in_array('state_id', $areaCols, true);
         if ($cityId > 0) {
             $where[] = 't.city_id = ' . (int) $cityId;
         } elseif ($stateId > 0) {
-            $where[] = masterInClause('t.city_id', getMasterIdsByParent('cities', 'state_id', $stateId));
+            if ($hasAreaState) {
+                $where[] = 't.state_id = ' . (int) $stateId;
+            } else {
+                $where[] = masterInClause('t.city_id', getMasterIdsByParent('cities', 'state_id', $stateId));
+            }
         } elseif ($countryId > 0) {
-            $stateIds = getMasterIdsByParent('states', 'country_id', $countryId);
-            $cityIds = getMasterIdsByParent('cities', 'state_id', $stateIds);
-            $where[] = masterInClause('t.city_id', $cityIds);
+            if ($hasAreaCountry) {
+                $where[] = 't.country_id = ' . (int) $countryId;
+            } else {
+                $stateIds = getMasterIdsByParent('states', 'country_id', $countryId);
+                $cityIds = getMasterIdsByParent('cities', 'state_id', $stateIds);
+                $where[] = masterInClause('t.city_id', $cityIds);
+            }
         }
         if ($q !== '') {
             $where[] = "t.name LIKE '{$likeEsc}'";
         }
+    } elseif ($key === 'branches') {
+        if ($q !== '') {
+            $where[] = "(t.name LIKE '{$likeEsc}' OR IFNULL(t.address, '') LIKE '{$likeEsc}')";
+        }
     } elseif ($key === 'designations') {
         if ($departmentId > 0) {
             $where[] = 't.department_id = ' . (int) $departmentId;
+        }
+        if ($q !== '') {
+            $where[] = "t.name LIKE '{$likeEsc}'";
+        }
+    } elseif ($key === 'transporter_details') {
+        $transportById = (int) ($_POST['transport_by_id'] ?? 0);
+        if ($transportById > 0) {
+            $where[] = 't.transport_by_id = ' . (int) $transportById;
         }
         if ($q !== '') {
             $where[] = "t.name LIKE '{$likeEsc}'";
@@ -1771,7 +2148,11 @@ function masterAjaxListJson(array $config)
         if ($q !== '') {
             $where[] = "t.name LIKE '{$likeEsc}'";
         }
-    } elseif ($key === 'departments' || $key === 'countries') {
+    } elseif ($key === 'countries') {
+        if ($q !== '') {
+            $where[] = "(t.name LIKE '{$likeEsc}' OR IFNULL(t.code, '') LIKE '{$likeEsc}' OR IFNULL(t.currency_symbol, '') LIKE '{$likeEsc}')";
+        }
+    } elseif ($key === 'departments') {
         if ($q !== '') {
             $where[] = "(t.name LIKE '{$likeEsc}' OR IFNULL(t.code, '') LIKE '{$likeEsc}')";
         }
@@ -1796,9 +2177,37 @@ function masterAjaxListJson(array $config)
     if ($where === []) {
         $where[] = '1=1';
     }
+    $whereSql = implode(' AND ', $where);
+
+    $recordsTotal = 0;
+    $recordsFiltered = 0;
+    if ($serverSide) {
+        $statusWhere = ['1=1'];
+        if ($recordStatus === 'active') {
+            $statusWhere = ["t.status = 'active'"];
+        } elseif ($recordStatus === 'inactive') {
+            $statusWhere = ["t.status = 'inactive'"];
+        }
+        $totalRes = $conn->query(
+            "SELECT COUNT(*) AS c FROM `{$table}` t WHERE " . implode(' AND ', $statusWhere)
+        );
+        if ($totalRes && ($tr = $totalRes->fetch_assoc())) {
+            $recordsTotal = (int) ($tr['c'] ?? 0);
+        }
+        $filteredRes = $conn->query(
+            "SELECT COUNT(*) AS c FROM `{$table}` t WHERE {$whereSql}"
+        );
+        if ($filteredRes && ($fr = $filteredRes->fetch_assoc())) {
+            $recordsFiltered = (int) ($fr['c'] ?? 0);
+        }
+    }
+
     // Single-table SELECT — FK labels resolved via getMasterNameMap (no JOIN)
-    $sql = "SELECT t.* FROM `{$table}` t WHERE " . implode(' AND ', $where)
+    $sql = "SELECT t.* FROM `{$table}` t WHERE {$whereSql}"
          . ' ORDER BY ' . $orderSql;
+    if ($serverSide) {
+        $sql .= ' LIMIT ' . (int) $length . ' OFFSET ' . (int) $start;
+    }
 
     $result = $conn->query($sql);
 
@@ -1842,10 +2251,37 @@ function masterAjaxListJson(array $config)
         }
     }
 
-    $data = [];
-    $sr = 1;
+    $pageRows = [];
     if ($result) {
         while ($row = $result->fetch_assoc()) {
+            $pageRows[] = $row;
+        }
+    }
+
+    // Cities/areas: prime FK name maps for this page only (avoid loading 30k–50k labels)
+    if ($key === 'cities' || $key === 'areas') {
+        $fkIdsByTable = [];
+        foreach ($listCols as $c) {
+            $fkTable = (string) ($c['fk_table'] ?? '');
+            $colKey = (string) ($c['key'] ?? '');
+            if ($fkTable === '' || $colKey === '') {
+                continue;
+            }
+            foreach ($pageRows as $row) {
+                $fid = (int) ($row[$colKey] ?? 0);
+                if ($fid > 0) {
+                    $fkIdsByTable[$fkTable][$fid] = $fid;
+                }
+            }
+        }
+        foreach ($fkIdsByTable as $fkTable => $ids) {
+            getMasterNameMap($fkTable, array_values($ids));
+        }
+    }
+
+    $data = [];
+    $sr = $serverSide ? ($start + 1) : 1;
+    foreach ($pageRows as $row) {
             $id = (int) $row['id'];
             $editUrl = app_url("masters/{$folder}/edit.php?id={$id}");
             $delUrl  = app_url("masters/{$folder}/delete.php?id={$id}");
@@ -1868,7 +2304,20 @@ function masterAjaxListJson(array $config)
                 ];
             }
             foreach ($listCols as $c) {
-                if (($c['key'] ?? '') === '_variants' && $key === 'products') {
+                if (($c['key'] ?? '') === 'name' && $key === 'products') {
+                    $pName = htmlspecialchars(trim((string) ($row['name'] ?? '')));
+                    $att = ltrim(trim((string) ($row['attachment'] ?? '')), '/');
+                    $ext = strtolower(pathinfo($att, PATHINFO_EXTENSION));
+                    if ($att !== '' && in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                        $imgUrl = htmlspecialchars(app_url($att));
+                        $item[] = '<div style="display:flex;align-items:center;gap:10px;">'
+                            . '<img src="' . $imgUrl . '" alt="' . $pName . '" style="width:36px;height:36px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0;flex-shrink:0;">'
+                            . '<span>' . $pName . '</span>'
+                            . '</div>';
+                    } else {
+                        $item[] = $pName;
+                    }
+                } elseif (($c['key'] ?? '') === '_variants' && $key === 'products') {
                     $variants = $variantsByProduct[$id] ?? [];
                     if (empty($variants)) {
                         $item[] = '<span class="crm-cell-empty">—</span>';
@@ -1964,7 +2413,15 @@ function masterAjaxListJson(array $config)
             $item[] = crmActionMenuHtml($menuItems);
 
             $data[] = $item;
-        }
+    }
+
+    if ($serverSide) {
+        return [
+            'draw' => $draw,
+            'recordsTotal' => $recordsTotal,
+            'recordsFiltered' => $recordsFiltered,
+            'data' => $data,
+        ];
     }
 
     return ['data' => $data];

@@ -45,23 +45,24 @@
 
     var dtInit = (window.CrmDt && CrmDt.init) ? CrmDt.init.bind(CrmDt) : function (s, o) { return jQuery(s).DataTable(o); };
     var table = dtInit('#stockTable', {
+        processing: true,
+        serverSide: true,
         pageLength: 10,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         order: [[3, 'asc']],
         ajax: {
             url: window.STOCK_AJAX_URL,
             type: 'POST',
-            data: function () {
-                return {
-                    warehouse_id: filterState.warehouse_id,
-                    product_category_id: filterState.product_category_id,
-                    product_subcategory_id: filterState.product_subcategory_id,
-                    q: filterState.q
-                };
+            data: function (d) {
+                d.warehouse_id = filterState.warehouse_id || 0;
+                d.product_category_id = filterState.product_category_id || 0;
+                d.product_subcategory_id = filterState.product_subcategory_id || 0;
+                d.q = filterState.q || '';
             },
             dataSrc: 'data'
         },
-        autoWidth: false,
-        scrollX: true,
+        autoWidth: true,
+        scrollX: false,
         columnDefs: [
             { orderable: false, targets: [] },
             { className: 'text-center', targets: [5, 6, 7] },

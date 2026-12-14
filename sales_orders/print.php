@@ -30,9 +30,11 @@ $downloadPdf = isset($_GET['download']) && (string) $_GET['download'] === '1';
 $isProductionView = function_exists('isProductionRole') && isProductionRole();
 $items = getSalesOrderItems($id);
 
-$gujaratStateId = 1;
-$custStateId = (int) ($row['state_id'] ?? 0);
-$isIGST = ($custStateId > 0 && $custStateId !== $gujaratStateId);
+if (!function_exists('isIndiaCountryId')) {
+    require_once __DIR__ . '/../includes/master_helper.php';
+}
+$showGst = isIndiaCountryId((int) ($row['country_id'] ?? 0));
+$isIGST = $showGst && isIgstForCustomerState((int) ($row['state_id'] ?? 0));
 
 $termsHtml = function_exists('sanitizeSalesOrderHtml')
     ? sanitizeSalesOrderHtml($row['terms_conditions'] ?? '')
@@ -50,6 +52,7 @@ try {
         'dest' => 'F',
         'file' => $storePath,
         'is_igst' => $isIGST,
+        'show_gst' => $showGst,
         'terms_html' => $isProductionView ? '' : $termsHtml,
         'doc_title' => $isProductionView ? 'PRODUCTION ORDER' : 'SALES ORDER',
         'meta_no_label' => 'Sales Order No',

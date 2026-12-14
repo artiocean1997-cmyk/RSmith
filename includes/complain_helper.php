@@ -217,7 +217,8 @@ function complainAjaxListJson()
 {
     $conn = getDBConnection();
     ensureComplainTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = canAccess('complains', 'delete');
     $canEdit = canAccess('complains', 'edit');
@@ -247,6 +248,7 @@ function complainAjaxListJson()
             }
         }
     }
+    $whereBase = $where;
     if ($q !== '') {
         $like = $conn->real_escape_string('%' . $q . '%');
         $where[] = "(c.complain_no LIKE '{$like}' OR c.customer_name LIKE '{$like}' OR c.subject LIKE '{$like}')";
@@ -254,11 +256,18 @@ function complainAjaxListJson()
     if ($where === []) {
         $where[] = '1=1';
     }
-    $res = $conn->query(
-        'SELECT c.* FROM complains c WHERE ' . implode(' AND ', $where) . ' ORDER BY c.id DESC LIMIT 1000'
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'c.*',
+        'complains c WHERE ' . $whereSql,
+        'c.id DESC',
+        $dt,
+        'complains c WHERE ' . $whereBaseSql
     );
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -290,7 +299,7 @@ function complainAjaxListJson()
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 function _complainActionMenu($id, $label, $isActive, $canEdit, $canDelete)

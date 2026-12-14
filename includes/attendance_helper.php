@@ -78,6 +78,238 @@ function normalizeAttendanceStatus($value)
     return isset($opts[$v]) ? $v : 'Present';
 }
 
+/**
+ * Normalize HH:MM / HH:MM:SS to seconds since midnight, or null if empty/invalid.
+ */
+function attendanceTimeToSeconds($value)
+{
+    $value = trim((string) $value);
+    if ($value === '') {
+        return null;
+    }
+    if (!preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $value, $m)) {
+        return null;
+    }
+    $h = (int) $m[1];
+    $min = (int) $m[2];
+    $s = isset($m[3]) ? (int) $m[3] : 0;
+    if ($h > 23 || $min > 59 || $s > 59) {
+        return null;
+    }
+    return ($h * 3600) + ($min * 60) + $s;
+}
+
+/**
+ * User's max_working_start_time (HH:MM:SS), default 21:00:00.
+ */
+function getUserMaxWorkingStartTime($userId)
+{
+    $userId = (int) $userId;
+    if ($userId <= 0) {
+        return '21:00:00';
+    }
+    $conn = getDBConnection();
+    if (!function_exists('dbTableColumns')) {
+        require_once __DIR__ . '/dbsync.php';
+    }
+    if (!in_array('max_working_start_time', dbTableColumns($conn, 'users'), true)) {
+        return '21:00:00';
+    }
+    $res = $conn->query(
+        'SELECT max_working_start_time FROM users WHERE id = ' . $userId . ' LIMIT 1'
+    );
+    $raw = ($res && ($row = $res->fetch_assoc())) ? (string) ($row['max_working_start_time'] ?? '') : '';
+    if (!function_exists('normalizeStaffWorkingTime')) {
+        require_once __DIR__ . '/permission_helper.php';
+    }
+    return normalizeStaffWorkingTime($raw, '21:00:00');
+}
+
+/**
+ * Distance in meters between two lat/lng points (Haversine).
+ */
+function attendanceGeoDistanceMeters($lat1, $lng1, $lat2, $lng2)
+{
+    $lat1 = (float) $lat1;
+    $lng1 = (float) $lng1;
+    $lat2 = (float) $lat2;
+    $lng2 = (float) $lng2;
+    $earth = 6371000.0;
+    $dLat = deg2rad($lat2 - $lat1);
+    $dLng = deg2rad($lng2 - $lng1);
+    $a = sin($dLat / 2) * sin($dLat / 2)
+        + cos(deg2rad($lat1)) * cos(deg2rad($lat2))
+        * sin($dLng / 2) * sin($dLng / 2);
+    $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+    return $earth * $c;
+}
+
+/**
+ * Load active branch row for user (via users.branch_id).
+ * @return array|null
+ */
+function getUserBranchForPunch($userId)
+{
+    $userId = (int) $userId;
+    if ($userId <= 0) {
+        return null;
+    }
+    $conn = getDBConnection();
+    if (!function_exists('dbTableColumns')) {
+        require_once __DIR__ . '/dbsync.php';
+    }
+    $userCols = dbTableColumns($conn, 'users');
+    if (!in_array('branch_id', $userCols, true) || !dbTableExists($conn, 'master_branches')) {
+        return null;
+    }
+    $res = $conn->query(
+        'SELECT b.id, b.name, b.latitude, b.longitude, b.radiance
+         FROM users u
+         INNER JOIN master_branches b ON b.id = u.branch_id AND b.status = \'active\'
+         WHERE u.id = ' . $userId . ' AND u.branch_id > 0
+         LIMIT 1'
+    );
+    return ($res && ($row = $res->fetch_assoc())) ? $row : null;
+}
+
+/**
+ * Resolve employee location for punch: request lat/lng first, else users.last_*.
+ * @return array{lat:float,lng:float}|null
+ */
+function resolveEmployeePunchLocation($userId, $requestLat = '', $requestLng = '')
+{
+    $lat = trim((string) $requestLat);
+    $lng = trim((string) $requestLng);
+    if ($lat !== '' && $lng !== '' && is_numeric($lat) && is_numeric($lng)) {
+        return ['lat' => (float) $lat, 'lng' => (float) $lng];
+    }
+    $userId = (int) $userId;
+    if ($userId <= 0) {
+        return null;
+    }
+    $conn = getDBConnection();
+    if (!function_exists('dbTableColumns')) {
+        require_once __DIR__ . '/dbsync.php';
+    }
+    $cols = dbTableColumns($conn, 'users');
+    if (!in_array('last_latitude', $cols, true) || !in_array('last_longitude', $cols, true)) {
+        return null;
+    }
+    $res = $conn->query(
+        'SELECT last_latitude, last_longitude FROM users WHERE id = ' . $userId . ' LIMIT 1'
+    );
+    if (!$res || !($row = $res->fetch_assoc())) {
+        return null;
+    }
+    $lat = trim((string) ($row['last_latitude'] ?? ''));
+    $lng = trim((string) ($row['last_longitude'] ?? ''));
+    if ($lat === '' || $lng === '' || !is_numeric($lat) || !is_numeric($lng)) {
+        return null;
+    }
+    return ['lat' => (float) $lat, 'lng' => (float) $lng];
+}
+
+/**
+ * Whether punch-in must enforce branch radiance for this user.
+ * Driven by users.apply_geofence checkbox (optional; default off = punch anywhere).
+ */
+function attendanceUserRequiresGeofence($userId)
+{
+    $userId = (int) $userId;
+    if ($userId <= 0) {
+        return false;
+    }
+    $conn = getDBConnection();
+    if (!function_exists('dbTableColumns')) {
+        require_once __DIR__ . '/dbsync.php';
+    }
+    if (!in_array('apply_geofence', dbTableColumns($conn, 'users'), true)) {
+        return false;
+    }
+    $res = $conn->query(
+        'SELECT apply_geofence FROM users WHERE id = ' . $userId . ' LIMIT 1'
+    );
+    if (!$res || !($row = $res->fetch_assoc())) {
+        return false;
+    }
+    return (int) ($row['apply_geofence'] ?? 0) === 1;
+}
+
+/**
+ * Punch-in allowed only inside assigned branch radiance (meters).
+ * Only when users.apply_geofence is checked; otherwise punch from anywhere.
+ * @return array{ok:bool,error?:string,distance?:float,radiance?:float,branch?:string,skipped?:bool}
+ */
+function validateAttendancePunchInGeofence($userId, $requestLat = '', $requestLng = '')
+{
+    $userId = (int) $userId;
+    if (!attendanceUserRequiresGeofence($userId)) {
+        return ['ok' => true, 'skipped' => true];
+    }
+    $branch = getUserBranchForPunch($userId);
+    if (!$branch) {
+        return ['ok' => false, 'error' => 'Branch is not assigned. Contact admin.'];
+    }
+    $bLat = (float) ($branch['latitude'] ?? 0);
+    $bLng = (float) ($branch['longitude'] ?? 0);
+    $radiance = (float) ($branch['radiance'] ?? 0);
+    $branchName = trim((string) ($branch['name'] ?? 'Branch'));
+    if ($radiance <= 0) {
+        return ['ok' => false, 'error' => 'Branch radiance is not configured. Contact admin.'];
+    }
+    $loc = resolveEmployeePunchLocation($userId, $requestLat, $requestLng);
+    if (!$loc) {
+        return ['ok' => false, 'error' => 'Location required for punch-in. Enable GPS and try again.'];
+    }
+    $distance = attendanceGeoDistanceMeters($loc['lat'], $loc['lng'], $bLat, $bLng);
+    if ($distance > $radiance) {
+        return [
+            'ok' => false,
+            'error' => 'You are outside ' . $branchName . ' area. Punch-in allowed within '
+                . rtrim(rtrim(number_format($radiance, 2, '.', ''), '0'), '.') . ' m.',
+            'distance' => round($distance, 2),
+            'radiance' => $radiance,
+            'branch' => $branchName,
+        ];
+    }
+    return [
+        'ok' => true,
+        'distance' => round($distance, 2),
+        'radiance' => $radiance,
+        'branch' => $branchName,
+    ];
+}
+
+/**
+ * Block check-in after the employee's max working start time.
+ * @return array{ok:bool,error?:string,max?:string}
+ */
+function validateAttendanceCheckInTime($employeeId, $checkIn)
+{
+    $checkIn = trim((string) $checkIn);
+    if ($checkIn === '') {
+        return ['ok' => true];
+    }
+    $checkSec = attendanceTimeToSeconds($checkIn);
+    if ($checkSec === null) {
+        return ['ok' => false, 'error' => 'Enter a valid check-in time.'];
+    }
+    $maxTime = getUserMaxWorkingStartTime((int) $employeeId);
+    $maxSec = attendanceTimeToSeconds($maxTime);
+    if ($maxSec === null) {
+        return ['ok' => true];
+    }
+    if ($checkSec > $maxSec) {
+        $label = substr($maxTime, 0, 5);
+        return [
+            'ok' => false,
+            'error' => 'Check-in is not allowed after max working start time (' . $label . ').',
+            'max' => $maxTime,
+        ];
+    }
+    return ['ok' => true, 'max' => $maxTime];
+}
+
 function saveAttendance(array $data, $id = 0, $userId = 0)
 {
     $conn = getDBConnection();
@@ -104,6 +336,13 @@ function saveAttendance(array $data, $id = 0, $userId = 0)
     }
     if ($checkOut === '') {
         $checkOut = null;
+    }
+
+    if ($checkIn !== null) {
+        $timeCheck = validateAttendanceCheckInTime($employeeId, $checkIn);
+        if (empty($timeCheck['ok'])) {
+            return ['ok' => false, 'error' => (string) ($timeCheck['error'] ?? 'Invalid check-in time.')];
+        }
     }
 
     $escDate = $conn->real_escape_string($date);
@@ -219,7 +458,8 @@ function attendanceAjaxListJson()
 {
     $conn = getDBConnection();
     ensureAttendanceTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $dateFrom = normalizeDatePost($_POST['date_from'] ?? '');
     $dateTo = normalizeDatePost($_POST['date_to'] ?? '');
     $fltUser = (int) ($_POST['user_id'] ?? 0);
@@ -248,6 +488,7 @@ function attendanceAjaxListJson()
             }
         }
     }
+    $whereBase = $where;
     if ($fltUser > 0) {
         $where[] = 'a.user_id = ' . (int) $fltUser;
     }
@@ -264,11 +505,18 @@ function attendanceAjaxListJson()
     if ($where === []) {
         $where[] = '1=1';
     }
-    $res = $conn->query(
-        'SELECT a.* FROM attendance a WHERE ' . implode(' AND ', $where) . ' ORDER BY a.attendance_date DESC, a.id DESC LIMIT 2000'
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'a.*',
+        'attendance a WHERE ' . $whereSql,
+        'a.attendance_date DESC, a.id DESC',
+        $dt,
+        'attendance a WHERE ' . $whereBaseSql
     );
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -298,7 +546,7 @@ function attendanceAjaxListJson()
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 function _attendanceActionMenu($id, $label, $isActive, $canEdit, $canDelete)

@@ -88,14 +88,28 @@ function getPermissionModules()
         'states' => permModDef('states', 'State', 'fa-map', 'State master', ['legacy_masters' => true]),
         'cities' => permModDef('cities', 'City', 'fa-city', 'City master', ['legacy_masters' => true]),
         'areas' => permModDef('areas', 'Area', 'fa-location-crosshairs', 'Area master', ['legacy_masters' => true]),
+        'branches' => permModDef('branches', 'Branch', 'fa-code-branch', 'Branch master', ['legacy_masters' => true]),
 
         // Integrations
         'integrations' => permModDef('integrations', 'Integrations', 'fa-plug', 'IndiaMart, TradeIndia, Facebook'),
 
-        // Administration
-        'roles' => permModDef('roles', 'Roles & Access', 'fa-user-shield', 'Roles & access matrix'),
+        // Administration — Admin login only (not assignable via role matrix)
+        'roles' => permModDef('roles', 'Roles & Access', 'fa-user-shield', 'Roles & access matrix', ['admin_only' => true]),
         'company_settings' => permModDef('company_settings', 'Company Settings', 'fa-building', 'Company profile, logos & letterhead', ['admin_only' => true]),
     ];
+}
+
+/**
+ * Module reserved for Admin username only (hidden from role permission matrix).
+ */
+function isAdminOnlyPermissionModule($moduleKey)
+{
+    $moduleKey = (string) $moduleKey;
+    if ($moduleKey === '') {
+        return false;
+    }
+    $all = getPermissionModules();
+    return !empty($all[$moduleKey]['admin_only']);
 }
 
 /**
@@ -178,7 +192,7 @@ function getPermissionMenuGroups()
             'modules' => [
                 'masters',
                 'departments', 'designations',
-                'countries', 'states', 'cities', 'areas',
+                'countries', 'states', 'cities', 'areas', 'branches',
             ],
         ],
         [
@@ -188,10 +202,11 @@ function getPermissionMenuGroups()
             'modules' => ['integrations'],
         ],
         [
-            'key'     => 'administration',
-            'label'   => 'Administration',
-            'icon'    => 'fa-screwdriver-wrench',
-            'modules' => ['roles', 'company_settings'],
+            'key'        => 'administration',
+            'label'      => 'Administration',
+            'icon'       => 'fa-screwdriver-wrench',
+            'admin_only' => true,
+            'modules'    => ['roles', 'company_settings'],
         ],
     ];
 }
@@ -244,6 +259,10 @@ function canAccessMenu($module, $action = 'view', $departmentId = 0)
     }
     $module = (string) $module;
     if ($module === '') {
+        return false;
+    }
+    // Admin-only menus (Roles & Access, Company Settings) — never via role matrix
+    if (isAdminOnlyPermissionModule($module)) {
         return false;
     }
     if (canAccess($module, $action, $departmentId)) {
@@ -304,11 +323,22 @@ function getPermissionMatrixRows()
     $rows = [];
     foreach (getPermissionMenuGroups() as $group) {
         $childKeys = [];
+        // Entire group is Admin-only (e.g. Administration) — omit from role matrix
+        if (!empty($group['admin_only'])) {
+            foreach ((array) ($group['modules'] ?? []) as $modKey) {
+                $used[(string) $modKey] = true;
+            }
+            continue;
+        }
         foreach ((array) ($group['modules'] ?? []) as $modKey) {
             if (!isset($all[$modKey]) || isset($used[$modKey])) {
                 continue;
             }
-            // Skip admin-only modules from non-admin matrix editing? Still show for admin to configure roles.
+            // Never expose Admin-only modules in role permission matrix
+            if (!empty($all[$modKey]['admin_only'])) {
+                $used[$modKey] = true;
+                continue;
+            }
             $childKeys[] = $modKey;
             $used[$modKey] = true;
         }
@@ -330,7 +360,7 @@ function getPermissionMatrixRows()
         }
     }
     foreach ($all as $modKey => $mod) {
-        if (isset($used[$modKey])) {
+        if (isset($used[$modKey]) || !empty($mod['admin_only'])) {
             continue;
         }
         $rows[] = [

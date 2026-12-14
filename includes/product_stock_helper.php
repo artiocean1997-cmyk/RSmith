@@ -210,7 +210,8 @@ function productStockAjaxListJson()
 {
     $conn = getDBConnection();
     ensureProductStockTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $warehouseId = (int) ($_POST['warehouse_id'] ?? 0);
     $categoryId = (int) ($_POST['product_category_id'] ?? 0);
     $subcategoryId = (int) ($_POST['product_subcategory_id'] ?? 0);
@@ -226,6 +227,7 @@ function productStockAjaxListJson()
         $where[] = 'p.product_subcategory_id = ' . $subcategoryId;
     }
     $hasVariants = function_exists('dbTableExists') && dbTableExists($conn, 'master_product_variants');
+    $whereBase = $where;
     if ($q !== '') {
         $like = $conn->real_escape_string('%' . $q . '%');
         $qSql = "(p.name LIKE '{$like}' OR IFNULL(p.code,'') LIKE '{$like}'";
@@ -247,20 +249,27 @@ function productStockAjaxListJson()
     $hasPMin = in_array('min_stock_qty', $pCols, true);
     $hasPMax = in_array('max_stock_qty', $pCols, true);
 
-    $sql = 'SELECT s.warehouse_id, s.product_id, s.variant_id, s.qty,'
+    $selectCols = 's.warehouse_id, s.product_id, s.variant_id, s.qty,'
         . ' p.name AS product_label, p.code AS product_code,'
         . ' p.product_category_id, p.product_subcategory_id'
         . ($hasPMin ? ', p.min_stock_qty AS product_min' : ', 0 AS product_min')
         . ($hasPMax ? ', p.max_stock_qty AS product_max' : ', 0 AS product_max')
         . ($hasVariants
             ? ', v.name AS variant_name, v.code AS variant_code, v.min_stock_qty AS variant_min, v.max_stock_qty AS variant_max'
-            : ', NULL AS variant_name, NULL AS variant_code, 0 AS variant_min, 0 AS variant_max')
-        . ' FROM product_stock s
+            : ', NULL AS variant_name, NULL AS variant_code, 0 AS variant_min, 0 AS variant_max');
+    $fromJoin = 'product_stock s
             LEFT JOIN master_products p ON p.id = s.product_id'
-        . ($hasVariants ? ' LEFT JOIN master_product_variants v ON v.id = s.variant_id' : '')
-        . ' WHERE ' . implode(' AND ', $where)
-        . ' ORDER BY s.warehouse_id ASC, p.name ASC, s.variant_id ASC LIMIT 2000';
-    $res = $conn->query($sql);
+        . ($hasVariants ? ' LEFT JOIN master_product_variants v ON v.id = s.variant_id' : '');
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        $selectCols,
+        $fromJoin . ' WHERE ' . $whereSql,
+        's.warehouse_id ASC, p.name ASC, s.variant_id ASC',
+        $dt,
+        $fromJoin . ' WHERE ' . $whereBaseSql
+    );
 
     $data = [];
     if ($res) {
@@ -310,7 +319,7 @@ function productStockAjaxListJson()
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 function saveManualStockAdjust(array $data, $userId = 0)
@@ -466,7 +475,8 @@ function productStockHistoryAjaxListJson()
 {
     $conn = getDBConnection();
     ensureProductStockTables($conn);
-    $q = trim((string) ($_POST['q'] ?? $_POST['search'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $warehouseId = (int) ($_POST['warehouse_id'] ?? 0);
     $refTypeFlt = strtolower(trim((string) ($_POST['ref_type'] ?? '')));
     $dateFrom = normalizeDatePost($_POST['date_from'] ?? '');
@@ -494,6 +504,7 @@ function productStockHistoryAjaxListJson()
         $qSql .= ')';
         $where[] = $qSql;
     }
+    $whereBase = $where;
     if ($dateFrom !== '') {
         $where[] = "DATE(h.created_at) >= '" . $conn->real_escape_string($dateFrom) . "'";
     }
@@ -509,17 +520,24 @@ function productStockHistoryAjaxListJson()
     }
     $userOpts = getInquiryUserOptions();
 
-    $sql = 'SELECT h.*, p.name AS master_product_name, p.code AS product_code, w.name AS warehouse_name'
+    $selectCols = 'h.*, p.name AS master_product_name, p.code AS product_code, w.name AS warehouse_name'
         . ($hasVariants
             ? ', v.name AS variant_name, v.code AS variant_code'
-            : ', NULL AS variant_name, NULL AS variant_code')
-        . ' FROM product_stock_history h
+            : ', NULL AS variant_name, NULL AS variant_code');
+    $fromJoin = 'product_stock_history h
             LEFT JOIN master_products p ON p.id = h.product_id
             LEFT JOIN master_warehouses w ON w.id = h.warehouse_id'
-        . ($hasVariants ? ' LEFT JOIN master_product_variants v ON v.id = h.variant_id' : '')
-        . ' WHERE ' . implode(' AND ', $where) . '
-            ORDER BY h.id DESC LIMIT 3000';
-    $res = $conn->query($sql);
+        . ($hasVariants ? ' LEFT JOIN master_product_variants v ON v.id = h.variant_id' : '');
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        $selectCols,
+        $fromJoin . ' WHERE ' . $whereSql,
+        'h.id DESC',
+        $dt,
+        $fromJoin . ' WHERE ' . $whereBaseSql
+    );
     $rows = [];
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -531,7 +549,7 @@ function productStockHistoryAjaxListJson()
     $refNos = resolveStockHistoryRefNumbers($rows);
 
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     foreach ($rows as $row) {
         $whName = trim((string) ($row['warehouse_name'] ?? ''));
         if ($whName === '') {
@@ -582,7 +600,7 @@ function productStockHistoryAjaxListJson()
             htmlspecialchars($byLabel),
         ];
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 /**

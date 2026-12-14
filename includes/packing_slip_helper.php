@@ -577,7 +577,8 @@ function packingSlipAjaxListJson()
 {
     $conn = getDBConnection();
     ensurePackingSlipTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = canAccess('packing_slips', 'delete');
     $canEdit = canAccess('packing_slips', 'edit');
@@ -603,6 +604,7 @@ function packingSlipAjaxListJson()
             }
         }
     }
+    $whereBase = $where;
     if ($q !== '') {
         $like = $conn->real_escape_string('%' . $q . '%');
         $where[] = "(p.packing_slip_no LIKE '{$like}' OR p.customer_name LIKE '{$like}' OR so.sales_order_no LIKE '{$like}')";
@@ -610,15 +612,21 @@ function packingSlipAjaxListJson()
     if ($where === []) {
         $where[] = '1=1';
     }
-    $res = $conn->query(
-        "SELECT p.*, so.sales_order_no, pt.name AS packing_type_name
-         FROM packing_slips p
+    $joinFrom = 'packing_slips p
          LEFT JOIN sales_orders so ON so.id = p.sales_order_id
-         LEFT JOIN master_packing_types pt ON pt.id = p.packing_type_id
-         WHERE " . implode(' AND ', $where) . ' ORDER BY p.id DESC LIMIT 1000'
+         LEFT JOIN master_packing_types pt ON pt.id = p.packing_type_id';
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'p.*, so.sales_order_no, pt.name AS packing_type_name',
+        $joinFrom . ' WHERE ' . $whereSql,
+        'p.id DESC',
+        $dt,
+        $joinFrom . ' WHERE ' . $whereBaseSql
     );
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -644,11 +652,11 @@ function packingSlipAjaxListJson()
                 'activate_url' => app_url('packing_slips/restore.php?id=' . $id),
                 'deactivate_url' => app_url('packing_slips/delete.php?id=' . $id),
             ]);
-            $dt = (string) ($row['packing_date'] ?? '');
+            $packingDate = (string) ($row['packing_date'] ?? '');
             $data[] = [
                 '<span class="crm-sr">' . ($sr++) . '</span>',
                 '<span class="code-badge">' . htmlspecialchars($label) . '</span>',
-                htmlspecialchars($dt !== '' ? date('d-m-Y', strtotime($dt)) : '—'),
+                htmlspecialchars($packingDate !== '' ? date('d-m-Y', strtotime($packingDate)) : '—'),
                 htmlspecialchars((string) ($row['sales_order_no'] ?? '—')),
                 htmlspecialchars((string) ($row['packing_type_name'] ?? '—')),
                 htmlspecialchars((string) ($row['customer_name'] ?? '')),
@@ -658,5 +666,5 @@ function packingSlipAjaxListJson()
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }

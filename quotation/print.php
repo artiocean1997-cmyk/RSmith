@@ -29,9 +29,11 @@ if (!$row || !canAccessQuotationRecord($row)) {
 $downloadPdf = isset($_GET['download']) && (string) $_GET['download'] === '1';
 $items = getQuotationItems($id);
 
-$gujaratStateId = 1;
-$custStateId = (int) ($row['state_id'] ?? 0);
-$isIGST = ($custStateId > 0 && $custStateId !== $gujaratStateId);
+if (!function_exists('isIndiaCountryId')) {
+    require_once __DIR__ . '/../includes/master_helper.php';
+}
+$showGst = isIndiaCountryId((int) ($row['country_id'] ?? 0));
+$isIGST = $showGst && isIgstForCustomerState((int) ($row['state_id'] ?? 0));
 
 $termsHtml = function_exists('sanitizeQuotationHtml')
     ? sanitizeQuotationHtml($row['terms_conditions'] ?? '')
@@ -49,6 +51,7 @@ try {
         'dest' => 'F',
         'file' => $storePath,
         'is_igst' => $isIGST,
+        'show_gst' => $showGst,
         'terms_html' => $termsHtml,
         'doc_title' => 'QUOTATION',
         'letterhead' => true,

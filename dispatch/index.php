@@ -71,7 +71,6 @@ require_once __DIR__ . '/../includes/header.php';
                     <th>Dispatch No</th>
                     <th>Date</th>
                     <th>Sales Order</th>
-                    <th>Status</th>
                     <th>Customer</th>
                     <th>Qty</th>
                     <th>Active</th>

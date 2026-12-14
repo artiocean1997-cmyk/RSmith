@@ -13,6 +13,7 @@ require_once __DIR__ . '/../includes/master_helper.php';
 requireAdmin();
 ensureRoleTables();
 ensureMasterTables();
+syncDatabase(getDBConnection(), false);
 $employeeCodeAuto = isEmployeeCodeAuto();
 
 $id = (int) ($_GET['id'] ?? 0);
@@ -53,6 +54,7 @@ $reportsToOptions = getReportsToOptions($id);
 $roleOptions = fetchRoles(true);
 $countries = getMasterSelectOptions('countries');
 $departments = getMasterSelectOptions('departments');
+$branches = getMasterSelectOptions('branches');
 $formCascade = ['states' => [], 'cities' => [], 'areas' => [], 'designations' => []];
 foreach (getActiveMasterRows('designations', 'name ASC') as $r) {
     $formCascade['designations'][] = [
@@ -63,6 +65,8 @@ foreach (getActiveMasterRows('designations', 'name ASC') as $r) {
 }
 $departmentId = (int) $val('department_id', '0');
 $designationId = (int) $val('designation_id', '0');
+$branchId = (int) $val('branch_id', '0');
+$applyGeofence = !empty($val('apply_geofence', '0')) ? 1 : 0;
 $countryId = (int) $val('country_id', '0');
 $stateId = (int) $val('state_id', '0');
 $cityId = (int) $val('city_id', '0');
@@ -107,7 +111,7 @@ require_once __DIR__ . '/../includes/header.php';
         <form method="POST" action="<?php echo app_url('users/save.php'); ?>" class="employee-form" autocomplete="off">
             <input type="hidden" name="id" value="<?php echo (int) $id; ?>">
 
-            <div class="form-grid form-grid-2">
+            <div class="form-grid form-grid-3">
                 <div class="form-group">
                     <label for="fullName">Full Name <span class="req">*</span></label>
                     <input type="text" name="full_name" id="fullName" class="form-control force-title" required maxlength="100"
@@ -195,6 +199,27 @@ require_once __DIR__ . '/../includes/header.php';
                     <select name="designation_id" id="designation_id" class="form-control js-select2 js-user-dept" data-parent="department_id"></select>
                 </div>
                 <div class="form-group">
+                    <label for="branch_id">Branch <span class="req">*</span></label>
+                    <select name="branch_id" id="branch_id" class="form-control js-select2" required>
+                        <option value="">Select</option>
+                        <?php foreach ($branches as $bid => $blabel): ?>
+                            <option value="<?php echo (int) $bid; ?>" <?php echo $branchId === (int) $bid ? 'selected' : ''; ?>>
+                                <?php echo htmlspecialchars((string) $blabel); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Apply Geofence</label>
+                    <label class="checkbox-inline checkbox-inline-mt8">
+                        <input type="hidden" name="apply_geofence" value="0">
+                        <input type="checkbox" name="apply_geofence" id="apply_geofence" value="1"
+                               <?php echo $applyGeofence === 1 ? 'checked' : ''; ?>>
+                        <span>Punch in/out only inside branch radiance</span>
+                    </label>
+                    <small class="text-muted">Unchecked = punch from any location.</small>
+                </div>
+                <div class="form-group">
                     <label for="roleId">Role <span class="req">*</span></label>
                     <select name="role_id" id="roleId" class="form-control js-select2" required>
                         <option value="0" <?php echo $roleId <= 0 ? 'selected' : ''; ?>>
@@ -250,6 +275,21 @@ require_once __DIR__ . '/../includes/header.php';
                     <label for="address">Address</label>
                     <textarea name="address" id="address" class="form-control autosize" rows="2" maxlength="255"
                               placeholder="Street / landmark / full address"><?php echo htmlspecialchars($val('address')); ?></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="min_working_start_time">Min Working Start Time</label>
+                    <input type="time" name="min_working_start_time" id="min_working_start_time" class="form-control"
+                           value="<?php echo htmlspecialchars(staffWorkingTimeInputValue($val('min_working_start_time', '09:00:00'), '09:00')); ?>">
+                </div>
+                <div class="form-group">
+                    <label for="max_working_start_time">Max Working Start Time</label>
+                    <input type="time" name="max_working_start_time" id="max_working_start_time" class="form-control"
+                           value="<?php echo htmlspecialchars(staffWorkingTimeInputValue($val('max_working_start_time', '21:00:00'), '21:00')); ?>">
+                </div>
+                <div class="form-group">
+                    <label for="working_end_time">Working End Time</label>
+                    <input type="time" name="working_end_time" id="working_end_time" class="form-control"
+                           value="<?php echo htmlspecialchars(staffWorkingTimeInputValue($val('working_end_time', '19:00:00'), '19:00')); ?>">
                 </div>
                 <div class="form-group">
                     <label for="userStatus">Status</label>

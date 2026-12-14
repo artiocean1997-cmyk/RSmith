@@ -93,8 +93,16 @@ foreach ($master['fields'] as $field) {
     $orig = (string) ($file['name'] ?? '');
     $ext = strtolower(pathinfo($orig, PATHINFO_EXTENSION));
     $allowed = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+    if (!empty($field['allowed_ext']) && is_array($field['allowed_ext'])) {
+        $allowed = array_values(array_filter(array_map(static function ($e) {
+            return strtolower(ltrim((string) $e, '.'));
+        }, $field['allowed_ext'])));
+    }
+    if ($allowed === []) {
+        $allowed = ['jpg', 'jpeg', 'png', 'webp'];
+    }
     if ($ext === '' || !in_array($ext, $allowed, true)) {
-        $error = 'Attachment type not allowed. Use: ' . implode(', ', $allowed);
+        $error = 'Only image files allowed. Use: ' . strtoupper(implode(', ', $allowed));
         if ($ajax) {
             jsonResponse(['ok' => false, 'message' => $error], 422);
         }
@@ -105,16 +113,31 @@ foreach ($master['fields'] as $field) {
     if (!is_dir($dirAbs)) {
         @mkdir($dirAbs, 0775, true);
     }
-    $safe = 'prod_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-    $destAbs = $dirAbs . '/' . $safe;
-    if (!move_uploaded_file((string) $file['tmp_name'], $destAbs)) {
+    $baseName = 'prod_' . date('YmdHis') . '_' . bin2hex(random_bytes(4));
+    $savedExt = crmSaveUploadedFileAsWebp((string) $file['tmp_name'], $dirAbs . '/' . $baseName, $ext);
+    if ($savedExt === false) {
         $error = 'Could not save attachment.';
         if ($ajax) {
             jsonResponse(['ok' => false, 'message' => $error], 500);
         }
         die(htmlspecialchars($error));
     }
-    $data[$fname] = $dirRel . '/' . $safe;
+    if ($id > 0) {
+        $connTmp = function_exists('getDBConnection') ? getDBConnection() : null;
+        if ($connTmp) {
+            $oldRes = @$connTmp->query("SELECT attachment FROM `{$master['table']}` WHERE id = " . (int) $id . " LIMIT 1");
+            if ($oldRes && ($oldRow = $oldRes->fetch_assoc())) {
+                $oldRel = ltrim(trim((string) ($oldRow['attachment'] ?? '')), '/');
+                if ($oldRel !== '' && $oldRel !== ($dirRel . '/' . $baseName . $savedExt)) {
+                    $oldAbs = __DIR__ . '/../../' . $oldRel;
+                    if (is_file($oldAbs)) {
+                        @unlink($oldAbs);
+                    }
+                }
+            }
+        }
+    }
+    $data[$fname] = $dirRel . '/' . $baseName . $savedExt;
 }
 
 $error = validateMasterData($master, $data, $id);

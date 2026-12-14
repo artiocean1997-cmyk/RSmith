@@ -326,7 +326,8 @@ function leaveApplicationAjaxListJson()
 {
     $conn = getDBConnection();
     ensureLeaveApplicationTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = canAccess('leave_applications', 'delete');
     $canEdit = canAccess('leave_applications', 'edit');
@@ -349,6 +350,7 @@ function leaveApplicationAjaxListJson()
             $where[] = teamScopeSql('l.user_id');
         }
     }
+    $whereBase = $where;
     if ($q !== '') {
         $like = $conn->real_escape_string('%' . $q . '%');
         $where[] = "(l.leave_no LIKE '{$like}' OR l.reason LIKE '{$like}')";
@@ -356,11 +358,18 @@ function leaveApplicationAjaxListJson()
     if ($where === []) {
         $where[] = '1=1';
     }
-    $res = $conn->query(
-        'SELECT l.* FROM leave_applications l WHERE ' . implode(' AND ', $where) . ' ORDER BY l.id DESC LIMIT 1000'
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'l.*',
+        'leave_applications l WHERE ' . $whereSql,
+        'l.id DESC',
+        $dt,
+        'leave_applications l WHERE ' . $whereBaseSql
     );
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -393,7 +402,7 @@ function leaveApplicationAjaxListJson()
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 function _leaveActionMenu($id, $label, array $row, $isActive, $canEdit, $canDelete)

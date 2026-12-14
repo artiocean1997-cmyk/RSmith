@@ -4,14 +4,20 @@
     var filterState = { record_status: 'active', q: '' };
     var dtInit = (window.CrmDt && CrmDt.init) ? CrmDt.init.bind(CrmDt) : function (s, o) { return jQuery(s).DataTable(o); };
     var table = dtInit('#dispatchTable', {
-        ajax: {
-            url: window.DISPATCH_AJAX_URL,
-            type: 'POST',
-            data: function () { return filterState; },
-            dataSrc: 'data'
-        },
+        processing: true,
+        serverSide: true,
+        pageLength: 10,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
+        ajax: (window.CrmDt && CrmDt.serverAjax)
+            ? CrmDt.serverAjax(window.DISPATCH_AJAX_URL, function () { return filterState; })
+            : {
+                url: window.DISPATCH_AJAX_URL,
+                type: 'POST',
+                data: function (d) { Object.assign(d, filterState); },
+                dataSrc: 'data'
+            },
         columnDefs: [
-            { orderable: false, targets: [0, 8, 9] },
+            { orderable: false, targets: [0, 7, 8] },
             { className: 'text-center', targets: [0] }
         ],
         order: [[1, 'desc']]

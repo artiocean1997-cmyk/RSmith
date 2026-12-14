@@ -149,14 +149,70 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
     $billingAddress = trim((string) ($data['billing_address'] ?? ''));
     $shippingAddress = trim((string) ($data['shipping_address'] ?? ''));
     $remarks = trim((string) ($data['remarks'] ?? ''));
+    $bankName = trim((string) ($data['bank_name'] ?? ''));
+    $accountNo = trim((string) ($data['account_no'] ?? ''));
+    $ifscCode = strtoupper(trim((string) ($data['ifsc_code'] ?? '')));
+    $bankAddress = trim((string) ($data['bank_address'] ?? ''));
     $inquiryId = (int) ($data['inquiry_id'] ?? 0);
 
+    // Ensure bank columns exist on customers table
+    $custCols = dbTableColumns($conn, 'customers');
+    if (!in_array('bank_name', $custCols, true)) {
+        @$conn->query("ALTER TABLE customers ADD COLUMN bank_name VARCHAR(150) DEFAULT NULL");
+    }
+    if (!in_array('account_no', $custCols, true)) {
+        @$conn->query("ALTER TABLE customers ADD COLUMN account_no VARCHAR(60) DEFAULT NULL");
+    }
+    if (!in_array('ifsc_code', $custCols, true)) {
+        @$conn->query("ALTER TABLE customers ADD COLUMN ifsc_code VARCHAR(20) DEFAULT NULL");
+    }
+    if (!in_array('bank_address', $custCols, true)) {
+        @$conn->query("ALTER TABLE customers ADD COLUMN bank_address VARCHAR(255) DEFAULT NULL");
+    }
+
+    // Required (except customer_code, price_list, billing/shipping address, remarks)
+    if ($customerTypeId <= 0) {
+        return ['ok' => false, 'error' => 'Customer Type is required.', 'id' => $id];
+    }
     if ($customerName === '') {
         return ['ok' => false, 'error' => 'Customer Name is required.', 'id' => $id];
+    }
+    if ($companyName === '') {
+        return ['ok' => false, 'error' => 'Company is required.', 'id' => $id];
+    }
+    if ($contactPerson === '') {
+        return ['ok' => false, 'error' => 'Contact Person is required.', 'id' => $id];
     }
     $gstinErr = gstinValidationError($gstin);
     if ($gstinErr !== '') {
         return ['ok' => false, 'error' => $gstinErr, 'id' => $id];
+    }
+    if ($phone === '') {
+        return ['ok' => false, 'error' => 'Phone is required.', 'id' => $id];
+    }
+    if ($whatsapp === '') {
+        return ['ok' => false, 'error' => 'WhatsApp is required.', 'id' => $id];
+    }
+    if ($email === '') {
+        return ['ok' => false, 'error' => 'Email is required.', 'id' => $id];
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'error' => 'Enter a valid email address.', 'id' => $id];
+    }
+    if ($countryId <= 0) {
+        return ['ok' => false, 'error' => 'Country is required.', 'id' => $id];
+    }
+    if ($stateId <= 0) {
+        return ['ok' => false, 'error' => 'State is required.', 'id' => $id];
+    }
+    if ($cityId <= 0) {
+        return ['ok' => false, 'error' => 'City is required.', 'id' => $id];
+    }
+    if ($areaId <= 0) {
+        return ['ok' => false, 'error' => 'Area is required.', 'id' => $id];
+    }
+    if ($address === '') {
+        return ['ok' => false, 'error' => 'Address is required.', 'id' => $id];
     }
 
     if (!function_exists('getInquiryPhoneMaxLength')) {
@@ -164,9 +220,6 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
     }
     $phoneMaxLen = getInquiryPhoneMaxLength();
     foreach (['Phone' => $phone, 'WhatsApp' => $whatsapp] as $label => $val) {
-        if ($val === '') {
-            continue;
-        }
         if (!isValidInquiryPhoneChars($val)) {
             return [
                 'ok' => false,
@@ -217,6 +270,10 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
             . ', company_name=' . $sq($companyName)
             . ', contact_person=' . $sq($contactPerson)
             . ', gstin=' . $sq($gstin)
+            . ', bank_name=' . $sq($bankName)
+            . ', account_no=' . $sq($accountNo)
+            . ', ifsc_code=' . $sq($ifscCode)
+            . ', bank_address=' . $sq($bankAddress)
             . ', email=' . $sq($email)
             . ', phone=' . $sq($phone)
             . ', whatsapp=' . $sq($whatsapp)
@@ -256,6 +313,7 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
         . ', customer_name, company_name, contact_person, gstin,
           email, phone, whatsapp, country_id, state_id, city_id, area_id, address,
           billing_address, shipping_address, remarks,
+          bank_name, account_no, ifsc_code, bank_address,
           inquiry_id, created_by, updated_by, status';
     $sql = 'INSERT INTO customers (' . $insertCols . ') VALUES ('
         . $sq($customerCode) . ','
@@ -274,6 +332,12 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
         . (int) $areaId . ','
         . $sq($address) . ','
         . $sq($billingAddress) . ','
+        . $sq($shippingAddress) . ','
+        . $sq($remarks) . ','
+        . $sq($bankName) . ','
+        . $sq($accountNo) . ','
+        . $sq($ifscCode) . ','
+        . $sq($bankAddress) . ','
         . $sq($shippingAddress) . ','
         . $sq($remarks) . ','
         . (int) $inquiryId . ','
@@ -361,7 +425,10 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
 
     $customerName = trim((string) ($row['customer_name'] ?? ''));
     $companyName = trim((string) ($row['company_name'] ?? ''));
-    $contactPerson = $customerName;
+    $contactPerson = trim((string) ($row['contact_person_name'] ?? ''));
+    if ($contactPerson === '') {
+        $contactPerson = $customerName;
+    }
 
     $remarkParts = [];
     $reqDetails = trim((string) ($row['requirement_details'] ?? ''));
@@ -476,7 +543,8 @@ function customerAjaxListJson()
     $conn = getDBConnection();
     ensureCustomerTables($conn);
 
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $customerTypeId = (int) ($_POST['customer_type_id'] ?? 0);
     $countryId = (int) ($_POST['country_id'] ?? 0);
     $stateId = (int) ($_POST['state_id'] ?? 0);
@@ -517,6 +585,8 @@ function customerAjaxListJson()
         }
     }
 
+    $whereBase = $where;
+
     if ($customerTypeId > 0) {
         $where[] = 'c.customer_type_id = ' . (int) $customerTypeId;
     }
@@ -537,8 +607,16 @@ function customerAjaxListJson()
         $where[] = '1=1';
     }
 
-    $sql = 'SELECT c.* FROM customers c WHERE ' . implode(' AND ', $where) . ' ORDER BY c.id DESC';
-    $res = $conn->query($sql);
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'c.*',
+        'customers c WHERE ' . $whereSql,
+        'c.id DESC',
+        $dt,
+        'customers c WHERE ' . $whereBaseSql
+    );
 
     if (!function_exists('getMasterNamesByIds')) {
         require_once __DIR__ . '/master_helper.php';
@@ -559,7 +637,7 @@ function customerAjaxListJson()
     $cities = getMasterNamesByIds('cities', $cityIds);
 
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     foreach ($rawRows as $row) {
             $id = (int) $row['id'];
             $isActive = dbIsStatusActive($row['status'] ?? 1);
@@ -639,5 +717,5 @@ function customerAjaxListJson()
                 $actions,
             ];
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }

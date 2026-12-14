@@ -164,7 +164,8 @@ function shareProductStockAjaxListJson()
 {
     $conn = getDBConnection();
     ensureShareProductStockTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $warehouseId = (int) ($_POST['warehouse_id'] ?? 0);
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = canAccess('share_product_stock', 'delete');
@@ -191,6 +192,7 @@ function shareProductStockAjaxListJson()
             }
         }
     }
+    $whereBase = $where;
     if ($warehouseId > 0) {
         $where[] = 's.warehouse_id = ' . $warehouseId;
     }
@@ -207,11 +209,18 @@ function shareProductStockAjaxListJson()
     }
     $whMap = getMasterNameMap('warehouses');
 
-    $res = $conn->query(
-        'SELECT s.* FROM share_product_stock s WHERE ' . implode(' AND ', $where) . ' ORDER BY s.id DESC LIMIT 1000'
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        's.*',
+        'share_product_stock s WHERE ' . $whereSql,
+        's.id DESC',
+        $dt,
+        'share_product_stock s WHERE ' . $whereBaseSql
     );
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -263,7 +272,7 @@ function shareProductStockAjaxListJson()
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 function _shareProductStockActionMenu($id, $label, $isActive, $canEdit, $canDelete)

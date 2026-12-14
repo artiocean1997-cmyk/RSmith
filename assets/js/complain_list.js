@@ -5,15 +5,17 @@
     var filterState = { record_status: 'active', q: '' };
     var dtInit = (window.CrmDt && CrmDt.init) ? CrmDt.init.bind(CrmDt) : function(s,o){ return jQuery(s).DataTable(o); };
     var table = dtInit('#complainTable', {
-        processing: false,
-        serverSide: false,
+        processing: true,
+        serverSide: true,
         pageLength: 10,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         order: [[1, 'desc']],
         ajax: {
             url: window.COMPLAIN_AJAX_URL,
             type: 'POST',
-            data: function () {
-                return { record_status: filterState.record_status, q: filterState.q };
+            data: function (d) {
+                d.record_status = filterState.record_status || 'active';
+                d.q = filterState.q || '';
             },
             dataSrc: 'data'
         },

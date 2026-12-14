@@ -196,7 +196,10 @@ if (isset($_GET['msg'])) {
                         <th>Phone</th>
                         <th>Emp. Code</th>
                         <th>Department</th>
+                        <th>Branch</th>
                         <th>Reports To</th>
+                        <th>Start Time</th>
+                        <th>End Time</th>
                         <th>Status</th>
                         <th>Actions</th>
                     </tr>

@@ -89,15 +89,24 @@ if (!isset($canEditCreatedBy)) {
 
                 <div class="col-md-4">
                     <div class="form-group">
-                        <label for="company_name">Company</label>
-                        <input type="text" id="company_name" name="company_name" class="form-control" maxlength="150"
+                        <label for="contact_person_name">Contact Person Name <span class="req">*</span></label>
+                        <input type="text" id="contact_person_name" name="contact_person_name" class="form-control" required maxlength="150"
+                               value="<?php echo htmlspecialchars((string) ($row['contact_person_name'] ?? '')); ?>"
+                               placeholder="Contact person">
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="form-group">
+                        <label for="company_name">Company <span class="req">*</span></label>
+                        <input type="text" id="company_name" name="company_name" class="form-control" required maxlength="150"
                                value="<?php echo htmlspecialchars((string) ($row['company_name'] ?? '')); ?>">
                     </div>
                 </div>
 
                 <div class="col-md-4">
                     <div class="form-group">
-                        <label for="phone">Phone</label>
+                        <label for="phone">Phone <span class="req">*</span></label>
                         <?php
                         if (!function_exists('getInquiryPhoneMaxLength')) {
                             require_once __DIR__ . '/../includes/settings.php';
@@ -107,7 +116,7 @@ if (!isset($canEditCreatedBy)) {
                         $whatsappVal = (string) ($row['whatsapp'] ?? '');
                         $sameAsPhone = ($phoneVal !== '' && $whatsappVal !== '' && $phoneVal === $whatsappVal);
                         ?>
-                        <input type="text" id="phone" name="phone" class="form-control js-inq-phone"
+                        <input type="text" id="phone" name="phone" class="form-control js-inq-phone" required
                                maxlength="<?php echo (int) $phoneMaxLen; ?>"
                                inputmode="tel"
                                autocomplete="tel"
@@ -120,13 +129,13 @@ if (!isset($canEditCreatedBy)) {
                 <div class="col-md-4">
                     <div class="form-group inq-wa-group">
                         <div class="inq-wa-label-row">
-                            <label for="whatsapp">WhatsApp</label>
+                            <label for="whatsapp">WhatsApp <span class="req">*</span></label>
                             <label class="inq-same-phone-check" for="same_as_phone">
                                 <input type="checkbox" id="same_as_phone" <?php echo $sameAsPhone ? 'checked' : ''; ?>>
                                 <span>Same as Phone</span>
                             </label>
                         </div>
-                        <input type="text" id="whatsapp" name="whatsapp" class="form-control js-inq-phone"
+                        <input type="text" id="whatsapp" name="whatsapp" class="form-control js-inq-phone" required
                                maxlength="<?php echo (int) $phoneMaxLen; ?>"
                                inputmode="tel"
                                autocomplete="tel"
@@ -181,8 +190,8 @@ if (!isset($canEditCreatedBy)) {
 
                 <div class="col-md-4">
                     <div class="form-group">
-                        <label for="inquiry_source_id">Source of Inquiry</label>
-                        <select id="inquiry_source_id" name="inquiry_source_id" class="form-control js-select2">
+                        <label for="inquiry_source_id">Source of Inquiry <span class="req">*</span></label>
+                        <select id="inquiry_source_id" name="inquiry_source_id" class="form-control js-select2" required>
                             <?php
                             $selectedSource = (int) ($row['inquiry_source_id'] ?? 0);
                             if ($selectedSource <= 0) {
@@ -219,11 +228,14 @@ if (!isset($canEditCreatedBy)) {
 
                 <div class="col-md-4">
                     <div class="form-group">
-                        <label for="follow_up_status_id">Follow Up Status</label>
-                        <select id="follow_up_status_id" name="follow_up_status_id" class="form-control js-select2">
-                            <option value="0">Select</option>
+                        <label for="follow_up_status_id">Follow Up Status <span class="req">*</span></label>
+                        <select id="follow_up_status_id" name="follow_up_status_id" class="form-control js-select2" required>
+                            <option value="">Select</option>
                             <?php
                             $selectedFu = (int) ($row['follow_up_status_id'] ?? 0);
+                            if ($selectedFu <= 0) {
+                                $selectedFu = getDefaultFollowUpStatusId();
+                            }
                             foreach ($fuStatuses as $k => $v):
                             ?>
                                 <option value="<?php echo (int) $k; ?>" <?php echo ($selectedFu === (int) $k) ? 'selected' : ''; ?>>
@@ -236,19 +248,29 @@ if (!isset($canEditCreatedBy)) {
 
                 <div class="col-md-4">
                     <div class="form-group">
-                        <label for="follow_up_date">Follow Up Date</label>
-                        <input type="text" id="follow_up_date" name="follow_up_date" class="form-control js-date"
+                        <label for="follow_up_date">Follow Up Date <span class="req">*</span></label>
+                        <input type="text" id="follow_up_date" name="follow_up_date" class="form-control js-date" required
                                value="<?php echo htmlspecialchars(dateInputValue($row['follow_up_date'] ?? '')); ?>"
                                placeholder="DD-MM-YYYY" autocomplete="off">
                     </div>
                 </div>
 
+                <?php if (empty($isEdit)): ?>
+                <div class="col-md-8">
+                    <div class="form-group">
+                        <label for="follow_up_details">Follow Up Detail</label>
+                        <textarea id="follow_up_details" name="follow_up_details" class="form-control" rows="2" maxlength="1000"
+                                  placeholder="Follow-up notes (saved with the first follow-up)"><?php echo htmlspecialchars((string) ($row['follow_up_details'] ?? '')); ?></textarea>
+                    </div>
+                </div>
+                <?php endif; ?>
+
                 <div class="col-md-4">
                     <div class="form-group">
-                        <label for="created_by">Created By</label>
+                        <label for="created_by">Created By <span class="req">*</span></label>
                         <?php if (!empty($canEditCreatedBy)): ?>
-                            <select id="created_by" name="created_by" class="form-control js-select2">
-                                <option value="0">Select</option>
+                            <select id="created_by" name="created_by" class="form-control js-select2" required>
+                                <option value="">Select</option>
                                 <?php foreach ($userOptions as $uid => $ulabel): ?>
                                     <option value="<?php echo (int) $uid; ?>" <?php echo (int) $createdById === (int) $uid ? 'selected' : ''; ?>>
                                         <?php echo htmlspecialchars((string) $ulabel); ?>
@@ -265,9 +287,9 @@ if (!isset($canEditCreatedBy)) {
 
                 <div class="col-md-4">
                     <div class="form-group">
-                        <label for="assign_to">Assign To</label>
-                        <select id="assign_to" name="assign_to" class="form-control js-select2">
-                            <option value="0">Select</option>
+                        <label for="assign_to">Assign To <span class="req">*</span></label>
+                        <select id="assign_to" name="assign_to" class="form-control js-select2" required>
+                            <option value="">Select</option>
                             <?php foreach ($userOptions as $uid => $ulabel): ?>
                                 <option value="<?php echo (int) $uid; ?>" <?php echo $selectedAssignTo === (int) $uid ? 'selected' : ''; ?>>
                                     <?php echo htmlspecialchars((string) $ulabel); ?>

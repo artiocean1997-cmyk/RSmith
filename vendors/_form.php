@@ -21,20 +21,28 @@ $vendorFormSelected = [
     'city_id' => (int) ($row['city_id'] ?? 0),
     'area_id' => (int) ($row['area_id'] ?? 0),
 ];
+if (!function_exists('getIndiaCountryId')) {
+    require_once __DIR__ . '/../includes/master_helper.php';
+}
+$indiaCountryId = function_exists('getIndiaCountryId') ? getIndiaCountryId() : 0;
+$showVendorGst = function_exists('isIndiaCountryId')
+    ? isIndiaCountryId((int) ($row['country_id'] ?? 0))
+    : true;
 ?>
-<form id="vendorForm" method="post" action="<?php echo app_url('vendors/save.php'); ?>" class="crm-form" autocomplete="off">
+<form id="vendorForm" method="post" action="<?php echo app_url('vendors/save.php'); ?>" class="crm-form" autocomplete="off"
+      data-india-country-id="<?php echo (int) $indiaCountryId; ?>">
     <input type="hidden" name="id" value="<?php echo (int) ($row['id'] ?? 0); ?>">
     <?php if ($formError !== ''): ?><div class="form-alert is-error mb-14"><?php echo htmlspecialchars($formError); ?></div><?php endif; ?>
 
     <div class="crm-row">
-        <div class="col-md-4">
+        <div class="col-md-4 js-vendor-gst-block<?php echo $showVendorGst ? '' : ' is-gst-off'; ?>">
             <div class="form-group">
                 <label for="gstin">GST Number</label>
                 <input type="text" id="gstin" name="gstin" class="form-control force-upper js-gstin" maxlength="15"
                        placeholder="e.g. 24ABCDE1234F1Z5"
                        pattern="[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]"
                        title="15-character GSTIN e.g. 24ABCDE1234F1Z5"
-                       value="<?php echo htmlspecialchars((string) ($row['gstin'] ?? '')); ?>">
+                       value="<?php echo htmlspecialchars($showVendorGst ? (string) ($row['gstin'] ?? '') : ''); ?>">
                 <small class="form-help">Format: 15 chars — e.g. <strong>24ABCDE1234F1Z5</strong></small>
             </div>
         </div>

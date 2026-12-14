@@ -36,6 +36,20 @@ $salesOrderItems = array_values(array_filter($salesOrderItems, static function (
 if (!function_exists('getActiveMasterRows')) {
     require_once __DIR__ . '/../includes/master_helper.php';
 }
+$indiaCountryId = function_exists('getIndiaCountryId') ? getIndiaCountryId() : 0;
+$gujaratStateId = function_exists('getGujaratStateId') ? getGujaratStateId() : 0;
+$selectedCountryId = (int) (($selectedCustomerId > 0 && isset($customerOptions[$selectedCustomerId]['country_id']))
+    ? $customerOptions[$selectedCustomerId]['country_id']
+    : ($row['country_id'] ?? 0));
+$selectedStateId = (int) (($selectedCustomerId > 0 && isset($customerOptions[$selectedCustomerId]['state_id']))
+    ? $customerOptions[$selectedCustomerId]['state_id']
+    : ($row['state_id'] ?? 0));
+$showGstUi = function_exists('isIndiaCountryId') ? isIndiaCountryId($selectedCountryId) : true;
+$isIgstUi = $showGstUi && function_exists('isIgstForCustomerState') && isIgstForCustomerState($selectedStateId);
+$gstTableClass = !$showGstUi ? ' is-gst-off' : ($isIgstUi ? ' is-gst-igst' : ' is-gst-cgst');
+$currencySymbol = ($selectedCustomerId > 0 && !empty($customerOptions[$selectedCustomerId]['currency_symbol']))
+    ? (string) $customerOptions[$selectedCustomerId]['currency_symbol']
+    : (function_exists('getCountryCurrencySymbol') ? getCountryCurrencySymbol($selectedCountryId) : '₹');
 $termsTemplates = [];
 foreach (getActiveMasterRows('terms_conditions', 'sort_order ASC, name ASC') as $tpl) {
     $termsTemplates[] = [
@@ -56,10 +70,13 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
     $transporterDetailOptions[] = [
         'id' => (int) $tpl['id'],
         'name' => (string) ($tpl['name'] ?? ''),
+        'transport_by_id' => (int) ($tpl['transport_by_id'] ?? 0),
     ];
 }
 ?>
-<form method="post" action="<?php echo app_url('sales_orders/save.php'); ?>" class="crm-form" id="salesOrderForm" autocomplete="off">
+<form method="post" action="<?php echo app_url('sales_orders/save.php'); ?>" class="crm-form" id="salesOrderForm" autocomplete="off"
+      data-india-country-id="<?php echo (int) $indiaCountryId; ?>"
+      data-gujarat-state-id="<?php echo (int) $gujaratStateId; ?>">
     <input type="hidden" name="id" value="<?php echo (int) ($row['id'] ?? 0); ?>">
     <input type="hidden" name="inquiry_id" id="inquiry_id" value="<?php echo (int) ($row['inquiry_id'] ?? 0); ?>">
     <input type="hidden" name="quotation_id" id="quotation_id" value="<?php echo (int) ($row['quotation_id'] ?? 0); ?>">
@@ -106,7 +123,9 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                                     data-billing="<?php echo htmlspecialchars((string) ($copt['billing_address'] ?? '')); ?>"
                                     data-shipping="<?php echo htmlspecialchars((string) ($copt['shipping_address'] ?? '')); ?>"
                                     data-location="<?php echo htmlspecialchars((string) ($copt['location'] ?? '')); ?>"
+                                    data-country-id="<?php echo (int) ($copt['country_id'] ?? 0); ?>"
                                     data-state-id="<?php echo (int) ($copt['state_id'] ?? 0); ?>"
+                                    data-currency-symbol="<?php echo htmlspecialchars((string) ($copt['currency_symbol'] ?? '₹')); ?>"
                                     data-price-list-id="<?php echo (int) ($copt['price_list_id'] ?? 0); ?>"
                                     <?php echo $selectedCustomerId === (int) $cid ? 'selected' : ''; ?>>
                                 <?php echo htmlspecialchars((string) ($copt['label'] ?? '')); ?>
@@ -118,11 +137,13 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
             <div class="col-md-12" id="quoCustomerPreviewWrap" hidden>
                 <div class="quo-customer-preview" id="quoCustomerPreview"></div>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-4 js-gst-block<?php echo $showGstUi ? '' : ' is-gst-off'; ?>">
                 <div class="form-group inq-wa-group">
                     <?php
                     $applyGst = true;
-                    if (array_key_exists('apply_gst', $row)) {
+                    if (!$showGstUi) {
+                        $applyGst = false;
+                    } elseif (array_key_exists('apply_gst', $row)) {
                         $applyGst = ((string) $row['apply_gst'] === '1');
                     } elseif ($isEdit && !empty($salesOrderItems) && (float) ($row['tax_total'] ?? 0) <= 0) {
                         $applyGst = false;
@@ -138,7 +159,7 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                     </div>
                     <input type="text" id="gstin" name="gstin" class="form-control force-upper" maxlength="30"
                            placeholder="e.g. 24ABCDE1234F1Z5"
-                           value="<?php echo htmlspecialchars((string) ($row['gstin'] ?? '')); ?>">
+                           value="<?php echo htmlspecialchars($showGstUi ? (string) ($row['gstin'] ?? '') : ''); ?>">
                 </div>
             </div>
             <?php
@@ -162,6 +183,7 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                             if ($nm === '') continue;
                             ?>
                             <option value="<?php echo htmlspecialchars($nm); ?>"
+                                    data-id="<?php echo (int) ($opt['id'] ?? 0); ?>"
                                 <?php echo $curTransportBy === $nm ? 'selected' : ''; ?>>
                                 <?php echo htmlspecialchars($nm); ?>
                             </option>
@@ -185,6 +207,7 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                             if ($nm === '') continue;
                             ?>
                             <option value="<?php echo htmlspecialchars($nm); ?>"
+                                    data-transport-by-id="<?php echo (int) ($opt['transport_by_id'] ?? 0); ?>"
                                 <?php echo $curTransporterDetail === $nm ? 'selected' : ''; ?>>
                                 <?php echo htmlspecialchars($nm); ?>
                             </option>
@@ -293,23 +316,25 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
             ?></small>
         </div>
         <div class="table-wrap">
-            <table class="data-table quo-items-table" id="quoItemsTable">
+            <table class="data-table quo-items-table<?php echo $gstTableClass; ?>" id="quoItemsTable">
                 <thead>
                     <tr>
                         <th class="quo-th-product">Product</th>
                         <th class="quo-th-hsn">HSN</th>
                         <th class="quo-th-unit">Unit</th>
                         <th class="quo-th-qty">Qty</th>
-                        <th class="quo-th-rate">Rate</th>
-                        <th class="quo-th-gst">GST%</th>
-                        <th class="quo-th-tax">Tax Amt</th>
-                        <th class="quo-th-amount">Amount</th>
+                        <th class="quo-th-rate js-currency-rate-head">Rate (<?php echo htmlspecialchars($currencySymbol); ?>)</th>
+                        <th class="quo-th-gst js-gst-col">GST%</th>
+                        <th class="quo-th-cgst js-cgst-col">CGST</th>
+                        <th class="quo-th-sgst js-sgst-col">SGST</th>
+                        <th class="quo-th-igst js-igst-col">IGST</th>
+                        <th class="quo-th-amount js-currency-amount-head">Amount (<?php echo htmlspecialchars($currencySymbol); ?>)</th>
                         <th class="quo-th-action"></th>
                     </tr>
                 </thead>
                 <tbody id="quoItemsBody">
                     <tr class="quo-empty-row" id="quoItemsEmptyRow" <?php echo !empty($salesOrderItems) ? 'hidden' : ''; ?>>
-                        <td colspan="9" class="quo-empty-row">
+                        <td colspan="<?php echo !$showGstUi ? '7' : ($isIgstUi ? '9' : '10'); ?>" class="quo-empty-row">
                             Select a product above to add it to the grid.
                         </td>
                     </tr>
@@ -326,10 +351,11 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                         $itemHsn = trim((string) ($it['hsn'] ?? ($productOptions[$pid]['hsn'] ?? '')));
                         $itemUnit = trim((string) ($it['unit'] ?? ($productOptions[$pid]['unit'] ?? '')));
                         $itemGst = (float) ($it['gst_rate'] ?? ($productOptions[$pid]['gst_rate'] ?? 0));
-                        $itemTax = !empty($applyGst)
+                        $itemTax = ($showGstUi && !empty($applyGst))
                             ? (float) ($it['tax_amount'] ?? round($baseAmount * $itemGst / 100, 2))
                             : 0.0;
-                        $displayAmount = !empty($applyGst) ? round($baseAmount + $itemTax, 2) : $baseAmount;
+                        $halfTax = round($itemTax / 2, 2);
+                        $displayAmount = ($showGstUi && !empty($applyGst)) ? round($baseAmount + $itemTax, 2) : $baseAmount;
                     ?>
                     <tr class="quo-item-row" data-base-amount="<?php echo htmlspecialchars(number_format($baseAmount, 2, '.', '')); ?>">
                         <td class="quo-td-product">
@@ -353,11 +379,23 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                             <input type="number" name="rate[]" class="form-control quo-rate" min="0" step="0.01"
                                    value="<?php echo htmlspecialchars(number_format($rate, 2, '.', '')); ?>">
                         </td>
-                        <td class="quo-td-gst">
+                        <td class="quo-td-gst js-gst-col">
                             <input type="text" class="form-control quo-gst-rate" readonly
-                                   value="<?php echo number_format($itemGst, 2, '.', ''); ?>">
+                                   value="<?php echo number_format($showGstUi ? $itemGst : 0, 2, '.', ''); ?>">
                         </td>
-                        <td class="quo-td-tax">
+                        <td class="quo-td-cgst js-cgst-col">
+                            <input type="text" class="form-control quo-cgst-amount" readonly
+                                   value="<?php echo number_format($isIgstUi ? 0 : $halfTax, 2, '.', ''); ?>">
+                        </td>
+                        <td class="quo-td-sgst js-sgst-col">
+                            <input type="text" class="form-control quo-sgst-amount" readonly
+                                   value="<?php echo number_format($isIgstUi ? 0 : $halfTax, 2, '.', ''); ?>">
+                        </td>
+                        <td class="quo-td-igst js-igst-col">
+                            <input type="text" class="form-control quo-igst-amount" readonly
+                                   value="<?php echo number_format($isIgstUi ? $itemTax : 0, 2, '.', ''); ?>">
+                        </td>
+                        <td class="quo-td-tax js-gst-col" hidden>
                             <input type="text" class="form-control quo-tax-amount" readonly
                                    value="<?php echo number_format($itemTax, 2, '.', ''); ?>">
                         </td>
@@ -373,40 +411,73 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                     </tr>
                     <?php endforeach; ?>
                 </tbody>
+                <?php
+                    $taxTotalUi = $showGstUi ? (float) ($row['tax_total'] ?? 0) : 0.0;
+                    $cgstTotalUi = $isIgstUi ? 0.0 : round($taxTotalUi / 2, 2);
+                    $sgstTotalUi = $isIgstUi ? 0.0 : round($taxTotalUi - $cgstTotalUi, 2);
+                    $igstTotalUi = $isIgstUi ? $taxTotalUi : 0.0;
+                    $totalsSpan = !$showGstUi ? 5 : ($isIgstUi ? 7 : 8);
+                ?>
                 <tfoot class="quo-items-tfoot">
                     <tr class="quo-totals-row">
-                        <td colspan="8" class="quo-totals-label">Subtotal</td>
-                        <td class="quo-totals-val"><strong id="quoSubtotal"><?php echo htmlspecialchars(number_format((float) ($row['subtotal'] ?? 0), 2)); ?></strong></td>
+                        <td colspan="<?php echo (int) $totalsSpan; ?>" class="quo-totals-label js-gst-totals-span">Subtotal</td>
+                        <td class="quo-totals-val"><strong id="quoSubtotal"><?php echo htmlspecialchars($currencySymbol . ' ' . number_format((float) ($row['subtotal'] ?? 0), 2)); ?></strong></td>
+                        <td class="quo-td-action"></td>
                     </tr>
-                    <tr class="quo-totals-row">
+                    <tr class="quo-totals-row js-cgst-total-row">
                         <td colspan="8" class="quo-totals-label">
-                            GST Amount
+                            CGST Amount
                             <label class="inq-same-phone-check quo-apply-gst-foot" for="apply_gst_foot">
                                 <input type="checkbox" id="apply_gst_foot" <?php echo $applyGst ? 'checked' : ''; ?>>
                                 <span>Apply GST</span>
                             </label>
                         </td>
-                        <td class="quo-totals-val"><strong id="quoTaxTotal"><?php echo htmlspecialchars(number_format((float) ($row['tax_total'] ?? 0), 2)); ?></strong></td>
+                        <td class="quo-totals-val"><strong id="quoCgstTotal"><?php echo htmlspecialchars($currencySymbol . ' ' . number_format($cgstTotalUi, 2)); ?></strong></td>
+                        <td class="quo-td-action"></td>
+                    </tr>
+                    <tr class="quo-totals-row js-sgst-total-row">
+                        <td colspan="8" class="quo-totals-label">SGST Amount</td>
+                        <td class="quo-totals-val"><strong id="quoSgstTotal"><?php echo htmlspecialchars($currencySymbol . ' ' . number_format($sgstTotalUi, 2)); ?></strong></td>
+                        <td class="quo-td-action"></td>
+                    </tr>
+                    <tr class="quo-totals-row js-igst-total-row">
+                        <td colspan="7" class="quo-totals-label">
+                            IGST Amount
+                            <label class="inq-same-phone-check quo-apply-gst-foot" for="apply_gst_foot_igst">
+                                <input type="checkbox" id="apply_gst_foot_igst" <?php echo $applyGst ? 'checked' : ''; ?>>
+                                <span>Apply GST</span>
+                            </label>
+                        </td>
+                        <td class="quo-totals-val"><strong id="quoIgstTotal"><?php echo htmlspecialchars($currencySymbol . ' ' . number_format($igstTotalUi, 2)); ?></strong></td>
+                        <td class="quo-td-action"></td>
+                    </tr>
+                    <tr class="quo-totals-row" hidden>
+                        <td colspan="8" class="quo-totals-label">Tax Total</td>
+                        <td class="quo-totals-val"><strong id="quoTaxTotal"><?php echo htmlspecialchars($currencySymbol . ' ' . number_format($taxTotalUi, 2)); ?></strong></td>
+                        <td class="quo-td-action"></td>
                     </tr>
                     <tr class="quo-totals-row">
-                        <td colspan="8" class="quo-totals-label">Transport Charges</td>
+                        <td colspan="<?php echo (int) $totalsSpan; ?>" class="quo-totals-label js-gst-totals-span">Transport Charges</td>
                         <td class="quo-totals-val">
                             <input type="number" step="0.01" min="0" name="transport_charges" id="quoTransportCharges"
                                    class="form-control quo-extra-charge"
                                    value="<?php echo number_format((float) ($row['transport_charges'] ?? 0), 2, '.', ''); ?>">
                         </td>
+                        <td class="quo-td-action"></td>
                     </tr>
                     <tr class="quo-totals-row">
-                        <td colspan="8" class="quo-totals-label">Freight Charges</td>
+                        <td colspan="<?php echo (int) $totalsSpan; ?>" class="quo-totals-label js-gst-totals-span">Freight Charges</td>
                         <td class="quo-totals-val">
                             <input type="number" step="0.01" min="0" name="freight_charges" id="quoFreightCharges"
                                    class="form-control quo-extra-charge"
                                    value="<?php echo number_format((float) ($row['freight_charges'] ?? 0), 2, '.', ''); ?>">
                         </td>
+                        <td class="quo-td-action"></td>
                     </tr>
                     <tr class="quo-totals-row quo-totals-grand">
-                        <td colspan="8" class="quo-totals-label">Grand Total</td>
-                        <td class="quo-totals-val"><strong id="quoGrandTotal"><?php echo htmlspecialchars(number_format((float) ($row['grand_total'] ?? 0), 2)); ?></strong></td>
+                        <td colspan="<?php echo (int) $totalsSpan; ?>" class="quo-totals-label js-gst-totals-span">Grand Total</td>
+                        <td class="quo-totals-val"><strong id="quoGrandTotal"><?php echo htmlspecialchars($currencySymbol . ' ' . number_format((float) ($row['grand_total'] ?? 0), 2)); ?></strong></td>
+                        <td class="quo-td-action"></td>
                     </tr>
                 </tfoot>
             </table>
@@ -486,8 +557,11 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
         <td class="quo-td-unit"><input type="text" name="unit[]" class="form-control quo-unit" maxlength="40" value="" placeholder="Unit" readonly></td>
         <td class="quo-td-qty"><input type="number" name="qty[]" class="form-control quo-qty" min="0.01" step="0.01" value="1"></td>
         <td class="quo-td-rate"><input type="number" name="rate[]" class="form-control quo-rate" min="0" step="0.01" value="0.00"></td>
-        <td class="quo-td-gst"><input type="text" class="form-control quo-gst-rate" readonly value="0.00"></td>
-        <td class="quo-td-tax"><input type="text" class="form-control quo-tax-amount" readonly value="0.00"></td>
+        <td class="quo-td-gst js-gst-col"><input type="text" class="form-control quo-gst-rate" readonly value="0.00"></td>
+        <td class="quo-td-cgst js-cgst-col"><input type="text" class="form-control quo-cgst-amount" readonly value="0.00"></td>
+        <td class="quo-td-sgst js-sgst-col"><input type="text" class="form-control quo-sgst-amount" readonly value="0.00"></td>
+        <td class="quo-td-igst js-igst-col"><input type="text" class="form-control quo-igst-amount" readonly value="0.00"></td>
+        <td class="quo-td-tax js-gst-col" hidden><input type="text" class="form-control quo-tax-amount" readonly value="0.00"></td>
         <td class="quo-td-amount"><input type="text" class="form-control quo-amount" readonly value="0.00"></td>
         <td class="text-center quo-td-action">
             <button type="button" class="btn-sm btn-danger quo-remove-item" title="Remove">

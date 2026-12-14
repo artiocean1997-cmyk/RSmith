@@ -33,6 +33,7 @@ if (!empty($_SESSION['inquiry_form_flash']) && is_array($_SESSION['inquiry_form_
 $row = [
     'inquiry_date'        => date('Y-m-d'),
     'customer_name'       => '',
+    'contact_person_name' => '',
     'company_name'        => '',
     'email'               => '',
     'phone'               => '',
@@ -47,6 +48,7 @@ $row = [
     'follow_up_status_id' => getDefaultFollowUpStatusId(),
     'inquiry_source_id'   => getDefaultInquirySourceId(),
     'follow_up_date'      => '',
+    'follow_up_details'   => '',
     'inquiry_no'          => $inquiryNoAuto ? generateInquiryNo() : '',
     'created_by'          => (int) ($_SESSION['user_id'] ?? 0),
     'assign_to'           => (int) ($_SESSION['user_id'] ?? 0),

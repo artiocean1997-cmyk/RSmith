@@ -15,6 +15,50 @@
         return jQuery('<div>').text(s || '').html();
     }
 
+    var indiaCountryId = parseInt($form.attr('data-india-country-id'), 10) || 0;
+    var gujaratStateId = parseInt($form.attr('data-gujarat-state-id'), 10) || 0;
+
+    function customerIsIndia() {
+        var $opt = jQuery('#customer_id option:selected');
+        var id = parseInt($opt.val(), 10) || 0;
+        if (id <= 0) return true;
+        var cid = parseInt($opt.attr('data-country-id'), 10) || 0;
+        if (cid <= 0 || indiaCountryId <= 0) return true;
+        return cid === indiaCountryId;
+    }
+
+    function customerIsIgst() {
+        if (!customerIsIndia()) return false;
+        var $opt = jQuery('#customer_id option:selected');
+        var id = parseInt($opt.val(), 10) || 0;
+        if (id <= 0) return false;
+        var sid = parseInt($opt.attr('data-state-id'), 10) || 0;
+        if (sid <= 0 || gujaratStateId <= 0) return false;
+        return sid !== gujaratStateId;
+    }
+
+    function syncGstUiForCountry() {
+        var show = customerIsIndia();
+        var igst = show && customerIsIgst();
+        var $table = jQuery('#quoItemsTable');
+        jQuery('.js-gst-block').toggleClass('is-gst-off', !show);
+        $table.toggleClass('is-gst-off', !show);
+        $table.toggleClass('is-gst-igst', show && igst);
+        $table.toggleClass('is-gst-cgst', show && !igst);
+        var span = !show ? 5 : (igst ? 7 : 8);
+        $table.find('.js-gst-totals-span').attr('colspan', span);
+        jQuery('#quoItemsEmptyRow td').attr('colspan', !show ? 7 : (igst ? 9 : 10));
+        if (!show) {
+            jQuery('#apply_gst').prop('checked', false);
+            jQuery('#apply_gst_foot, #apply_gst_foot_igst').prop('checked', false);
+            jQuery('#gstin').val('');
+        }
+        jQuery('#quoItemsBody .quo-item-row').each(function () {
+            recalcRow(jQuery(this));
+        });
+        recalcTotal();
+    }
+
     function updateCustomerPreview() {
         var $opt = jQuery('#customer_id option:selected');
         var $wrap = jQuery('#quoCustomerPreviewWrap');
@@ -36,6 +80,7 @@
         var email = $opt.attr('data-email') || '';
         var address = $opt.attr('data-address') || '';
         var location = $opt.attr('data-location') || '';
+        var showGst = customerIsIndia();
 
         var head = '<div class="quo-prev-head">';
         head += '<strong><i class="fa-solid fa-user-check"></i> ' + esc(name) + '</strong>';
@@ -47,7 +92,7 @@
         if (contact && contact !== name) {
             meta.push('<span class="quo-prev-item"><i class="fa-solid fa-id-badge"></i> ' + esc(contact) + '</span>');
         }
-        if (gstin) {
+        if (showGst && gstin) {
             meta.push('<span class="quo-prev-item"><i class="fa-solid fa-file-invoice"></i> GSTIN: ' + esc(gstin) + '</span>');
         }
         if (phone) {
@@ -72,6 +117,15 @@
     function fillCustomerGstin(force) {
         var $gstin = jQuery('#gstin');
         if (!$gstin.length) return;
+        if (!customerIsIndia()) {
+            $gstin.val('');
+            if (force) {
+                jQuery('#apply_gst').prop('checked', false);
+                jQuery('#apply_gst_foot, #apply_gst_foot_igst').prop('checked', false);
+                jQuery('#apply_gst').triggerHandler('change');
+            }
+            return;
+        }
         var $opt = jQuery('#customer_id option:selected');
         var id = parseInt($opt.val(), 10) || 0;
         var gstin = id > 0 ? jQuery.trim($opt.attr('data-gstin') || '') : '';
@@ -85,7 +139,7 @@
                 $apply.prop('checked', gstin !== '');
                 $apply.triggerHandler('change');
             }
-            jQuery('#apply_gst_foot').prop('checked', gstin !== '');
+            jQuery('#apply_gst_foot, #apply_gst_foot_igst').prop('checked', gstin !== '');
         }
     }
 
@@ -129,11 +183,16 @@
     }
 
     function onCustomerChange() {
+        syncGstUiForCountry();
+        syncCurrencyUi();
         updateCustomerPreview();
         fillCustomerAddresses(true);
+        recalcTotal();
     }
 
     jQuery('#customer_id').on('change select2:select select2:clear', onCustomerChange);
+    syncGstUiForCountry();
+    syncCurrencyUi();
     updateCustomerPreview();
     fillCustomerAddresses(false);
 
@@ -158,7 +217,24 @@
         return n.toFixed(2);
     }
 
+    function currentCurrencySymbol() {
+        var $opt = jQuery('#customer_id option:selected');
+        var sym = ($opt.attr('data-currency-symbol') || '').trim();
+        return sym || '₹';
+    }
+
+    function moneyLabel(n) {
+        return currentCurrencySymbol() + ' ' + money(n);
+    }
+
+    function syncCurrencyUi() {
+        var sym = currentCurrencySymbol();
+        jQuery('.js-currency-rate-head').text('Rate (' + sym + ')');
+        jQuery('.js-currency-amount-head').text('Amount (' + sym + ')');
+    }
+
     function isGstEnabled() {
+        if (!customerIsIndia()) return false;
         var $chk = jQuery('#apply_gst');
         return $chk.length ? $chk.is(':checked') : true;
     }
@@ -170,7 +246,12 @@
         $row.find('.quo-amount').val(money(amount));
         var gstRate = parseFloat($row.find('.quo-gst-rate').val()) || 0;
         var taxAmt = isGstEnabled() ? (amount * gstRate / 100) : 0;
+        var half = Math.round((taxAmt / 2) * 100) / 100;
+        var igst = customerIsIgst();
         $row.find('.quo-tax-amount').val(money(taxAmt));
+        $row.find('.quo-cgst-amount').val(money(igst ? 0 : half));
+        $row.find('.quo-sgst-amount').val(money(igst ? 0 : (Math.round((taxAmt - half) * 100) / 100)));
+        $row.find('.quo-igst-amount').val(money(igst ? taxAmt : 0));
     }
 
     function recalcTotal() {
@@ -182,9 +263,14 @@
         });
         var transport = parseFloat(jQuery('#quoTransportCharges').val()) || 0;
         var freight = parseFloat(jQuery('#quoFreightCharges').val()) || 0;
-        jQuery('#quoSubtotal').text(money(subtotal));
-        jQuery('#quoTaxTotal').text(money(taxTotal));
-        jQuery('#quoGrandTotal').text(money(subtotal + taxTotal + transport + freight));
+        var igst = customerIsIgst();
+        var half = Math.round((taxTotal / 2) * 100) / 100;
+        jQuery('#quoSubtotal').text(moneyLabel(subtotal));
+        jQuery('#quoTaxTotal').text(moneyLabel(taxTotal));
+        jQuery('#quoCgstTotal').text(moneyLabel(igst ? 0 : half));
+        jQuery('#quoSgstTotal').text(moneyLabel(igst ? 0 : (Math.round((taxTotal - half) * 100) / 100)));
+        jQuery('#quoIgstTotal').text(moneyLabel(igst ? taxTotal : 0));
+        jQuery('#quoGrandTotal').text(moneyLabel(Math.round(subtotal + taxTotal + transport + freight)));
     }
 
     function syncEmptyRow() {
@@ -209,10 +295,10 @@
         });
     }
 
-    jQuery('#apply_gst, #apply_gst_foot').on('change', function () {
+    jQuery('#apply_gst, #apply_gst_foot, #apply_gst_foot_igst').on('change', function () {
         var checked = jQuery(this).is(':checked');
         jQuery('#apply_gst').prop('checked', checked);
-        jQuery('#apply_gst_foot').prop('checked', checked);
+        jQuery('#apply_gst_foot, #apply_gst_foot_igst').prop('checked', checked);
         jQuery('#quoItemsBody .quo-item-row').each(function () {
             recalcRow(jQuery(this));
         });
@@ -384,6 +470,58 @@
 
     initCkEditors();
 
+    function ymdLocal(d) {
+        var m = String(d.getMonth() + 1).padStart(2, '0');
+        var day = String(d.getDate()).padStart(2, '0');
+        return d.getFullYear() + '-' + m + '-' + day;
+    }
+
+    function todayYmd() {
+        var d = new Date();
+        d.setHours(0, 0, 0, 0);
+        return ymdLocal(d);
+    }
+
+    function tomorrowYmd() {
+        var d = new Date();
+        d.setHours(0, 0, 0, 0);
+        d.setDate(d.getDate() + 1);
+        return ymdLocal(d);
+    }
+
+    function syncExpiryMin() {
+        var $exp = jQuery('#expiry_date');
+        if (!$exp.length) return;
+        var min = todayYmd();
+        var cur = String($exp.val() || '');
+        // Keep existing past value editable until user changes it
+        if (!(cur && cur < min)) {
+            $exp.attr('min', min);
+        }
+        if (cur && cur < min && document.activeElement === $exp[0]) {
+            $exp.attr('min', min);
+        }
+    }
+
+    function toYmd(val) {
+        var s = String(val || '').trim();
+        var m = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+        return m ? (m[3] + '-' + m[2] + '-' + m[1]) : s;
+    }
+
+    syncExpiryMin();
+    jQuery('#expiry_date').on('change blur', function () {
+        var min = todayYmd();
+        jQuery(this).attr('min', min);
+        var v = toYmd(jQuery(this).val());
+        if (v && v < min) {
+            jQuery(this).val('');
+            if (window.toastr) {
+                toastr.error('Expiry date cannot be before today.');
+            }
+        }
+    });
+
     $form.on('submit', function (e) {
         var itemRows = jQuery('#quoItemsBody .quo-item-row');
         if (itemRows.length === 0) {
@@ -394,6 +532,18 @@
                 alert('Please add at least one product item before saving.');
             }
             return false;
+        }
+        var exp = toYmd(jQuery('#expiry_date').val());
+        if (exp) {
+            if (exp < todayYmd()) {
+                e.preventDefault();
+                if (window.toastr) {
+                    toastr.error('Expiry date cannot be before today.');
+                } else {
+                    alert('Expiry date cannot be before today.');
+                }
+                return false;
+            }
         }
         Object.keys(ckEditors).forEach(function (key) {
             var editor = ckEditors[key];

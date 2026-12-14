@@ -174,12 +174,12 @@ function storeExpenseAttachmentUpload(array $file)
         return ['ok' => false, 'path' => '', 'error' => 'Image type not allowed. Use: jpg, jpeg, png, webp, pdf.'];
     }
     $dir = expenseAttachmentDir();
-    $safe = 'exp_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-    $dest = $dir . $safe;
-    if (!move_uploaded_file((string) ($file['tmp_name'] ?? ''), $dest)) {
+    $baseName = 'exp_' . date('YmdHis') . '_' . bin2hex(random_bytes(4));
+    $savedExt = crmSaveUploadedFileAsWebp((string) ($file['tmp_name'] ?? ''), $dir . $baseName, $ext);
+    if ($savedExt === false) {
         return ['ok' => false, 'path' => '', 'error' => 'Could not save uploaded image.'];
     }
-    return ['ok' => true, 'path' => 'storage/attachments/expense/' . $safe, 'error' => ''];
+    return ['ok' => true, 'path' => 'storage/attachments/expense/' . $baseName . $savedExt, 'error' => ''];
 }
 
 /**
@@ -451,7 +451,8 @@ function expenseAjaxListJson()
 {
     $conn = getDBConnection();
     ensureExpenseTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $filterUserId = (int) ($_POST['user_id'] ?? 0);
     $canDelete = canAccess('expenses', 'delete');
@@ -479,7 +480,9 @@ function expenseAjaxListJson()
             $where[] = '1=0';
             $filterUserId = 0;
         }
-    } elseif ($filterUserId > 0) {
+    }
+    $whereBase = $where;
+    if ($canAllData && $filterUserId > 0) {
         $where[] = 'e.user_id = ' . $filterUserId;
     }
     if ($q !== '') {
@@ -489,11 +492,18 @@ function expenseAjaxListJson()
     if ($where === []) {
         $where[] = '1=1';
     }
-    $res = $conn->query(
-        'SELECT e.* FROM expenses e WHERE ' . implode(' AND ', $where) . ' ORDER BY e.id DESC LIMIT 1000'
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'e.*',
+        'expenses e WHERE ' . $whereSql,
+        'e.id DESC',
+        $dt,
+        'expenses e WHERE ' . $whereBaseSql
     );
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -523,7 +533,7 @@ function expenseAjaxListJson()
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 function _expenseActionMenu($id, $label, array $row, $isActive, $canEdit, $canDelete)

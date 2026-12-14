@@ -80,7 +80,16 @@ if (!function_exists('masterFieldValue')) {
 
             <div class="form-section">
                 <h3><i class="fa-solid fa-pen-to-square"></i> Details</h3>
-                <div class="form-grid <?php echo ($master['key'] ?? '') === 'expense_subcategories' ? 'form-grid-3 exp-sub-form-grid' : 'form-grid-3'; ?>">
+                <div class="form-grid <?php
+                    $mk = (string) ($master['key'] ?? '');
+                    if ($mk === 'expense_subcategories') {
+                        echo 'form-grid-3 exp-sub-form-grid';
+                    } elseif ($mk === 'areas') {
+                        echo 'form-grid-4 areas-form-grid';
+                    } else {
+                        echo 'form-grid-3';
+                    }
+                ?>">
                     <?php foreach ($master['fields'] as $field): ?>
                         <?php
                         $val = masterFieldValue($row, $field);
@@ -133,16 +142,25 @@ if (!function_exists('masterFieldValue')) {
                                 $parent = $field['parent'] ?? '';
                                 $parentKey = $field['parent_key'] ?? '';
                                 $hasParent = $parent !== '';
-                                // Parent-linked filters: options filled by JS. Skip heavy resolve when parent-driven.
-                                $options = $hasParent ? [] : resolveMasterFieldOptions($field);
+                                $ajaxCascade = !empty($field['ajax_cascade']);
+                                // Parent-linked / AJAX cascade: options filled by JS.
+                                $options = ($hasParent || $ajaxCascade) ? [] : resolveMasterFieldOptions($field);
+                                $selClass = 'form-control js-select2';
+                                if ($hasParent && !$ajaxCascade) {
+                                    $selClass .= ' js-master-parent-child';
+                                }
+                                if ($ajaxCascade || (($master['key'] ?? '') === 'areas' && in_array($field['name'], ['country_id', 'state_id', 'city_id'], true))) {
+                                    $selClass .= ' js-master-loc-cascade';
+                                }
                                 ?>
                                 <select id="fld_<?php echo htmlspecialchars($field['name']); ?>"
                                         name="<?php echo htmlspecialchars($field['name']); ?>"
-                                        class="form-control js-select2<?php echo $hasParent ? ' js-master-parent-child' : ''; ?>"
+                                        class="<?php echo htmlspecialchars($selClass); ?>"
                                         <?php echo $req; ?>
                                         <?php if ($hasParent): ?>
                                             data-parent="<?php echo htmlspecialchars($parent); ?>"
                                             data-parent-key="<?php echo htmlspecialchars($parentKey ?: $parent); ?>"
+                                            data-cascade="<?php echo htmlspecialchars((string) ($field['options_from'] ?? $field['name'])); ?>"
                                         <?php endif; ?>>
                                     <option value="">Select <?php echo htmlspecialchars($field['label']); ?></option>
                                     <?php if (!$hasParent): ?>
@@ -209,25 +227,45 @@ if (!function_exists('masterFieldValue')) {
 
                             <?php elseif ($field['type'] === 'file'): ?>
                                 <?php
-                                $existingFile = trim((string) $val);
+                                $existingFile = ltrim(trim((string) $val), '/');
                                 $accept = (string) ($field['accept'] ?? '');
+                                $existingExt = strtolower(pathinfo($existingFile, PATHINFO_EXTENSION));
+                                $isExistingImage = $existingFile !== '' && in_array($existingExt, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true);
+                                $previewId = 'file_preview_' . preg_replace('/[^a-zA-Z0-9_]/', '_', (string) $field['name']);
                                 ?>
                                 <input type="hidden" name="<?php echo htmlspecialchars($field['name']); ?>_existing"
                                        value="<?php echo htmlspecialchars($existingFile); ?>">
                                 <input type="file"
                                        id="fld_<?php echo htmlspecialchars($field['name']); ?>"
                                        name="<?php echo htmlspecialchars($field['name']); ?>"
-                                       class="form-control"
+                                       class="form-control js-master-file-preview"
+                                       data-preview="#<?php echo htmlspecialchars($previewId); ?>"
                                        <?php echo $req; ?>
                                        <?php if ($accept !== ''): ?>accept="<?php echo htmlspecialchars($accept); ?>"<?php endif; ?>>
-                                <?php if ($existingFile !== ''): ?>
-                                    <small class="form-help">
-                                        Current:
-                                        <a href="<?php echo htmlspecialchars(app_url($existingFile)); ?>" target="_blank" rel="noopener">
-                                            <?php echo htmlspecialchars(basename($existingFile)); ?>
+                                <div class="master-file-preview<?php echo $existingFile === '' ? ' is-empty' : ''; ?>"
+                                     id="<?php echo htmlspecialchars($previewId); ?>"
+                                     data-existing-src="<?php echo $isExistingImage ? htmlspecialchars(app_url($existingFile)) : ''; ?>"
+                                     data-existing-name="<?php echo htmlspecialchars($existingFile !== '' ? basename($existingFile) : ''); ?>"
+                                     data-existing-url="<?php echo $existingFile !== '' ? htmlspecialchars(app_url($existingFile)) : ''; ?>"
+                                     data-existing-is-image="<?php echo $isExistingImage ? '1' : '0'; ?>">
+                                    <?php if ($isExistingImage): ?>
+                                        <a href="<?php echo htmlspecialchars(app_url($existingFile)); ?>" target="_blank" rel="noopener" class="master-file-preview-link">
+                                            <img src="<?php echo htmlspecialchars(app_url($existingFile)); ?>"
+                                                 alt="Current attachment"
+                                                 class="master-file-preview-img">
                                         </a>
-                                    </small>
-                                <?php endif; ?>
+                                        <small class="form-help master-file-preview-name">
+                                            Current: <?php echo htmlspecialchars(basename($existingFile)); ?>
+                                        </small>
+                                    <?php elseif ($existingFile !== ''): ?>
+                                        <small class="form-help master-file-preview-name">
+                                            Current:
+                                            <a href="<?php echo htmlspecialchars(app_url($existingFile)); ?>" target="_blank" rel="noopener">
+                                                <?php echo htmlspecialchars(basename($existingFile)); ?>
+                                            </a>
+                                        </small>
+                                    <?php endif; ?>
+                                </div>
 
                             <?php else: ?>
                                 <input type="<?php echo htmlspecialchars($field['type']); ?>"
@@ -379,7 +417,7 @@ if (!function_exists('masterFieldValue')) {
     </div>
 </main>
 <?php
-$formCascade = ['product_subcategories' => []];
+$formCascade = ['product_subcategories' => [], 'states' => []];
 foreach (getActiveMasterRows('product_subcategories', 'name ASC') as $r) {
     $formCascade['product_subcategories'][] = [
         'id' => (int) $r['id'],
@@ -387,11 +425,55 @@ foreach (getActiveMasterRows('product_subcategories', 'name ASC') as $r) {
         'product_category_id' => (int) ($r['product_category_id'] ?? 0),
     ];
 }
+foreach (getActiveMasterRows('states', 'name ASC') as $r) {
+    $formCascade['states'][] = [
+        'id' => (int) $r['id'],
+        'name' => (string) $r['name'],
+        'country_id' => (int) ($r['country_id'] ?? 0),
+    ];
+}
 $formSelected = [];
 foreach ($master['fields'] as $field) {
     if (($field['type'] ?? '') === 'select') {
         $fname = $field['name'];
         $formSelected[$fname] = (int) masterFieldValue($row, $field);
+    }
+}
+// City edit: if country_id missing on row, derive from selected state
+if (($master['key'] ?? '') === 'cities' && !empty($formSelected['state_id']) && empty($formSelected['country_id'])) {
+    foreach ($formCascade['states'] as $st) {
+        if ((int) ($st['id'] ?? 0) === (int) $formSelected['state_id']) {
+            $formSelected['country_id'] = (int) ($st['country_id'] ?? 0);
+            break;
+        }
+    }
+}
+// Area edit: derive country/state from city when missing on row
+if (($master['key'] ?? '') === 'areas' && !empty($formSelected['city_id'])) {
+    $cityIdSel = (int) $formSelected['city_id'];
+    $connForm = getDBConnection();
+    if ($cityIdSel > 0 && dbTableExists($connForm, 'master_cities')) {
+        $cityColsForm = dbTableColumns($connForm, 'master_cities');
+        $cSqlForm = in_array('country_id', $cityColsForm, true)
+            ? 'SELECT state_id, country_id FROM master_cities WHERE id = ' . $cityIdSel . ' LIMIT 1'
+            : 'SELECT state_id FROM master_cities WHERE id = ' . $cityIdSel . ' LIMIT 1';
+        $cResForm = $connForm->query($cSqlForm);
+        if ($cResForm && ($cRowForm = $cResForm->fetch_assoc())) {
+            if (empty($formSelected['state_id'])) {
+                $formSelected['state_id'] = (int) ($cRowForm['state_id'] ?? 0);
+            }
+            if (empty($formSelected['country_id'])) {
+                $formSelected['country_id'] = (int) ($cRowForm['country_id'] ?? 0);
+            }
+        }
+        if (empty($formSelected['country_id']) && !empty($formSelected['state_id'])) {
+            foreach ($formCascade['states'] as $st) {
+                if ((int) ($st['id'] ?? 0) === (int) $formSelected['state_id']) {
+                    $formSelected['country_id'] = (int) ($st['country_id'] ?? 0);
+                    break;
+                }
+            }
+        }
     }
 }
 $productTaxRates = [];
@@ -406,11 +488,26 @@ if ($master['key'] === 'products') {
 }
 ?>
 <script>
+window.MASTER_KEY = <?php echo json_encode((string) ($master['key'] ?? '')); ?>;
+window.LOCATION_OPTIONS_URL = <?php echo json_encode(app_url('api/location/options.php')); ?>;
 window.MASTER_FORM_CASCADE = <?php echo json_encode($formCascade); ?>;
 window.MASTER_FORM_SELECTED = <?php echo json_encode($formSelected); ?>;
 window.PRODUCT_TAX_RATES = <?php echo json_encode($productTaxRates); ?>;
 window.PRODUCT_VARIANT_MASTERS = <?php echo json_encode($productVariantMasterMap, JSON_UNESCAPED_UNICODE); ?>;
 document.addEventListener('DOMContentLoaded', function () {
+    if (window.MASTER_KEY === 'areas' && window.CrmLocationCascade && window.jQuery) {
+        window.CrmLocationCascade.bind({
+            country: '#fld_country_id',
+            state: '#fld_state_id',
+            city: '#fld_city_id',
+            selected: {
+                country_id: String((window.MASTER_FORM_SELECTED && window.MASTER_FORM_SELECTED.country_id) || ''),
+                state_id: String((window.MASTER_FORM_SELECTED && window.MASTER_FORM_SELECTED.state_id) || ''),
+                city_id: String((window.MASTER_FORM_SELECTED && window.MASTER_FORM_SELECTED.city_id) || '')
+            },
+            emptyLabel: 'Select'
+        });
+    }
     var taxSel = document.getElementById('fld_product_tax_id');
     var gstInp = document.getElementById('fld_gst_rate');
     if (taxSel && gstInp) {
@@ -582,6 +679,9 @@ if ($master['key'] === 'products') {
 }
 if ($hasCkEditor) {
     $extraJs[] = 'https://cdn.jsdelivr.net/npm/ckeditor5@49.2.0/dist/browser/ckeditor5.umd.js';
+}
+if (($master['key'] ?? '') === 'areas') {
+    $extraJs[] = 'assets/js/location_cascade.js';
 }
 $extraJs[] = 'assets/js/masters_form.js';
 ?>

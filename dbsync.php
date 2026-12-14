@@ -66,6 +66,7 @@ require_once __DIR__ . '/includes/header.php';
         <div class="master-list-title">
             <div class="master-list-icon master-list-icon--brand">
                 <i class="fa-solid fa-database"></i>
+                
             </div>
             <div>
                 <h1>DB Sync</h1>

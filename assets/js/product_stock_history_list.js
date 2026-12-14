@@ -13,19 +13,20 @@
     readFilters();
     var dtInit = (window.CrmDt && CrmDt.init) ? CrmDt.init.bind(CrmDt) : function(s,o){ return jQuery(s).DataTable(o); };
     var table = dtInit('#stockHistTable', {
+        processing: true,
+        serverSide: true,
         pageLength: 10,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         order: [[1, 'desc']],
         ajax: {
             url: window.STOCK_HIST_AJAX_URL,
             type: 'POST',
-            data: function () {
-                return {
-                    warehouse_id: filterState.warehouse_id,
-                    ref_type: filterState.ref_type,
-                    q: filterState.q,
-                    date_from: filterState.date_from,
-                    date_to: filterState.date_to
-                };
+            data: function (d) {
+                d.warehouse_id = filterState.warehouse_id || 0;
+                d.ref_type = filterState.ref_type || '';
+                d.q = filterState.q || '';
+                d.date_from = filterState.date_from || '';
+                d.date_to = filterState.date_to || '';
             },
             dataSrc: 'data'
         },

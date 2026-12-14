@@ -190,7 +190,8 @@ function visitAjaxListJson()
 {
     $conn = getDBConnection();
     ensureVisitTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = canAccess('visits', 'delete');
     $canEdit = canAccess('visits', 'edit');
@@ -216,6 +217,7 @@ function visitAjaxListJson()
             }
         }
     }
+    $whereBase = $where;
     if ($q !== '') {
         $like = $conn->real_escape_string('%' . $q . '%');
         $where[] = "(v.visit_no LIKE '{$like}' OR v.customer_name LIKE '{$like}' OR v.purpose LIKE '{$like}')";
@@ -223,11 +225,18 @@ function visitAjaxListJson()
     if ($where === []) {
         $where[] = '1=1';
     }
-    $res = $conn->query(
-        'SELECT v.* FROM visits v WHERE ' . implode(' AND ', $where) . ' ORDER BY v.id DESC LIMIT 1000'
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'v.*',
+        'visits v WHERE ' . $whereSql,
+        'v.id DESC',
+        $dt,
+        'visits v WHERE ' . $whereBaseSql
     );
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -257,7 +266,7 @@ function visitAjaxListJson()
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 function _visitActionMenu($id, $label, $isActive, $canEdit, $canDelete)

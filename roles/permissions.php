@@ -128,13 +128,20 @@ if (isset($_GET['msg'])) {
                     <tbody>
                         <?php foreach ($matrixRows as $row): ?>
                             <?php if (($row['type'] ?? '') === 'group'): ?>
-                            <tr class="perm-group-row" data-group="<?php echo htmlspecialchars((string) ($row['key'] ?? '')); ?>">
-                                <td colspan="<?php echo (int) $colspan; ?>">
+                            <?php $groupKey = (string) ($row['key'] ?? ''); ?>
+                            <tr class="perm-group-row" data-group="<?php echo htmlspecialchars($groupKey); ?>">
+                                <td colspan="<?php echo (int) (count($actions) + 1); ?>">
                                     <div class="perm-group-cell">
                                         <span class="perm-group-icon"><i class="fa-solid <?php echo htmlspecialchars((string) ($row['icon'] ?? 'fa-folder')); ?>"></i></span>
                                         <strong><?php echo htmlspecialchars((string) ($row['label'] ?? '')); ?></strong>
                                         <small>Main menu — visible if any submenu below has View</small>
                                     </div>
+                                </td>
+                                <td class="text-center perm-cell-all perm-group-all-cell">
+                                    <label class="perm-group-select-all" title="Select all permissions under this menu">
+                                        <input type="checkbox" class="perm-group-all" data-group="<?php echo htmlspecialchars($groupKey); ?>">
+                                        <span class="perm-group-select-all-text">Select all</span>
+                                    </label>
                                 </td>
                             </tr>
                             <?php
@@ -182,7 +189,7 @@ if (isset($_GET['msg'])) {
             <div class="perm-matrix-legend">
                 <span><span class="perm-legend-dot perm-legend-dot--amber"></span>Module Rights (View / Add / Edit / Delete)</span>
                 <span><span class="perm-legend-dot perm-legend-dot--blue"></span>Data Scope (Personal Data / All Data)</span>
-                <span><span class="perm-legend-dot master-list-icon--teal"></span>Row All</span>
+                <span><span class="perm-legend-dot master-list-icon--teal"></span>Row / Menu Select All</span>
             </div>
 
             <div class="form-actions sticky-actions mt-16">

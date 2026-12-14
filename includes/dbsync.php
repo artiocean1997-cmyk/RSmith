@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 72; // api_tokens.device_details must be TEXT (not VARCHAR 255)
+    return 87; // status/source text_color
 }
 
 /**
@@ -336,6 +336,8 @@ function getDbSchemaSql()
                 employee_id INT NULL,
                 reports_to INT NOT NULL DEFAULT 0,
                 designation_id INT NOT NULL DEFAULT 0,
+                branch_id INT NOT NULL DEFAULT 0,
+                apply_geofence TINYINT(1) NOT NULL DEFAULT 0,
                 country_id INT NOT NULL DEFAULT 0,
                 state_id INT NOT NULL DEFAULT 0,
                 city_id INT NOT NULL DEFAULT 0,
@@ -343,6 +345,9 @@ function getDbSchemaSql()
                 address VARCHAR(255) DEFAULT NULL,
                 phone VARCHAR(40) DEFAULT NULL,
                 email VARCHAR(150) DEFAULT NULL,
+                min_working_start_time TIME NOT NULL DEFAULT '09:00:00',
+                max_working_start_time TIME NOT NULL DEFAULT '21:00:00',
+                working_end_time TIME NOT NULL DEFAULT '19:00:00',
                 last_latitude VARCHAR(40) DEFAULT NULL,
                 last_longitude VARCHAR(40) DEFAULT NULL,
                 last_location_address VARCHAR(255) DEFAULT NULL,
@@ -365,6 +370,8 @@ function getDbSchemaSql()
                 INDEX idx_users_employee (employee_id),
                 INDEX idx_users_reports_to (reports_to),
                 INDEX idx_users_designation (designation_id),
+                INDEX idx_users_branch (branch_id),
+                INDEX idx_users_apply_geofence (apply_geofence),
                 INDEX idx_users_country (country_id),
                 INDEX idx_users_state (state_id),
                 INDEX idx_users_city (city_id),
@@ -440,6 +447,7 @@ function getDbSchemaSql()
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(150) NOT NULL,
                 code VARCHAR(10) DEFAULT NULL,
+                currency_symbol VARCHAR(16) DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
@@ -471,6 +479,7 @@ function getDbSchemaSql()
         'master_cities' =>
             "CREATE TABLE IF NOT EXISTS master_cities (
                 id INT AUTO_INCREMENT PRIMARY KEY,
+                country_id INT NOT NULL DEFAULT 0,
                 state_id INT NOT NULL,
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
@@ -482,6 +491,7 @@ function getDbSchemaSql()
                 deleted_at DATETIME NULL DEFAULT NULL,
                 deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_cities_status (status),
+                INDEX idx_cities_country (country_id),
                 INDEX idx_cities_state (state_id),
                 INDEX idx_cities_status_state (status, state_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -489,6 +499,8 @@ function getDbSchemaSql()
         'master_areas' =>
             "CREATE TABLE IF NOT EXISTS master_areas (
                 id INT AUTO_INCREMENT PRIMARY KEY,
+                country_id INT NOT NULL DEFAULT 0,
+                state_id INT NOT NULL DEFAULT 0,
                 city_id INT NOT NULL,
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
@@ -500,8 +512,30 @@ function getDbSchemaSql()
                 deleted_at DATETIME NULL DEFAULT NULL,
                 deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_areas_status (status),
+                INDEX idx_areas_country (country_id),
+                INDEX idx_areas_state (state_id),
                 INDEX idx_areas_city (city_id),
                 INDEX idx_areas_status_city (status, city_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'master_branches' =>
+            "CREATE TABLE IF NOT EXISTS master_branches (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(150) NOT NULL,
+                address VARCHAR(255) DEFAULT NULL,
+                latitude DECIMAL(10,7) NOT NULL DEFAULT 0,
+                longitude DECIMAL(10,7) NOT NULL DEFAULT 0,
+                radiance DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT 'Radius in meters',
+                sort_order INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_branches_status (status),
+                INDEX idx_branches_sort (sort_order)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'master_departments' =>
@@ -649,6 +683,7 @@ function getDbSchemaSql()
                 name VARCHAR(100) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
                 color VARCHAR(20) DEFAULT NULL,
+                text_color VARCHAR(20) DEFAULT NULL,
                 is_default TINYINT(1) NOT NULL DEFAULT 0,
                 sort_order INT NOT NULL DEFAULT 0,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
@@ -701,6 +736,7 @@ function getDbSchemaSql()
                 name VARCHAR(100) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
                 color VARCHAR(20) DEFAULT NULL,
+                text_color VARCHAR(20) DEFAULT NULL,
                 is_default TINYINT(1) NOT NULL DEFAULT 0,
                 sort_order INT NOT NULL DEFAULT 0,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
@@ -721,6 +757,7 @@ function getDbSchemaSql()
                 name VARCHAR(100) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
                 color VARCHAR(20) DEFAULT NULL,
+                text_color VARCHAR(20) DEFAULT NULL,
                 is_default TINYINT(1) NOT NULL DEFAULT 0,
                 sort_order INT NOT NULL DEFAULT 0,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
@@ -805,6 +842,7 @@ function getDbSchemaSql()
         'master_transporter_details' =>
             "CREATE TABLE IF NOT EXISTS master_transporter_details (
                 id INT AUTO_INCREMENT PRIMARY KEY,
+                transport_by_id INT NOT NULL DEFAULT 0,
                 name VARCHAR(200) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
@@ -815,7 +853,8 @@ function getDbSchemaSql()
                 deleted_at DATETIME NULL DEFAULT NULL,
                 deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_transporter_det_status (status),
-                INDEX idx_transporter_det_sort (sort_order)
+                INDEX idx_transporter_det_sort (sort_order),
+                INDEX idx_transporter_det_transport (transport_by_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'inquiries' =>
@@ -824,6 +863,7 @@ function getDbSchemaSql()
                 inquiry_no VARCHAR(40) NOT NULL,
                 inquiry_date DATE NOT NULL,
                 customer_name VARCHAR(150) NOT NULL,
+                contact_person_name VARCHAR(150) DEFAULT NULL,
                 company_name VARCHAR(150) DEFAULT NULL,
                 gstin VARCHAR(30) DEFAULT NULL,
                 apply_gst TINYINT(1) NOT NULL DEFAULT 1,
@@ -968,6 +1008,7 @@ function getDbSchemaSql()
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 quotation_no VARCHAR(40) NOT NULL,
                 quotation_date DATE NOT NULL,
+                expiry_date DATE DEFAULT NULL,
                 inquiry_id INT NOT NULL DEFAULT 0,
                 customer_id INT NOT NULL DEFAULT 0,
                 customer_name VARCHAR(150) NOT NULL,
@@ -2098,6 +2139,7 @@ function dbIsSchemaCurrent(mysqli $conn)
         || !dbTableExists($conn, 'company_settings')
         || !dbTableExists($conn, 'app_configurations')
         || !dbTableExists($conn, 'master_warehouses')
+        || !dbTableExists($conn, 'master_branches')
         || !dbTableExists($conn, 'vendors')
         || !dbTableExists($conn, 'purchase_orders')
         || !dbTableExists($conn, 'product_stock')
@@ -2153,6 +2195,43 @@ function dbIsSchemaCurrent(mysqli $conn)
         return false;
     }
 
+    if (dbTableExists($conn, 'master_countries')) {
+        $countryCols = dbTableColumns($conn, 'master_countries');
+        if (!in_array('currency_symbol', $countryCols, true)) {
+            return false;
+        }
+    }
+    if (dbTableExists($conn, 'master_transporter_details')) {
+        $tdCols = dbTableColumns($conn, 'master_transporter_details');
+        if (!in_array('transport_by_id', $tdCols, true)) {
+            return false;
+        }
+    }
+    if (dbTableExists($conn, 'quotation')) {
+        $quoCols = dbTableColumns($conn, 'quotation');
+        if (!in_array('expiry_date', $quoCols, true)) {
+            return false;
+        }
+    }
+    if (dbTableExists($conn, 'master_cities')) {
+        $cityCols = dbTableColumns($conn, 'master_cities');
+        if (!in_array('country_id', $cityCols, true)) {
+            return false;
+        }
+    }
+    if (dbTableExists($conn, 'master_areas')) {
+        $areaCols = dbTableColumns($conn, 'master_areas');
+        if (!in_array('country_id', $areaCols, true) || !in_array('state_id', $areaCols, true)) {
+            return false;
+        }
+    }
+    if (dbTableExists($conn, 'users')) {
+        $userCols = dbTableColumns($conn, 'users');
+        if (!in_array('branch_id', $userCols, true) || in_array('is_punch', $userCols, true)) {
+            return false;
+        }
+    }
+
     // api_tokens.device_details must be TEXT so login JSON (up to 2000 chars) is not truncated
     if (dbTableExists($conn, 'api_tokens')) {
         $tokCols = dbTableColumns($conn, 'api_tokens');
@@ -2183,6 +2262,93 @@ function dbColumnType(mysqli $conn, $table, $column)
         return '';
     }
     return strtolower(trim((string) ($row['Type'] ?? '')));
+}
+
+/**
+ * ISO country code → currency symbol (fills empty master_countries.currency_symbol).
+ *
+ * @return array<string, string>
+ */
+function masterCountryCurrencySymbolMap()
+{
+    return [
+        'AF' => '؋', 'AL' => 'L', 'DZ' => 'دج', 'AS' => '$', 'AD' => '€', 'AO' => 'Kz', 'AI' => '$',
+        'AQ' => '$', 'AG' => '$', 'AR' => '$', 'AM' => '֏', 'AW' => 'ƒ', 'AU' => '$', 'AT' => '€', 'AZ' => '₼',
+        'BS' => '$', 'BH' => '.د.ب', 'BD' => '৳', 'BB' => '$', 'BY' => 'Br', 'BE' => '€', 'BZ' => '$',
+        'BJ' => 'Fr', 'BM' => '$', 'BT' => 'Nu.', 'BO' => 'Bs', 'BA' => 'KM', 'BW' => 'P', 'BV' => 'kr',
+        'BR' => 'R$', 'IO' => '$', 'BN' => '$', 'BG' => 'лв', 'BF' => 'Fr', 'BI' => 'Fr', 'KH' => '៛',
+        'CM' => 'Fr', 'CA' => '$', 'CV' => '$', 'KY' => '$', 'CF' => 'Fr', 'TD' => 'Fr', 'CL' => '$',
+        'CN' => '¥', 'CX' => '$', 'CC' => '$', 'CO' => '$', 'KM' => 'Fr', 'CG' => 'Fr', 'CD' => 'Fr',
+        'CK' => '$', 'CR' => '₡', 'CI' => 'Fr', 'HR' => '€', 'CU' => '$', 'CY' => '€', 'CZ' => 'Kč',
+        'DK' => 'kr', 'DJ' => 'Fr', 'DM' => '$', 'DO' => '$', 'TP' => '$', 'TL' => '$', 'EC' => '$',
+        'EG' => 'E£', 'SV' => '$', 'GQ' => 'Fr', 'ER' => 'Nfk', 'EE' => '€', 'ET' => 'Br', 'XA' => '$',
+        'FK' => '£', 'FO' => 'kr', 'FJ' => '$', 'FI' => '€', 'FR' => '€', 'GF' => '€', 'PF' => '₣',
+        'TF' => '€', 'GA' => 'Fr', 'GM' => 'D', 'GE' => '₾', 'DE' => '€', 'GH' => '₵', 'GI' => '£',
+        'GR' => '€', 'GL' => 'kr', 'GD' => '$', 'GP' => '€', 'GU' => '$', 'GT' => 'Q', 'XU' => '£',
+        'GN' => 'Fr', 'GW' => 'Fr', 'GY' => '$', 'HT' => 'G', 'HM' => '$', 'HN' => 'L', 'HK' => '$',
+        'HU' => 'Ft', 'IS' => 'kr', 'IN' => '₹', 'ID' => 'Rp', 'IR' => '﷼', 'IQ' => 'ع.د', 'IE' => '€',
+        'IL' => '₪', 'IT' => '€', 'JM' => '$', 'JP' => '¥', 'XJ' => '£', 'JO' => 'د.ا', 'KZ' => '₸',
+        'KE' => 'Sh', 'KI' => '$', 'KP' => '₩', 'KR' => '₩', 'KW' => 'د.ك', 'KG' => 'сом', 'LA' => '₭',
+        'LV' => '€', 'LB' => 'ل.ل', 'LS' => 'L', 'LR' => '$', 'LY' => 'ل.د', 'LI' => 'Fr', 'LT' => '€',
+        'LU' => '€', 'MO' => 'MOP$', 'MK' => 'ден', 'MG' => 'Ar', 'MW' => 'MK', 'MY' => 'RM',
+        'MV' => 'Rf', 'ML' => 'Fr', 'MT' => '€', 'XM' => '£', 'MH' => '$', 'MQ' => '€', 'MR' => 'UM',
+        'MU' => '₨', 'YT' => '€', 'MX' => '$', 'FM' => '$', 'MD' => 'L', 'MC' => '€', 'MN' => '₮',
+        'MS' => '$', 'MA' => 'د.م.', 'MZ' => 'MT', 'MM' => 'K', 'NA' => '$', 'NR' => '$', 'NP' => 'रू',
+        'AN' => 'ƒ', 'NL' => '€', 'NC' => '₣', 'NZ' => '$', 'NI' => 'C$', 'NE' => 'Fr', 'NG' => '₦',
+        'NU' => '$', 'NF' => '$', 'MP' => '$', 'NO' => 'kr', 'OM' => 'ر.ع.', 'PK' => '₨', 'PW' => '$',
+        'PS' => '₪', 'PA' => 'B/.', 'PG' => 'K', 'PY' => '₲', 'PE' => 'S/', 'PH' => '₱', 'PN' => '$',
+        'PL' => 'zł', 'PT' => '€', 'PR' => '$', 'QA' => 'ر.ق', 'RE' => '€', 'RO' => 'lei', 'RU' => '₽',
+        'RW' => 'Fr', 'SH' => '£', 'KN' => '$', 'LC' => '$', 'PM' => '€', 'VC' => '$', 'WS' => 'T',
+        'SM' => '€', 'ST' => 'Db', 'SA' => '﷼', 'SN' => 'Fr', 'RS' => 'din', 'SC' => '₨', 'SL' => 'Le',
+        'SG' => '$', 'SK' => '€', 'SI' => '€', 'XG' => '£', 'SB' => '$', 'SO' => 'Sh', 'ZA' => 'R',
+        'GS' => '£', 'SS' => '£', 'ES' => '€', 'LK' => 'Rs', 'SD' => 'ج.س.', 'SR' => '$', 'SJ' => 'kr',
+        'SZ' => 'L', 'SE' => 'kr', 'CH' => 'Fr', 'SY' => '£', 'TW' => 'NT$', 'TJ' => 'ЅМ', 'TZ' => 'Sh',
+        'TH' => '฿', 'TG' => 'Fr', 'TK' => '$', 'TO' => 'T$', 'TT' => '$', 'TN' => 'د.ت', 'TR' => '₺',
+        'TM' => 'm', 'TC' => '$', 'TV' => '$', 'UG' => 'Sh', 'UA' => '₴', 'AE' => 'د.إ', 'GB' => '£',
+        'US' => '$', 'UM' => '$', 'UY' => '$', 'UZ' => "so'm", 'VU' => 'Vt', 'VA' => '€', 'VE' => 'Bs.',
+        'VN' => '₫', 'VG' => '$', 'VI' => '$', 'WF' => '₣', 'EH' => 'د.م.', 'YE' => '﷼', 'YU' => 'din',
+        'ZM' => 'ZK', 'ZW' => '$',
+    ];
+}
+
+/**
+ * Fill empty currency_symbol values on master_countries from ISO code map.
+ */
+function seedMasterCountryCurrencySymbols(mysqli $conn, array &$log)
+{
+    if (!dbTableExists($conn, 'master_countries')) {
+        return;
+    }
+    $cols = dbTableColumns($conn, 'master_countries');
+    if (!in_array('currency_symbol', $cols, true)) {
+        return;
+    }
+
+    $map = masterCountryCurrencySymbolMap();
+    $updated = 0;
+    $stmt = $conn->prepare(
+        "UPDATE master_countries
+         SET currency_symbol = ?
+         WHERE UPPER(TRIM(IFNULL(code, ''))) = ?
+           AND (currency_symbol IS NULL OR currency_symbol = '')"
+    );
+    if (!$stmt) {
+        $log[] = ['type' => 'error', 'msg' => 'currency_symbol seed prepare failed: ' . $conn->error];
+        return;
+    }
+    foreach ($map as $code => $symbol) {
+        $codeUp = strtoupper(trim((string) $code));
+        $sym = (string) $symbol;
+        $stmt->bind_param('ss', $sym, $codeUp);
+        if ($stmt->execute() && $stmt->affected_rows > 0) {
+            $updated += (int) $stmt->affected_rows;
+        }
+    }
+    $stmt->close();
+    $log[] = [
+        'type' => 'ok',
+        'msg'  => 'master_countries.currency_symbol filled for ' . $updated . ' row(s)',
+    ];
 }
 
 /**
@@ -2430,6 +2596,10 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'users', 'employee_code', 'VARCHAR(50) DEFAULT NULL AFTER full_name', $log);
     dbAddColumnIfMissing($conn, 'users', 'phone', 'VARCHAR(40) DEFAULT NULL AFTER address', $log);
     dbAddColumnIfMissing($conn, 'users', 'email', 'VARCHAR(150) DEFAULT NULL AFTER phone', $log);
+    dbAddColumnIfMissing($conn, 'users', 'min_working_start_time', "TIME NOT NULL DEFAULT '09:00:00' AFTER email", $log);
+    dbAddColumnIfMissing($conn, 'users', 'max_working_start_time', "TIME NOT NULL DEFAULT '21:00:00' AFTER min_working_start_time", $log);
+    dbAddColumnIfMissing($conn, 'users', 'working_end_time', "TIME NOT NULL DEFAULT '19:00:00' AFTER max_working_start_time", $log);
+    dbDropColumnIfExists($conn, 'users', 'is_punch', $log);
     dbAddColumnIfMissing($conn, 'users', 'role_id', 'INT NULL DEFAULT NULL AFTER department_id', $log);
     // migrate legacy custom_role_id → role_id then drop
     if (dbTableExists($conn, 'users')) {
@@ -2448,10 +2618,33 @@ function syncDatabase($conn = null, $withSeed = true)
             dbAddColumnIfMissing($conn, 'users', 'employee_id', 'INT NULL DEFAULT NULL AFTER role_id', $log);
         }
     }
+    // Drop short-lived users.user_type (replaced by apply_geofence)
+    if (dbTableExists($conn, 'users')) {
+        $idxUtDrop = $conn->query("SHOW INDEX FROM users WHERE Key_name = 'idx_users_user_type'");
+        if ($idxUtDrop && $idxUtDrop->num_rows > 0) {
+            @$conn->query('ALTER TABLE `users` DROP INDEX idx_users_user_type');
+            $log[] = ['ok' => true, 'msg' => 'Dropped index users.idx_users_user_type'];
+        }
+    }
+    dbDropColumnIfExists($conn, 'users', 'user_type', $log);
     dbAddColumnIfMissing($conn, 'users', 'employee_id', 'INT NULL DEFAULT NULL AFTER role_id', $log);
     dbAddColumnIfMissing($conn, 'users', 'reports_to', 'INT NOT NULL DEFAULT 0 AFTER employee_id', $log);
     dbAddColumnIfMissing($conn, 'users', 'designation_id', 'INT NOT NULL DEFAULT 0 AFTER reports_to', $log);
-    dbAddColumnIfMissing($conn, 'users', 'country_id', 'INT NOT NULL DEFAULT 0 AFTER designation_id', $log);
+    dbAddColumnIfMissing($conn, 'users', 'branch_id', 'INT NOT NULL DEFAULT 0 AFTER designation_id', $log);
+    dbAddColumnIfMissing($conn, 'users', 'apply_geofence', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER branch_id', $log);
+    dbAddColumnIfMissing($conn, 'users', 'country_id', 'INT NOT NULL DEFAULT 0 AFTER apply_geofence', $log);
+    if (dbTableExists($conn, 'users')) {
+        $idxBr = $conn->query("SHOW INDEX FROM users WHERE Key_name = 'idx_users_branch'");
+        if ($idxBr && $idxBr->num_rows === 0) {
+            @$conn->query('ALTER TABLE `users` ADD INDEX idx_users_branch (branch_id)');
+            $log[] = ['ok' => true, 'msg' => 'Added index users.idx_users_branch'];
+        }
+        $idxGeo = $conn->query("SHOW INDEX FROM users WHERE Key_name = 'idx_users_apply_geofence'");
+        if ($idxGeo && $idxGeo->num_rows === 0) {
+            @$conn->query('ALTER TABLE `users` ADD INDEX idx_users_apply_geofence (apply_geofence)');
+            $log[] = ['ok' => true, 'msg' => 'Added index users.idx_users_apply_geofence'];
+        }
+    }
     dbAddColumnIfMissing($conn, 'users', 'state_id', 'INT NOT NULL DEFAULT 0 AFTER country_id', $log);
     dbAddColumnIfMissing($conn, 'users', 'city_id', 'INT NOT NULL DEFAULT 0 AFTER state_id', $log);
     dbAddColumnIfMissing($conn, 'users', 'area_id', 'INT NOT NULL DEFAULT 0 AFTER city_id', $log);
@@ -2472,7 +2665,7 @@ function syncDatabase($conn = null, $withSeed = true)
         'vendors', 'purchase_orders', 'inwards', 'stock_transfers', 'share_product_stock',
         'attendance', 'expenses', 'leave_applications',
         'sales_orders', 'price_list', 'dispatch', 'packing_slips', 'visits', 'complains',
-        'master_countries', 'master_states', 'master_cities', 'master_areas',
+        'master_countries', 'master_states', 'master_cities', 'master_areas', 'master_branches',
         'master_departments', 'master_designations',
         'master_inquiry_statuses', 'master_follow_up_statuses', 'master_follow_up_reasons', 'master_follow_up_through',
         'master_inquiry_sources', 'master_customer_types',
@@ -2541,6 +2734,23 @@ function syncDatabase($conn = null, $withSeed = true)
             @$conn->query('ALTER TABLE master_cities ADD INDEX idx_cities_status_state (status, state_id)');
             $log[] = ['type' => 'ok', 'msg' => 'Added index master_cities.idx_cities_status_state'];
         }
+        dbAddColumnIfMissing($conn, 'master_cities', 'country_id', 'INT NOT NULL DEFAULT 0 AFTER id', $log);
+        $idxC = $conn->query("SHOW INDEX FROM master_cities WHERE Key_name = 'idx_cities_country'");
+        if (!$idxC || $idxC->num_rows === 0) {
+            @$conn->query('ALTER TABLE master_cities ADD INDEX idx_cities_country (country_id)');
+            $log[] = ['type' => 'ok', 'msg' => 'Added index master_cities.idx_cities_country'];
+        }
+        if (dbTableExists($conn, 'master_states') && in_array('country_id', dbTableColumns($conn, 'master_cities'), true)) {
+            $bfOk = $conn->query(
+                'UPDATE master_cities c
+                 INNER JOIN master_states s ON s.id = c.state_id
+                 SET c.country_id = s.country_id
+                 WHERE IFNULL(c.country_id, 0) = 0 AND IFNULL(s.country_id, 0) > 0'
+            );
+            if ($bfOk) {
+                $log[] = ['type' => 'ok', 'msg' => 'Backfilled master_cities.country_id from states'];
+            }
+        }
     }
     if (dbTableExists($conn, 'master_areas')) {
         $idx = $conn->query("SHOW INDEX FROM master_areas WHERE Key_name = 'idx_areas_status_city'");
@@ -2548,8 +2758,59 @@ function syncDatabase($conn = null, $withSeed = true)
             @$conn->query('ALTER TABLE master_areas ADD INDEX idx_areas_status_city (status, city_id)');
             $log[] = ['type' => 'ok', 'msg' => 'Added index master_areas.idx_areas_status_city'];
         }
+        dbAddColumnIfMissing($conn, 'master_areas', 'country_id', 'INT NOT NULL DEFAULT 0 AFTER id', $log);
+        dbAddColumnIfMissing($conn, 'master_areas', 'state_id', 'INT NOT NULL DEFAULT 0 AFTER country_id', $log);
+        $idxAc = $conn->query("SHOW INDEX FROM master_areas WHERE Key_name = 'idx_areas_country'");
+        if (!$idxAc || $idxAc->num_rows === 0) {
+            @$conn->query('ALTER TABLE master_areas ADD INDEX idx_areas_country (country_id)');
+            $log[] = ['type' => 'ok', 'msg' => 'Added index master_areas.idx_areas_country'];
+        }
+        $idxAs = $conn->query("SHOW INDEX FROM master_areas WHERE Key_name = 'idx_areas_state'");
+        if (!$idxAs || $idxAs->num_rows === 0) {
+            @$conn->query('ALTER TABLE master_areas ADD INDEX idx_areas_state (state_id)');
+            $log[] = ['type' => 'ok', 'msg' => 'Added index master_areas.idx_areas_state'];
+        }
+        if (dbTableExists($conn, 'master_cities')) {
+            $areaCols = dbTableColumns($conn, 'master_areas');
+            $cityCols = dbTableColumns($conn, 'master_cities');
+            $cityHasCountry = in_array('country_id', $cityCols, true);
+            if (in_array('state_id', $areaCols, true)) {
+                $bfState = $conn->query(
+                    'UPDATE master_areas a
+                     INNER JOIN master_cities c ON c.id = a.city_id
+                     SET a.state_id = c.state_id
+                     WHERE IFNULL(a.state_id, 0) = 0 AND IFNULL(c.state_id, 0) > 0'
+                );
+                if ($bfState) {
+                    $log[] = ['type' => 'ok', 'msg' => 'Backfilled master_areas.state_id from cities'];
+                }
+            }
+            if (in_array('country_id', $areaCols, true) && $cityHasCountry) {
+                $bfCountry = $conn->query(
+                    'UPDATE master_areas a
+                     INNER JOIN master_cities c ON c.id = a.city_id
+                     SET a.country_id = c.country_id
+                     WHERE IFNULL(a.country_id, 0) = 0 AND IFNULL(c.country_id, 0) > 0'
+                );
+                if ($bfCountry) {
+                    $log[] = ['type' => 'ok', 'msg' => 'Backfilled master_areas.country_id from cities'];
+                }
+            } elseif (in_array('country_id', $areaCols, true) && dbTableExists($conn, 'master_states')) {
+                $bfCountry2 = $conn->query(
+                    'UPDATE master_areas a
+                     INNER JOIN master_cities c ON c.id = a.city_id
+                     INNER JOIN master_states s ON s.id = c.state_id
+                     SET a.country_id = s.country_id
+                     WHERE IFNULL(a.country_id, 0) = 0 AND IFNULL(s.country_id, 0) > 0'
+                );
+                if ($bfCountry2) {
+                    $log[] = ['type' => 'ok', 'msg' => 'Backfilled master_areas.country_id via states'];
+                }
+            }
+        }
     }
 
+    dbAddColumnIfMissing($conn, 'inquiries', 'contact_person_name', 'VARCHAR(150) DEFAULT NULL AFTER customer_name', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'whatsapp', 'VARCHAR(40) DEFAULT NULL AFTER phone', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'address', 'VARCHAR(255) DEFAULT NULL AFTER area_id', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'requirement_details', 'TEXT DEFAULT NULL AFTER address', $log);
@@ -2647,6 +2908,10 @@ function syncDatabase($conn = null, $withSeed = true)
     }
     dbAddColumnIfMissing($conn, 'inquiry_products', 'requirements', 'VARCHAR(500) DEFAULT NULL AFTER qty', $log);
     dbAddColumnIfMissing($conn, 'master_countries', 'code', 'VARCHAR(10) DEFAULT NULL AFTER name', $log);
+    dbAddColumnIfMissing($conn, 'master_countries', 'currency_symbol', 'VARCHAR(16) DEFAULT NULL AFTER code', $log);
+    seedMasterCountryCurrencySymbols($conn, $log);
+    dbAddColumnIfMissing($conn, 'master_transporter_details', 'transport_by_id', 'INT NOT NULL DEFAULT 0 AFTER id', $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'expiry_date', 'DATE DEFAULT NULL AFTER quotation_date', $log);
     dbAddColumnIfMissing($conn, 'master_inquiry_statuses', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
     dbAddColumnIfMissing($conn, 'master_inquiry_statuses', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
     dbAddColumnIfMissing($conn, 'master_follow_up_statuses', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
@@ -2712,7 +2977,10 @@ function syncDatabase($conn = null, $withSeed = true)
         );
     }
     dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
+    dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'text_color', 'VARCHAR(20) DEFAULT NULL AFTER color', $log);
     dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
+    dbAddColumnIfMissing($conn, 'master_inquiry_statuses', 'text_color', 'VARCHAR(20) DEFAULT NULL AFTER color', $log);
+    dbAddColumnIfMissing($conn, 'master_follow_up_statuses', 'text_color', 'VARCHAR(20) DEFAULT NULL AFTER color', $log);
 
     // role_permissions: personal_data + all_data scope columns
     dbAddColumnIfMissing($conn, 'role_permissions', 'can_personal_data', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER can_delete', $log);

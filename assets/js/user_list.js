@@ -91,12 +91,13 @@
     }
 
     var table = $('#usersTable').DataTable({
-        processing: false,
-        serverSide: false,
-        autoWidth: false,
+        processing: true,
+        serverSide: true,
+        autoWidth: true,
         scrollX: false,
         deferRender: true,
         pageLength: 10,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         order: [],
         ajax: {
             url: window.USER_AJAX_URL,
@@ -112,13 +113,15 @@
             dataSrc: 'data'
         },
         columnDefs: [
-            { orderable: false, searchable: false, targets: [0, 9, 10] },
+            { orderable: false, searchable: false, targets: [0, 12, 13] },
             { className: 'text-center crm-col-sr', targets: 0 },
-            { className: 'crm-col-status', targets: 9 },
-            { className: 'text-center crm-col-action', targets: 10 },
+            { className: 'text-center', targets: [10, 11] },
+            { className: 'crm-col-status', targets: 12 },
+            { className: 'text-center crm-col-action', targets: 13 },
             { width: '42px', targets: 0 },
-            { width: '110px', targets: 9 },
-            { width: '120px', targets: 10 }
+            { width: '90px', targets: [10, 11] },
+            { width: '110px', targets: 12 },
+            { width: '120px', targets: 13 }
         ],
         language: {
             search: '',

@@ -23,6 +23,10 @@ if (!is_array($raw)) {
 
 $perms = [];
 foreach (getPermissionModules() as $key => $mod) {
+    // Admin-only modules (Roles & Access, etc.) are never stored on a role
+    if (!empty($mod['admin_only']) || (function_exists('isAdminOnlyPermissionModule') && isAdminOnlyPermissionModule($key))) {
+        continue;
+    }
     $row = is_array($raw[$key] ?? null) ? $raw[$key] : [];
     $perms[$key] = [
         'view'          => !empty($row['view']) ? 1 : 0,

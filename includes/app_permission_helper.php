@@ -1,7 +1,7 @@
 <?php
 /**
  * Mobile App Role Permissions Helper
- * Modules: inquiry, follow_ups, customers, product_category, product_subcategory
+ * Modules match mobile Team Person menu (Order Unit / To-Do List / Expo excluded).
  * Actions: add, view, update, delete, restore, personal_data, all_data
  */
 
@@ -10,7 +10,18 @@ require_once __DIR__ . '/permission_helper.php';
 
 function getAppPermissionModules()
 {
+    // Order follows mobile app menu; red-marked modules (order_unit, todo_list, expo) are omitted.
     return [
+        'dashboard' => [
+            'key'   => 'dashboard',
+            'label' => 'Dashboard',
+            'icon'  => 'fa-gauge-high',
+        ],
+        'attendance' => [
+            'key'   => 'attendance',
+            'label' => 'Attendance',
+            'icon'  => 'fa-user-clock',
+        ],
         'inquiry' => [
             'key'   => 'inquiry',
             'label' => 'Inquiry',
@@ -18,40 +29,29 @@ function getAppPermissionModules()
         ],
         'follow_ups' => [
             'key'   => 'follow_ups',
-            'label' => 'Follow-Ups',
+            'label' => 'Follow Up',
             'icon'  => 'fa-clock-rotate-left',
         ],
-        'customers' => [
-            'key'   => 'customers',
-            'label' => 'Customers',
-            'icon'  => 'fa-users',
+        'visits' => [
+            'key'   => 'visits',
+            'label' => 'Visit',
+            'icon'  => 'fa-location-dot',
         ],
         'quotation' => [
             'key'   => 'quotation',
-            'label' => 'Quotation',
+            'label' => 'My Quotation',
             'icon'  => 'fa-file-invoice-dollar',
         ],
         'sales_orders' => [
             'key'   => 'sales_orders',
-            'label' => 'Sales Orders',
+            'label' => 'My Order',
             'icon'  => 'fa-cart-shopping',
         ],
-        'dispatch' => [
-            'key'   => 'dispatch',
-            'label' => 'Dispatch',
-            'icon'  => 'fa-truck',
+        'customers' => [
+            'key'   => 'customers',
+            'label' => 'Customer',
+            'icon'  => 'fa-users',
         ],
-        'price_list' => [
-            'key'   => 'price_list',
-            'label' => 'Price List',
-            'icon'  => 'fa-tags',
-        ],
-        // TEMP: Packing Slip disabled
-        // 'packing_slips' => [
-        //     'key'   => 'packing_slips',
-        //     'label' => 'Packing Slip',
-        //     'icon'  => 'fa-box-open',
-        // ],
         'product_category' => [
             'key'   => 'product_category',
             'label' => 'Product Category',
@@ -62,10 +62,50 @@ function getAppPermissionModules()
             'label' => 'Product Sub Category',
             'icon'  => 'fa-sitemap',
         ],
+        'product_variant' => [
+            'key'   => 'product_variant',
+            'label' => 'Product Variant',
+            'icon'  => 'fa-cubes',
+        ],
         'product' => [
             'key'   => 'product',
             'label' => 'Product',
             'icon'  => 'fa-box',
+        ],
+        'tax' => [
+            'key'   => 'tax',
+            'label' => 'Tax',
+            'icon'  => 'fa-percent',
+        ],
+        'unit' => [
+            'key'   => 'unit',
+            'label' => 'Unit',
+            'icon'  => 'fa-ruler',
+        ],
+        'expense' => [
+            'key'   => 'expense',
+            'label' => 'Expense',
+            'icon'  => 'fa-receipt',
+        ],
+        'leave' => [
+            'key'   => 'leave',
+            'label' => 'Leave',
+            'icon'  => 'fa-calendar-days',
+        ],
+        'indiamart_inquiry' => [
+            'key'   => 'indiamart_inquiry',
+            'label' => 'IndiaMart Inquiry',
+            'icon'  => 'fa-globe',
+        ],
+        'visitor' => [
+            'key'   => 'visitor',
+            'label' => 'Visitor',
+            'icon'  => 'fa-user-tag',
+        ],
+        'setting' => [
+            'key'   => 'setting',
+            'label' => 'Setting',
+            'icon'  => 'fa-gear',
         ],
     ];
 }
@@ -218,6 +258,7 @@ function getAppRolePermissionMatrix($roleId)
          WHERE role_id = ' . (int) $roleId
     );
     $legacyMasters = null;
+    $fromDb = [];
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $key = (string) ($row['module_key'] ?? '');
@@ -237,6 +278,7 @@ function getAppRolePermissionMatrix($roleId)
             if (!isset($matrix[$key])) {
                 continue;
             }
+            $fromDb[$key] = true;
             $matrix[$key] = $flags;
         }
     }
@@ -244,15 +286,19 @@ function getAppRolePermissionMatrix($roleId)
     // Legacy `masters` → product_category + product_subcategory (until re-saved)
     if ($legacyMasters !== null) {
         foreach (['product_category', 'product_subcategory'] as $modKey) {
-            $hasAny = false;
-            foreach ($matrix[$modKey] as $v) {
-                if (!empty($v)) {
-                    $hasAny = true;
-                    break;
-                }
+            if (!empty($fromDb[$modKey])) {
+                continue;
             }
-            if (!$hasAny) {
-                $matrix[$modKey] = $legacyMasters;
+            $matrix[$modKey] = $legacyMasters;
+            $fromDb[$modKey] = true;
+        }
+    }
+
+    // Admin role: newly added modules default to full rights until explicitly saved
+    if ($roleId === 0) {
+        foreach ($matrix as $modKey => $flags) {
+            if (empty($fromDb[$modKey])) {
+                $matrix[$modKey] = appDefaultFlags(true);
             }
         }
     }

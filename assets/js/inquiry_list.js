@@ -157,9 +157,9 @@
     }
 
     var table = $table.DataTable({
-        processing: false,
-        serverSide: false,
-        autoWidth: false,
+        processing: true,
+        serverSide: true,
+        autoWidth: true,
         scrollX: false,
         pageLength: 10,
         lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
@@ -267,11 +267,14 @@
         if (!sel) return;
         var opt = sel.options[sel.selectedIndex];
         var color = opt ? (opt.getAttribute('data-color') || '').trim() : '';
-        if (color) {
-            if (color.charAt(0) !== '#') color = '#' + color;
-            sel.style.borderColor = color;
-            sel.style.color = color;
-            sel.style.backgroundColor = color + '18';
+        var textColor = opt ? (opt.getAttribute('data-text-color') || '').trim() : '';
+        if (color || textColor) {
+            if (color && color.charAt(0) !== '#') color = '#' + color;
+            if (textColor && textColor.charAt(0) !== '#') textColor = '#' + textColor;
+            if (!textColor) textColor = color;
+            sel.style.borderColor = textColor || color;
+            sel.style.color = textColor;
+            sel.style.backgroundColor = color || '';
             sel.style.backgroundImage = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2364748b' d='M2.5 4.5L6 8l3.5-3.5'/%3E%3C/svg%3E\")";
             sel.style.backgroundRepeat = 'no-repeat';
             sel.style.backgroundPosition = 'right 10px center';

@@ -91,6 +91,94 @@ function dashboardFyLabel($refTs = null)
 }
 
 /**
+ * Today + overdue follow-ups for dashboard (scoped like Follow-Ups list).
+ *
+ * @return array{can_view:bool,today_count:int,overdue_count:int,today_rows:array<int,array<string,mixed>>}
+ */
+function dashboardFollowUpStats(mysqli $conn, $todayEsc)
+{
+    $out = [
+        'can_view' => false,
+        'today_count' => 0,
+        'overdue_count' => 0,
+        'today_rows' => [],
+    ];
+    $canInq = dashboardCan('inquiry') || dashboardCan('followups');
+    $canCust = dashboardCan('customers');
+    if (!$canInq && !$canCust) {
+        return $out;
+    }
+    if (!dashboardTableExists($conn, 'inquiry_follow_ups')) {
+        return $out;
+    }
+    $out['can_view'] = true;
+    $todayEsc = $conn->real_escape_string((string) $todayEsc);
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    $isAdm = function_exists('isAdmin') && isAdmin();
+    $typeExpr = "IFNULL(NULLIF(TRIM(f.followup_type), ''), 'inquiry')";
+
+    $parentParts = [];
+    if ($canInq) {
+        $inqAccess = "i.id IS NOT NULL AND i.status = 'active'";
+        if (!$isAdm) {
+            $inqAccess .= ' AND (i.assign_to = ' . $userId . ' OR i.created_by = ' . $userId . ')';
+        }
+        $parentParts[] = '(' . $typeExpr . " = 'inquiry' AND " . $inqAccess . ')';
+    }
+    if ($canCust) {
+        $custAccess = "c.id IS NOT NULL AND c.status = 'active'";
+        if (!$isAdm) {
+            if (!function_exists('teamScopeSql')) {
+                require_once __DIR__ . '/permission_helper.php';
+            }
+            $custAccess .= ' AND ' . teamScopeSql('c.created_by');
+        }
+        $parentParts[] = '(' . $typeExpr . " = 'customer' AND " . $custAccess . ')';
+    }
+    if ($parentParts === []) {
+        return $out;
+    }
+    $parentSql = '(' . implode(' OR ', $parentParts) . ')';
+    $baseFrom = "FROM inquiry_follow_ups f
+        LEFT JOIN inquiries i ON i.id = f.inquiry_id AND {$typeExpr} = 'inquiry'
+        LEFT JOIN customers c ON c.id = f.customer_id AND {$typeExpr} = 'customer'
+        WHERE f.status = 'active' AND {$parentSql}";
+
+    $out['today_count'] = dashboardCount(
+        $conn,
+        "SELECT COUNT(*) AS c {$baseFrom} AND f.follow_up_date = '{$todayEsc}'"
+    );
+    $out['overdue_count'] = dashboardCount(
+        $conn,
+        "SELECT COUNT(*) AS c {$baseFrom} AND f.follow_up_date < '{$todayEsc}'"
+    );
+
+    $sql = "SELECT f.id, f.follow_up_date, f.follow_up_time, f.follow_up_details, f.inquiry_id, f.customer_id,
+                   {$typeExpr} AS followup_type_norm,
+                   CASE WHEN {$typeExpr} = 'customer' THEN c.customer_code ELSE i.inquiry_no END AS ref_no,
+                   CASE WHEN {$typeExpr} = 'customer' THEN c.customer_name ELSE i.customer_name END AS customer_name,
+                   CASE WHEN {$typeExpr} = 'customer' THEN c.company_name ELSE i.company_name END AS company_name,
+                   CASE WHEN {$typeExpr} = 'customer' THEN c.phone ELSE i.phone END AS phone,
+                   fs.name AS fu_status_name
+            FROM inquiry_follow_ups f
+            LEFT JOIN inquiries i ON i.id = f.inquiry_id AND {$typeExpr} = 'inquiry'
+            LEFT JOIN customers c ON c.id = f.customer_id AND {$typeExpr} = 'customer'
+            LEFT JOIN master_follow_up_statuses fs ON fs.id = f.follow_up_status_id AND fs.status = 'active'
+            WHERE f.status = 'active'
+              AND {$parentSql}
+              AND f.follow_up_date = '{$todayEsc}'
+            ORDER BY IFNULL(f.follow_up_time, '99:99:99') ASC, f.id ASC
+            LIMIT 20";
+    $res = @$conn->query($sql);
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $out['today_rows'][] = $row;
+        }
+    }
+    return $out;
+}
+
+/**
  * @return array<string,mixed>
  */
 function getDashboardData()
@@ -124,6 +212,11 @@ function getDashboardData()
             'follow_up' => 0,
             'open' => 0,
             'total' => 0,
+        ],
+        'followups' => [
+            'today_count' => 0,
+            'overdue_count' => 0,
+            'today_rows' => [],
         ],
         'pending' => [
             'expenses' => [],
@@ -300,13 +393,6 @@ function getDashboardData()
             'href' => dashboardCan('purchase_orders') ? app_url('purchase_orders/index.php') : '#',
         ],
         [
-            'label' => 'Stock On Hand',
-            'value' => number_format($stockQty, 2),
-            'hint' => $stockSkus . ' SKUs',
-            'tone' => 'plain',
-            'href' => dashboardCan('product_stock') ? app_url('product_stock/index.php') : '#',
-        ],
-        [
             'label' => 'Stock Value',
             'value' => dashboardMoney($stockValue),
             'hint' => 'At product price',
@@ -328,6 +414,19 @@ function getDashboardData()
             'href' => dashboardCan('inquiry') ? app_url('inquiry/index.php') : '#',
         ],
     ];
+
+    // Today's + overdue follow-ups (inquiry_follow_ups)
+    $fuBundle = dashboardFollowUpStats($conn, $today);
+    $data['followups'] = $fuBundle;
+    if (($fuBundle['can_view'] ?? false)) {
+        array_splice($data['kpis'], 0, 0, [[
+            'label' => "Today's Follow-ups",
+            'value' => (string) (int) ($fuBundle['today_count'] ?? 0),
+            'hint' => (int) ($fuBundle['overdue_count'] ?? 0) . ' overdue',
+            'tone' => ((int) ($fuBundle['overdue_count'] ?? 0) > 0) ? 'primary' : 'plain',
+            'href' => app_url('inquiry/followups.php?status=today'),
+        ]]);
+    }
 
     // Month-wise sales (last 12 calendar months)
     $labels = [];

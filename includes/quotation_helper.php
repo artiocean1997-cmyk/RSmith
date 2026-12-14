@@ -77,13 +77,19 @@ function getQuotationCustomerOptions()
     ensureCustomerTables($conn);
 
     $out = [];
+    $hasCurrency = dbTableExists($conn, 'master_countries')
+        && in_array('currency_symbol', dbTableColumns($conn, 'master_countries'), true);
+    $currencySelect = $hasCurrency ? 'co.currency_symbol' : "'' AS currency_symbol";
+    $currencyJoin = $hasCurrency ? 'LEFT JOIN master_countries co ON co.id = c.country_id' : '';
     $res = $conn->query(
         "SELECT c.id, c.customer_code, c.customer_name, c.company_name, c.contact_person, c.gstin,
                 c.phone, c.whatsapp, c.email, c.address, c.billing_address, c.shipping_address,
-                c.state_id, ci.name AS city_name, st.name AS state_name
+                c.country_id, c.state_id, ci.name AS city_name, st.name AS state_name,
+                {$currencySelect}
          FROM customers c
          LEFT JOIN master_cities ci ON ci.id = c.city_id
          LEFT JOIN master_states st ON st.id = c.state_id
+         {$currencyJoin}
          WHERE c.status = 'active'
          ORDER BY c.customer_name ASC, c.id DESC
          LIMIT 5000"
@@ -123,7 +129,13 @@ function getQuotationCustomerOptions()
                 'shipping_address' => trim((string) ($row['shipping_address'] ?? '')),
                 'location'         => $location,
                 'code'             => $code,
+                'country_id'       => (int) ($row['country_id'] ?? 0),
                 'state_id'         => (int) ($row['state_id'] ?? 0),
+                'currency_symbol'  => trim((string) ($row['currency_symbol'] ?? '')) !== ''
+                    ? trim((string) $row['currency_symbol'])
+                    : (function_exists('getCountryCurrencySymbol')
+                        ? getCountryCurrencySymbol((int) ($row['country_id'] ?? 0), $conn)
+                        : '₹'),
             ];
         }
     }
@@ -419,7 +431,7 @@ function saveQuotationItems($quotationId, array $data, $userId = 0)
         $transportCharges = (float) ($quoRow['transport_charges'] ?? 0);
         $freightCharges = (float) ($quoRow['freight_charges'] ?? 0);
     }
-    $grandTotal = round($subtotal + $taxTotal + $transportCharges + $freightCharges, 2);
+    $grandTotal = round($subtotal + $taxTotal + $transportCharges + $freightCharges);
     $conn->query(
         'UPDATE quotation SET subtotal = ' . number_format($subtotal, 2, '.', '')
         . ', tax_total = ' . number_format($taxTotal, 2, '.', '')
@@ -505,6 +517,26 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
         $quotationDate = date('Y-m-d');
     }
 
+    $rawExpiry = trim((string) ($data['expiry_date'] ?? ''));
+    $expiryDate = '';
+    if ($rawExpiry !== '') {
+        if (function_exists('parseDateInput')) {
+            $parsedExpiry = parseDateInput($rawExpiry);
+            if ($parsedExpiry) {
+                $rawExpiry = $parsedExpiry;
+            }
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawExpiry)) {
+            $expiryDate = $rawExpiry;
+        }
+    }
+    if ($expiryDate !== '' && $expiryDate <= date('Y-m-d')) {
+        return ['ok' => false, 'error' => 'Expiry date must be after today.', 'id' => $id];
+    }
+    $expirySql = $expiryDate !== ''
+        ? ("'" . $conn->real_escape_string($expiryDate) . "'")
+        : 'NULL';
+
     $inquiryId = (int) ($data['inquiry_id'] ?? 0);
     $customerId = (int) ($data['customer_id'] ?? 0);
     $transportBy = trim((string) ($data['transport_by'] ?? ''));
@@ -540,6 +572,14 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
     $phone = trim((string) ($cust['phone'] ?? ''));
     $whatsapp = trim((string) ($cust['whatsapp'] ?? ''));
     $countryId = (int) ($cust['country_id'] ?? 0);
+    if (!function_exists('isIndiaCountryId')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
+    if (!isIndiaCountryId($countryId)) {
+        $applyGst = 0;
+        $gstin = '';
+        $data['apply_gst'] = '0';
+    }
     $stateId = (int) ($cust['state_id'] ?? 0);
     $cityId = (int) ($cust['city_id'] ?? 0);
     $areaId = (int) ($cust['area_id'] ?? 0);
@@ -609,6 +649,7 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
             "UPDATE quotation SET
                 quotation_no = '" . $conn->real_escape_string($quotationNo) . "',
                 quotation_date = '" . $conn->real_escape_string($quotationDate) . "',
+                expiry_date = " . $expirySql . ",
                 inquiry_id = " . $inquiryId . ",
                 customer_id = " . $customerId . ",
                 customer_name = '" . $conn->real_escape_string($customerName) . "',
@@ -640,7 +681,7 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
     } else {
         $ok = $conn->query(
             "INSERT INTO quotation
-             (quotation_no, quotation_date, inquiry_id, customer_id, customer_name, company_name, gstin, apply_gst,
+             (quotation_no, quotation_date, expiry_date, inquiry_id, customer_id, customer_name, company_name, gstin, apply_gst,
               email, phone, whatsapp, country_id, state_id, city_id, area_id, address,
               billing_address, shipping_address, transport_by, transporter_detail,
               transport_charges, freight_charges, terms_conditions, remarks,
@@ -648,6 +689,7 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
              VALUES (
                 '" . $conn->real_escape_string($quotationNo) . "',
                 '" . $conn->real_escape_string($quotationDate) . "',
+                " . $expirySql . ",
                 " . $inquiryId . ",
                 " . $customerId . ",
                 '" . $conn->real_escape_string($customerName) . "',
@@ -712,10 +754,14 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
 
 function quotationAjaxListJson()
 {
+    if (!function_exists('formatCrmMoney')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
     $conn = getDBConnection();
     ensureQuotationTables($conn);
 
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = function_exists('canAccess') ? canAccess('quotation', 'delete') : false;
     $canEdit = function_exists('canAccess') ? canAccess('quotation', 'edit') : false;
@@ -750,6 +796,8 @@ function quotationAjaxListJson()
         }
     }
 
+    $whereBase = $where;
+
     if ($q !== '') {
         $likeEsc = $conn->real_escape_string('%' . $q . '%');
         $where[] = "(q.quotation_no LIKE '{$likeEsc}' OR q.customer_name LIKE '{$likeEsc}' OR q.company_name LIKE '{$likeEsc}' OR q.phone LIKE '{$likeEsc}' OR q.email LIKE '{$likeEsc}')";
@@ -758,17 +806,20 @@ function quotationAjaxListJson()
         $where[] = '1=1';
     }
 
-    $sql = "SELECT q.*, i.inquiry_no,
-                   (SELECT COUNT(*) FROM quotation_items qi WHERE qi.quotation_id = q.id) AS item_count
-            FROM quotation q
-            LEFT JOIN inquiries i ON i.id = q.inquiry_id
-            WHERE " . implode(' AND ', $where) . "
-            ORDER BY q.id DESC
-            LIMIT 1000";
-    $res = $conn->query($sql);
+    $joinFrom = 'quotation q LEFT JOIN inquiries i ON i.id = q.inquiry_id';
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'q.*, i.inquiry_no, (SELECT COUNT(*) FROM quotation_items qi WHERE qi.quotation_id = q.id) AS item_count',
+        $joinFrom . ' WHERE ' . $whereSql,
+        'q.id DESC',
+        $dt,
+        $joinFrom . ' WHERE ' . $whereBaseSql
+    );
 
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -817,10 +868,12 @@ function quotationAjaxListJson()
 
             $qDate = (string) ($row['quotation_date'] ?? '');
             $qDateDisp = ($qDate !== '' && strtotime($qDate)) ? date('d-m-Y', strtotime($qDate)) : '—';
+            $qExpiry = (string) ($row['expiry_date'] ?? '');
+            $qExpiryDisp = ($qExpiry !== '' && strtotime($qExpiry)) ? date('d-m-Y', strtotime($qExpiry)) : '—';
             $inqNo = trim((string) ($row['inquiry_no'] ?? ''));
             $inqCell = $inqNo !== ''
                 ? '<a class="crm-link" href="' . htmlspecialchars(app_url('inquiry/view.php?id=' . (int) $row['inquiry_id'])) . '">'
-                    . htmlspecialchars($inqNo) . '</a>'
+                    . '<span class="code-badge">' . htmlspecialchars($inqNo) . '</span></a>'
                 : '<span class="crm-cell-empty">—</span>';
 
             if (!function_exists('crmRecordStatusToggleHtml')) {
@@ -836,18 +889,19 @@ function quotationAjaxListJson()
                 '<span class="crm-sr">' . ($sr++) . '</span>',
                 '<span class="code-badge">' . htmlspecialchars((string) $row['quotation_no']) . '</span>',
                 htmlspecialchars($qDateDisp),
+                htmlspecialchars($qExpiryDisp),
                 $inqCell,
                 '<span class="crm-name-cell">' . htmlspecialchars((string) ($row['customer_name'] ?? '')) . '</span>',
                 htmlspecialchars((string) (($row['company_name'] ?? '') !== '' ? $row['company_name'] : '—')),
                 htmlspecialchars((string) (($row['phone'] ?? '') !== '' ? $row['phone'] : '—')),
                 '<span class="crm-badge">' . (int) ($row['item_count'] ?? 0) . '</span>',
-                htmlspecialchars(number_format((float) ($row['tax_total'] ?? 0), 2)),
-                '<strong>' . htmlspecialchars(number_format((float) ($row['grand_total'] ?? 0), 2)) . '</strong>',
+                htmlspecialchars(formatCrmMoney($row['tax_total'] ?? 0, (int) ($row['country_id'] ?? 0))),
+                '<strong>' . htmlspecialchars(formatCrmMoney($row['grand_total'] ?? 0, (int) ($row['country_id'] ?? 0))) . '</strong>',
                 $recordStatusCell,
                 $actions,
             ];
         }
     }
 
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }

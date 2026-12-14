@@ -93,6 +93,14 @@ function getCustomerFollowUps($customerId, $limit = 50)
     return $rows;
 }
 
+/**
+ * Alias used by inquiry save / older callers.
+ */
+function saveFollowUp(array $data)
+{
+    return addFollowUp($data);
+}
+
 function addFollowUp(array $data)
 {
     $conn = getDBConnection();
@@ -158,7 +166,7 @@ function addFollowUp(array $data)
     $colList = array_merge($colList, [
         'follow_up_date', 'follow_up_time', 'follow_up_status_id',
         'follow_up_reason_id', 'follow_up_through_id', 'follow_up_through', 'follow_up_details',
-        'inquiry_status_id', 'notes', 'reminder_at', 'created_by', 'updated_by',
+        'inquiry_status_id', 'notes', 'reminder_at', 'status', 'created_by', 'updated_by',
     ]);
     $valList = array_merge($valList, [
         "'" . $conn->real_escape_string($date) . "'",
@@ -171,6 +179,7 @@ function addFollowUp(array $data)
         (string) (int) $inqStatusId,
         "'" . $conn->real_escape_string($notes) . "'",
         $reminderSql,
+        "'active'",
         (string) (int) $createdBy,
         (string) (int) $createdBy,
     ]);

@@ -108,7 +108,22 @@ require_once __DIR__ . '/../includes/header.php';
         $qPhone = trim((string) ($row['phone'] ?? ''));
         $qWhatsapp = trim((string) ($row['whatsapp'] ?? ''));
         $qEmail = trim((string) ($row['email'] ?? ''));
-        $qGstin = trim((string) ($row['gstin'] ?? ''));
+        if (!function_exists('isIndiaCountryId')) {
+            require_once __DIR__ . '/../includes/master_helper.php';
+        }
+        $showGstUi = isIndiaCountryId((int) ($row['country_id'] ?? 0));
+        $isIgstUi = $showGstUi && isIgstForCustomerState((int) ($row['state_id'] ?? 0));
+        $currencySymbol = function_exists('getCountryCurrencySymbol')
+            ? getCountryCurrencySymbol((int) ($row['country_id'] ?? 0))
+            : '₹';
+        $fmtMoney = static function ($amount) use ($currencySymbol) {
+            return $currencySymbol . ' ' . number_format((float) $amount, 2);
+        };
+        $qGstin = $showGstUi ? trim((string) ($row['gstin'] ?? '')) : '';
+        $viewTaxTotal = $showGstUi ? (float) ($row['tax_total'] ?? 0) : 0.0;
+        $viewCgst = $isIgstUi ? 0.0 : round($viewTaxTotal / 2, 2);
+        $viewSgst = $isIgstUi ? 0.0 : round($viewTaxTotal - $viewCgst, 2);
+        $viewColspan = !$showGstUi ? 6 : ($isIgstUi ? 8 : 9);
         $qCompany = trim((string) ($row['company_name'] ?? ''));
         $qBilling = trim((string) ($row['billing_address'] ?? ''));
         $qShipping = trim((string) ($row['shipping_address'] ?? ''));
@@ -129,6 +144,10 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="crm-view-item">
                 <span class="crm-view-label">Date</span>
                 <span class="crm-view-value"><?php echo htmlspecialchars(quoViewDate($row['quotation_date'] ?? '')); ?></span>
+            </div>
+            <div class="crm-view-item">
+                <span class="crm-view-label">Expiry Date</span>
+                <span class="crm-view-value"><?php echo htmlspecialchars(quoViewDate($row['expiry_date'] ?? '')); ?></span>
             </div>
             <?php if ($inqId > 0 && $inqNo !== ''): ?>
             <div class="crm-view-item">
@@ -225,51 +244,79 @@ require_once __DIR__ . '/../includes/header.php';
                             <th>HSN</th>
                             <th>Unit</th>
                             <th>Qty</th>
-                            <th>Rate</th>
+                            <th>Rate (<?php echo htmlspecialchars($currencySymbol); ?>)</th>
+                            <?php if ($showGstUi): ?>
                             <th>GST %</th>
-                            <th>Tax Amt</th>
-                            <th>Amount</th>
+                            <?php if ($isIgstUi): ?>
+                            <th>IGST</th>
+                            <?php else: ?>
+                            <th>CGST</th>
+                            <th>SGST</th>
+                            <?php endif; ?>
+                            <?php endif; ?>
+                            <th>Amount (<?php echo htmlspecialchars($currencySymbol); ?>)</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($items as $i => $it): ?>
+                        <?php foreach ($items as $i => $it):
+                            $lineTax = (float) ($it['tax_amount'] ?? 0);
+                            $lineHalf = round($lineTax / 2, 2);
+                        ?>
                         <tr>
                             <td class="text-center"><?php echo $i + 1; ?></td>
                             <td><?php echo htmlspecialchars(quoViewVal($it['product_name'] ?? '')); ?></td>
                             <td><?php echo htmlspecialchars(quoViewVal($it['hsn'] ?? '')); ?></td>
                             <td><?php echo htmlspecialchars(quoViewVal($it['unit'] ?? '')); ?></td>
                             <td><?php echo htmlspecialchars(number_format((float) ($it['qty'] ?? 0), 2)); ?></td>
-                            <td><?php echo htmlspecialchars(number_format((float) ($it['rate'] ?? 0), 2)); ?></td>
+                            <td><?php echo htmlspecialchars($fmtMoney($it['rate'] ?? 0)); ?></td>
+                            <?php if ($showGstUi): ?>
                             <td><?php echo htmlspecialchars(number_format((float) ($it['gst_rate'] ?? 0), 2)); ?></td>
-                            <td><?php echo htmlspecialchars(number_format((float) ($it['tax_amount'] ?? 0), 2)); ?></td>
-                            <td><strong><?php echo htmlspecialchars(number_format((float) ($it['amount'] ?? 0), 2)); ?></strong></td>
+                            <?php if ($isIgstUi): ?>
+                            <td><?php echo htmlspecialchars($fmtMoney($lineTax)); ?></td>
+                            <?php else: ?>
+                            <td><?php echo htmlspecialchars($fmtMoney($lineHalf)); ?></td>
+                            <td><?php echo htmlspecialchars($fmtMoney(round($lineTax - $lineHalf, 2))); ?></td>
+                            <?php endif; ?>
+                            <?php endif; ?>
+                            <td><strong><?php echo htmlspecialchars($fmtMoney($it['amount'] ?? 0)); ?></strong></td>
                         </tr>
                         <?php endforeach; ?>
                     </tbody>
                     <tfoot class="quo-items-tfoot">
                         <tr class="quo-totals-row">
-                            <td colspan="8" class="quo-totals-label">Subtotal</td>
-                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars(number_format((float) ($row['subtotal'] ?? 0), 2)); ?></strong></td>
+                            <td colspan="<?php echo (int) $viewColspan; ?>" class="quo-totals-label">Subtotal</td>
+                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars($fmtMoney($row['subtotal'] ?? 0)); ?></strong></td>
+                        </tr>
+                        <?php if ($showGstUi && $isIgstUi): ?>
+                        <tr class="quo-totals-row">
+                            <td colspan="<?php echo (int) $viewColspan; ?>" class="quo-totals-label">IGST Amount</td>
+                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars($fmtMoney($viewTaxTotal)); ?></strong></td>
+                        </tr>
+                        <?php elseif ($showGstUi): ?>
+                        <tr class="quo-totals-row">
+                            <td colspan="<?php echo (int) $viewColspan; ?>" class="quo-totals-label">CGST Amount</td>
+                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars($fmtMoney($viewCgst)); ?></strong></td>
                         </tr>
                         <tr class="quo-totals-row">
-                            <td colspan="8" class="quo-totals-label">Tax Total</td>
-                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars(number_format((float) ($row['tax_total'] ?? 0), 2)); ?></strong></td>
+                            <td colspan="<?php echo (int) $viewColspan; ?>" class="quo-totals-label">SGST Amount</td>
+                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars($fmtMoney($viewSgst)); ?></strong></td>
                         </tr>
+                        <?php endif; ?>
                         <?php if ((float) ($row['transport_charges'] ?? 0) > 0): ?>
                         <tr class="quo-totals-row">
-                            <td colspan="8" class="quo-totals-label">Transport Charges</td>
-                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars(number_format((float) $row['transport_charges'], 2)); ?></strong></td>
+                            <td colspan="<?php echo (int) $viewColspan; ?>" class="quo-totals-label">Transport Charges</td>
+                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars($fmtMoney($row['transport_charges'])); ?></strong></td>
                         </tr>
                         <?php endif; ?>
                         <?php if ((float) ($row['freight_charges'] ?? 0) > 0): ?>
                         <tr class="quo-totals-row">
-                            <td colspan="8" class="quo-totals-label">Freight Charges</td>
-                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars(number_format((float) $row['freight_charges'], 2)); ?></strong></td>
+                            <td colspan="<?php echo (int) $viewColspan; ?>" class="quo-totals-label">Freight Charges</td>
+                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars($fmtMoney($row['freight_charges'])); ?></strong></td>
                         </tr>
                         <?php endif; ?>
                         <tr class="quo-totals-row quo-totals-grand">
-                            <td colspan="8" class="quo-totals-label">Grand Total</td>
-                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars(number_format((float) ($row['grand_total'] ?? 0), 2)); ?></strong></td>
+                            <td colspan="<?php echo (int) $viewColspan; ?>" class="quo-totals-label">Grand Total</td>
+                            <td class="quo-totals-val"><strong><?php echo htmlspecialchars($fmtMoney($row['grand_total'] ?? 0)); ?></strong></td>
                         </tr>
                     </tfoot>
                 </table>

@@ -17,11 +17,12 @@
     }
 
     var table = jQuery('#quotationTable').DataTable({
-        processing: false,
-        serverSide: false,
-        autoWidth: false,
+        processing: true,
+        serverSide: true,
+        autoWidth: true,
         scrollX: false,
         pageLength: 10,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         order: [[1, 'desc']],
         ajax: {
             url: window.QUOTATION_AJAX_URL,
@@ -33,10 +34,10 @@
             dataSrc: 'data'
         },
         columnDefs: [
-            { orderable: false, searchable: false, targets: [0, 10, 11] },
-            { className: 'text-center', targets: [0, 7, 10, 11] },
+            { orderable: false, searchable: false, targets: [0, 11, 12] },
+            { className: 'text-center', targets: [0, 8, 11, 12] },
             { width: '42px', targets: 0 },
-            { width: '78px', targets: 11 }
+            { width: '78px', targets: 12 }
         ],
         language: {
             search: '',
@@ -116,12 +117,12 @@
 
     function exportQuotationExcel() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Quotation No', 'Date', 'Inquiry', 'Customer', 'Company', 'Phone', 'Items', 'GST Amt', 'Total'];
+        var headers = ['Sr.', 'Quotation No', 'Date', 'Expiry', 'Inquiry', 'Customer', 'Company', 'Phone', 'Items', 'GST Amt', 'Total'];
         var rows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var line = [];
-            for (var c = 0; c < 10; c++) { line.push(cellPlainText(d[c])); }
+            for (var c = 0; c < 11; c++) { line.push(cellPlainText(d[c])); }
             line[0] = String(rowIdx + 1);
             rows.push(line);
         });
@@ -145,12 +146,12 @@
 
     function printQuotationList() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Quotation No', 'Date', 'Inquiry', 'Customer', 'Company', 'Phone', 'Items', 'GST Amt', 'Total'];
+        var headers = ['Sr.', 'Quotation No', 'Date', 'Expiry', 'Inquiry', 'Customer', 'Company', 'Phone', 'Items', 'GST Amt', 'Total'];
         var bodyRows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var tds = '';
-            for (var c = 0; c < 10; c++) {
+            for (var c = 0; c < 11; c++) {
                 var txt = c === 0 ? String(rowIdx + 1) : cellPlainText(d[c]);
                 tds += '<td>' + jQuery('<div/>').text(txt).html() + '</td>';
             }

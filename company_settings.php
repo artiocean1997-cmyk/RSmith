@@ -59,6 +59,10 @@ $current = [
     'phone_max_length'         => 15,
     'inquiry_attachment_types' => ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
     'header_details'           => '',
+    'bank_name'                => '',
+    'account_no'               => '',
+    'ifsc_code'                => '',
+    'bank_address'             => '',
     'footer_details'           => '',
 ];
 
@@ -121,6 +125,10 @@ $applyCompanyRow = static function (array &$current, array $row) {
     $current['phone_max_length'] = $phoneMax;
     $current['inquiry_attachment_types'] = normalizeInquiryAttachmentTypes($row['inquiry_attachment_types'] ?? '');
     $current['header_details'] = (string) ($row['header_details'] ?? '');
+    $current['bank_name']      = (string) ($row['bank_name'] ?? '');
+    $current['account_no']     = (string) ($row['account_no'] ?? '');
+    $current['ifsc_code']      = (string) ($row['ifsc_code'] ?? '');
+    $current['bank_address']   = (string) ($row['bank_address'] ?? '');
     $current['footer_details'] = (string) ($row['footer_details'] ?? '');
 };
 
@@ -141,7 +149,8 @@ $res = $conn->query(
             stock_transfer_no_prefix, stock_transfer_no_mode,
             expense_no_prefix, expense_no_mode,
             leave_no_prefix, leave_no_mode,
-            phone_max_length, inquiry_attachment_types, header_details, footer_details
+            phone_max_length, inquiry_attachment_types, header_details, footer_details,
+            bank_name, account_no, ifsc_code, bank_address
      FROM company_settings WHERE id = 1 LIMIT 1"
 );
 if ($res && $row = $res->fetch_assoc()) {
@@ -207,13 +216,13 @@ function handleLogoUpload($fileKey, $currentPath, $prefix, &$errorMsg, $protectP
         mkdir($uploadDir, 0755, true);
     }
 
-    $newName = $prefix . '_' . time() . '_' . mt_rand(100, 999) . '.' . $ext;
-    $dest = $uploadDir . '/' . $newName;
-
-    if (!move_uploaded_file($file['tmp_name'], $dest)) {
+    $baseName = $prefix . '_' . time() . '_' . mt_rand(100, 999);
+    $savedExt = crmSaveUploadedFileAsWebp((string) $file['tmp_name'], $uploadDir . '/' . $baseName, $ext);
+    if ($savedExt === false) {
         $errorMsg = 'Could not save uploaded file.';
         return $currentPath;
     }
+    $newName = $baseName . $savedExt;
 
     // Delete old file only if not still used by another field
     if (
@@ -309,6 +318,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $inquiryAttachmentTypesArr = normalizeInquiryAttachmentTypes($_POST['inquiry_attachment_types'] ?? []);
     $inquiryAttachmentTypesCsv = implode(',', $inquiryAttachmentTypesArr);
     $headerDetails = trim($_POST['header_details'] ?? '');
+    $bankName      = trim($_POST['bank_name'] ?? '');
+    $accountNo     = trim($_POST['account_no'] ?? '');
+    $ifscCode      = strtoupper(trim($_POST['ifsc_code'] ?? ''));
+    $bankAddress   = trim($_POST['bank_address'] ?? '');
+
+    $csCols = function_exists('dbTableColumns') ? dbTableColumns($conn, 'company_settings') : [];
+    if (!in_array('bank_name', $csCols, true)) {
+        @$conn->query("ALTER TABLE company_settings ADD COLUMN bank_name VARCHAR(150) DEFAULT NULL");
+    }
+    if (!in_array('account_no', $csCols, true)) {
+        @$conn->query("ALTER TABLE company_settings ADD COLUMN account_no VARCHAR(60) DEFAULT NULL");
+    }
+    if (!in_array('ifsc_code', $csCols, true)) {
+        @$conn->query("ALTER TABLE company_settings ADD COLUMN ifsc_code VARCHAR(20) DEFAULT NULL");
+    }
+    if (!in_array('bank_address', $csCols, true)) {
+        @$conn->query("ALTER TABLE company_settings ADD COLUMN bank_address VARCHAR(255) DEFAULT NULL");
+    }
     $footerDetails = trim($_POST['footer_details'] ?? '');
     $removeLogin = isset($_POST['remove_login_logo']);
     $removeDash  = isset($_POST['remove_dashboard_logo']);
@@ -483,6 +510,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      phone_max_length = " . (int) $phoneMaxLength . ",
                      inquiry_attachment_types = '" . $esc($inquiryAttachmentTypesCsv) . "',
                      header_details = '" . $esc($headerDetails) . "',
+                     bank_name = '" . $esc($bankName) . "',
+                     account_no = '" . $esc($accountNo) . "',
+                     ifsc_code = '" . $esc($ifscCode) . "',
+                     bank_address = '" . $esc($bankAddress) . "',
                      footer_details = '" . $esc($footerDetails) . "'
                  WHERE id = 1"
             );
@@ -547,7 +578,8 @@ if (isset($_GET['saved']) && $_GET['saved'] == '1') {
                 price_list_no_prefix, price_list_no_mode,
                 visit_no_prefix, visit_no_mode,
                 complain_no_prefix, complain_no_mode,
-                phone_max_length, inquiry_attachment_types, header_details, footer_details
+                phone_max_length, inquiry_attachment_types, header_details, footer_details,
+            bank_name, account_no, ifsc_code, bank_address
          FROM company_settings WHERE id = 1 LIMIT 1"
     );
     if ($res && $row = $res->fetch_assoc()) {
@@ -1052,6 +1084,43 @@ $previewFavicon = (!empty($current['favicon']) && is_file(__DIR__ . '/' . $curre
                     </div>
                 </div>
 
+
+                <div class="doc-brand-block" style="margin-top:16px;">
+                    <div class="logo-split-title cs-doc-title">
+                        <i class="fa-solid fa-building-columns"></i>
+                        <div>
+                            <strong>Company Bank Details</strong>
+                            <span>Shown on Quotation &amp; Sales Order PDF / Print</span>
+                        </div>
+                    </div>
+
+                    <div class="row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
+                        <div class="form-group">
+                            <label for="bank_name">Bank Name</label>
+                            <input type="text" id="bank_name" name="bank_name" class="form-control" maxlength="150"
+                                   placeholder="Enter company bank name"
+                                   value="<?php echo htmlspecialchars($current['bank_name'] ?? ''); ?>">
+                        </div>
+                        <div class="form-group">
+                            <label for="account_no">Account No</label>
+                            <input type="text" id="account_no" name="account_no" class="form-control" maxlength="60"
+                                   placeholder="Enter company account number"
+                                   value="<?php echo htmlspecialchars($current['account_no'] ?? ''); ?>">
+                        </div>
+                        <div class="form-group">
+                            <label for="ifsc_code">IFSC Code</label>
+                            <input type="text" id="ifsc_code" name="ifsc_code" class="form-control force-upper" maxlength="20"
+                                   placeholder="e.g. SBIN0001234"
+                                   value="<?php echo htmlspecialchars($current['ifsc_code'] ?? ''); ?>">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="bank_address">Bank Address</label>
+                        <input type="text" id="bank_address" name="bank_address" class="form-control" maxlength="255"
+                               placeholder="Enter company bank branch address"
+                               value="<?php echo htmlspecialchars($current['bank_address'] ?? ''); ?>">
+                    </div>
+                </div>
 
                 <div class="form-actions">
                     <button type="submit" class="btn-primary">

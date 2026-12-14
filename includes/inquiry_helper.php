@@ -569,7 +569,7 @@ function getInquiryStatusRows()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name, code, color, is_default FROM master_inquiry_statuses WHERE status = \'active\' ORDER BY is_default DESC, sort_order ASC, name ASC'
+        'SELECT id, name, code, color, text_color, is_default FROM master_inquiry_statuses WHERE status = \'active\' ORDER BY is_default DESC, sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -579,6 +579,7 @@ function getInquiryStatusRows()
                 'name'       => (string) $row['name'],
                 'code'       => (string) ($row['code'] ?? ''),
                 'color'      => (string) ($row['color'] ?? ''),
+                'text_color' => (string) ($row['text_color'] ?? ''),
                 'is_default' => (int) ($row['is_default'] ?? 0),
             ];
         }
@@ -633,7 +634,7 @@ function getFollowUpStatusRows()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name, code, color, is_default FROM master_follow_up_statuses WHERE status = \'active\' ORDER BY is_default DESC, sort_order ASC, name ASC'
+        'SELECT id, name, code, color, text_color, is_default FROM master_follow_up_statuses WHERE status = \'active\' ORDER BY is_default DESC, sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -643,6 +644,7 @@ function getFollowUpStatusRows()
                 'name'       => (string) $row['name'],
                 'code'       => (string) ($row['code'] ?? ''),
                 'color'      => (string) ($row['color'] ?? ''),
+                'text_color' => (string) ($row['text_color'] ?? ''),
                 'is_default' => (int) ($row['is_default'] ?? 0),
             ];
         }
@@ -697,7 +699,7 @@ function getInquirySourceRows()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name, code, color, is_default FROM master_inquiry_sources WHERE status = \'active\' ORDER BY is_default DESC, sort_order ASC, name ASC'
+        'SELECT id, name, code, color, text_color, is_default FROM master_inquiry_sources WHERE status = \'active\' ORDER BY is_default DESC, sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -707,6 +709,7 @@ function getInquirySourceRows()
                 'name'       => (string) $row['name'],
                 'code'       => (string) ($row['code'] ?? ''),
                 'color'      => (string) ($row['color'] ?? ''),
+                'text_color' => (string) ($row['text_color'] ?? ''),
                 'is_default' => (int) ($row['is_default'] ?? 0),
             ];
         }
@@ -885,6 +888,10 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $inquiryDate = date('Y-m-d');
     }
     $customerName = trim((string) ($data['customer_name'] ?? ''));
+    $contactPersonName = trim((string) ($data['contact_person_name'] ?? ''));
+    if (mb_strlen($contactPersonName) > 150) {
+        $contactPersonName = mb_substr($contactPersonName, 0, 150);
+    }
     $companyName = trim((string) ($data['company_name'] ?? ''));
     $email = trim((string) ($data['email'] ?? ''));
     $phone = trim((string) ($data['phone'] ?? ''));
@@ -949,6 +956,44 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
 
     if ($customerName === '') {
         return ['ok' => false, 'error' => 'Customer Name is required.', 'id' => 0];
+    }
+
+    // Web inquiry form only (API / 3rd-party imports skip this)
+    $strictWebRequired = !empty($data['_require_form_fields']);
+    if ($strictWebRequired) {
+        if ($contactPersonName === '') {
+            return ['ok' => false, 'error' => 'Contact Person Name is required.', 'id' => $id];
+        }
+        if ($companyName === '') {
+            return ['ok' => false, 'error' => 'Company is required.', 'id' => $id];
+        }
+        if ($phone === '') {
+            return ['ok' => false, 'error' => 'Phone is required.', 'id' => $id];
+        }
+        if ($whatsapp === '') {
+            return ['ok' => false, 'error' => 'WhatsApp is required.', 'id' => $id];
+        }
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return ['ok' => false, 'error' => 'Please enter a valid Email.', 'id' => $id];
+        }
+        if ($sourceId <= 0) {
+            return ['ok' => false, 'error' => 'Source of Inquiry is required.', 'id' => $id];
+        }
+        if ($statusId <= 0) {
+            return ['ok' => false, 'error' => 'Inquiry Status is required.', 'id' => $id];
+        }
+        if ($fuStatusId <= 0) {
+            return ['ok' => false, 'error' => 'Follow Up Status is required.', 'id' => $id];
+        }
+        if ($nextFuDate === null || $nextFuDate === '') {
+            return ['ok' => false, 'error' => 'Follow Up Date is required.', 'id' => $id];
+        }
+        if ($createdBy <= 0) {
+            return ['ok' => false, 'error' => 'Created By is required.', 'id' => $id];
+        }
+        if ($assignTo <= 0) {
+            return ['ok' => false, 'error' => 'Assign To is required.', 'id' => $id];
+        }
     }
 
     if (!function_exists('getInquiryPhoneMaxLength')) {
@@ -1022,18 +1067,18 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $updatedBy = $actingUserId;
         $attachSql = $hasAttachment ? ', attachment=?' : '';
         if ($canEditCreatedBy) {
-            $sql = 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, company_name=?, email=?, phone=?, whatsapp=?,
+            $sql = 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, contact_person_name=?, company_name=?, email=?, phone=?, whatsapp=?,
                  country_id=?, state_id=?, city_id=?, area_id=?, address=?, requirement_details=?,
                  inquiry_status_id=?, follow_up_status_id=?, inquiry_source_id=?, follow_up_date=NULLIF(?, \'\' ),
                  created_by=?, assign_to=?, updated_by=?' . $attachSql . '
                  WHERE id=? AND status=\'active\'';
             $params = [
-                $inquiryNo, $inquiryDate, $customerName, $companyName, $email, $phone, $whatsapp,
+                $inquiryNo, $inquiryDate, $customerName, $contactPersonName, $companyName, $email, $phone, $whatsapp,
                 $countryId, $stateId, $cityId, $areaId, $address, $requirementDetails,
                 $statusId, $fuStatusId, $sourceId, $nextFuDate,
                 $createdBy, $assignTo, $updatedBy,
             ];
-            $types = 'sssssssiiiissiiisiii';
+            $types = 'ssssssssiiiissiiisiiii';
             if ($hasAttachment) {
                 $attVal = $attachment !== '' ? $attachment : null;
                 $params[] = $attVal;
@@ -1042,18 +1087,18 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
             $params[] = $id;
             $types .= 'i';
         } else {
-            $sql = 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, company_name=?, email=?, phone=?, whatsapp=?,
+            $sql = 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, contact_person_name=?, company_name=?, email=?, phone=?, whatsapp=?,
                  country_id=?, state_id=?, city_id=?, area_id=?, address=?, requirement_details=?,
                  inquiry_status_id=?, follow_up_status_id=?, inquiry_source_id=?, follow_up_date=NULLIF(?, \'\' ),
                  assign_to=?, updated_by=?' . $attachSql . '
                  WHERE id=? AND status=\'active\'';
             $params = [
-                $inquiryNo, $inquiryDate, $customerName, $companyName, $email, $phone, $whatsapp,
+                $inquiryNo, $inquiryDate, $customerName, $contactPersonName, $companyName, $email, $phone, $whatsapp,
                 $countryId, $stateId, $cityId, $areaId, $address, $requirementDetails,
                 $statusId, $fuStatusId, $sourceId, $nextFuDate,
                 $assignTo, $updatedBy,
             ];
-            $types = 'sssssssiiiissiiisii';
+            $types = 'ssssssssiiiissiiisiii';
             if ($hasAttachment) {
                 $attVal = $attachment !== '' ? $attachment : null;
                 $params[] = $attVal;
@@ -1116,15 +1161,16 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
     $platform = normalizeApiPlatform($data['platform'] ?? 'web');
     $attVal = $hasAttachment && $attachment !== '' ? $attachment : null;
     $sql = 'INSERT INTO inquiries
-         (inquiry_no, inquiry_date, customer_name, company_name, email, phone, whatsapp,
+         (inquiry_no, inquiry_date, customer_name, contact_person_name, company_name, email, phone, whatsapp,
           country_id, state_id, city_id, area_id, address, requirement_details, attachment,
           inquiry_status_id, follow_up_status_id, inquiry_source_id, follow_up_date,
           created_by, updated_by, assign_to, status, platform)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, \'\' ),?,?,?,\'active\',?)';
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, \'\' ),?,?,?,\'active\',?)';
     $params = [
         $inquiryNo,
         $inquiryDate,
         $customerName,
+        $contactPersonName,
         $companyName,
         $email,
         $phone,
@@ -1145,7 +1191,7 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $assignTo,
         $platform,
     ];
-    $types = 'sssssssiiiisssiiisiiis';
+    $types = 'ssssssssiiiisssiiisiiis';
     $sql = inquirySqlInterpolate($conn, $sql, $types, $params);
     $ok = $conn->query($sql);
     $err = $conn->error;
@@ -1174,6 +1220,27 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         // Extra clear ping to Assign To (if different from creator)
         if ($assignTo > 0 && $assignTo !== $createdBy) {
             notifyInquiryAssigned($newId, $inquiryNo, $customerName, $assignTo, $updatedBy);
+        }
+        // Auto-create follow-up if follow_up_date was provided on inquiry creation
+        if ($nextFuDate !== '') {
+            if (!function_exists('addFollowUp')) {
+                require_once __DIR__ . '/followup_helper.php';
+            }
+            if (function_exists('addFollowUp')) {
+                $fuDetails = trim((string) ($data['follow_up_details'] ?? ''));
+                if ($fuDetails === '') {
+                    $fuDetails = 'Initial follow-up from inquiry';
+                }
+                addFollowUp([
+                    'followup_type'       => 'inquiry',
+                    'inquiry_id'          => $newId,
+                    'follow_up_date'      => $nextFuDate,
+                    'follow_up_status_id' => (int) ($data['follow_up_status_id'] ?? 0),
+                    'inquiry_status_id'   => (int) ($data['inquiry_status_id'] ?? 0),
+                    'follow_up_details'   => $fuDetails,
+                    'created_by'          => $createdBy > 0 ? $createdBy : $updatedBy,
+                ]);
+            }
         }
     }
     return ['ok' => $ok, 'error' => $err, 'id' => $newId, 'inquiry_no' => $inquiryNo];
@@ -1331,10 +1398,54 @@ function saveInquiryProducts($inquiryId, array $data)
     }
 }
 
+/**
+ * Normalize a color hex for CSS (returns '' if invalid/empty).
+ */
+function crmNormalizeHexColor($color)
+{
+    $hex = preg_replace('/[^#0-9a-fA-F]/', '', (string) $color);
+    if ($hex === '') {
+        return '';
+    }
+    if ($hex[0] !== '#') {
+        $hex = '#' . $hex;
+    }
+    return $hex;
+}
+
+if (!function_exists('crmLightenHexColor')) {
+    /**
+     * Lighten hex toward white by $ratio (0..1). Returns '' if invalid.
+     */
+    function crmLightenHexColor($hex, $ratio = 0.82)
+    {
+        $hex = crmNormalizeHexColor($hex);
+        if ($hex === '') {
+            return '';
+        }
+        $raw = ltrim($hex, '#');
+        if (strlen($raw) === 3) {
+            $raw = $raw[0] . $raw[0] . $raw[1] . $raw[1] . $raw[2] . $raw[2];
+        }
+        if (strlen($raw) !== 6) {
+            return '';
+        }
+        $ratio = max(0.0, min(1.0, (float) $ratio));
+        $r = hexdec(substr($raw, 0, 2));
+        $g = hexdec(substr($raw, 2, 2));
+        $b = hexdec(substr($raw, 4, 2));
+        $r = (int) round($r + ((255 - $r) * $ratio));
+        $g = (int) round($g + ((255 - $g) * $ratio));
+        $b = (int) round($b + ((255 - $b) * $ratio));
+        return sprintf('#%02X%02X%02X', $r, $g, $b);
+    }
+}
+
 function crmStatusBadgeHtml($statusIdOrName, array $rows, $emptyLabel = '—')
 {
     $name = '';
     $color = '';
+    $textColor = '';
 
     if ($statusIdOrName === null || $statusIdOrName === '' || (int) $statusIdOrName === 0) {
         return '<span class="crm-cell-empty">' . htmlspecialchars($emptyLabel) . '</span>';
@@ -1342,12 +1453,14 @@ function crmStatusBadgeHtml($statusIdOrName, array $rows, $emptyLabel = '—')
 
     if (is_numeric($statusIdOrName) && isset($rows[(int) $statusIdOrName])) {
         $name = $rows[(int) $statusIdOrName]['name'];
-        $color = $rows[(int) $statusIdOrName]['color'];
+        $color = $rows[(int) $statusIdOrName]['color'] ?? '';
+        $textColor = $rows[(int) $statusIdOrName]['text_color'] ?? '';
     } else {
         $name = (string) $statusIdOrName;
         foreach ($rows as $row) {
             if (strcasecmp($row['name'], $name) === 0) {
-                $color = $row['color'];
+                $color = $row['color'] ?? '';
+                $textColor = $row['text_color'] ?? '';
                 $name = $row['name'];
                 break;
             }
@@ -1359,13 +1472,24 @@ function crmStatusBadgeHtml($statusIdOrName, array $rows, $emptyLabel = '—')
     }
 
     $style = '';
-    if ($color !== '') {
-        $hex = preg_replace('/[^#0-9a-fA-F]/', '', $color);
-        if ($hex !== '') {
-            if ($hex[0] !== '#') {
-                $hex = '#' . $hex;
-            }
-            $style = ' style="background:' . htmlspecialchars($hex) . '22;color:' . htmlspecialchars($hex) . ';"';
+    $bgHex = crmNormalizeHexColor($color);
+    $textHex = crmNormalizeHexColor($textColor);
+    if ($textHex === '') {
+        $textHex = $bgHex;
+    }
+    // color = badge background (solid light tint); text_color = label text
+    if ($bgHex !== '' || $textHex !== '') {
+        $parts = [];
+        if ($bgHex !== '') {
+            $parts[] = 'background:' . htmlspecialchars($bgHex);
+        } elseif ($textHex !== '') {
+            $parts[] = 'background:' . htmlspecialchars($textHex) . '22';
+        }
+        if ($textHex !== '') {
+            $parts[] = 'color:' . htmlspecialchars($textHex);
+        }
+        if ($parts !== []) {
+            $style = ' style="' . implode(';', $parts) . ';"';
         }
     }
 
@@ -1429,9 +1553,11 @@ function inquiryGridStatusSelectHtml($inquiryId, $field, $selectedId, array $row
         }
         $name = (string) ($row['name'] ?? '');
         $color = trim((string) ($row['color'] ?? ''));
+        $textColor = trim((string) ($row['text_color'] ?? ''));
         $html .= '<option value="' . $oid . '"'
             . ($oid === $selectedId ? ' selected' : '')
             . ($color !== '' ? ' data-color="' . htmlspecialchars($color) . '"' : '')
+            . ($textColor !== '' ? ' data-text-color="' . htmlspecialchars($textColor) . '"' : '')
             . '>' . htmlspecialchars($name) . '</option>';
     }
     $html .= '</select>';
@@ -1947,7 +2073,8 @@ function inquiryAjaxListJson()
     }
     $canBulkSelect = isAdmin() && canAccess('inquiry', 'edit');
 
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $inquiryStatusId = (int) ($_POST['inquiry_status_id'] ?? 0);
     $followUpStatusId = (int) ($_POST['follow_up_status_id'] ?? 0);
     $inquirySourceId = (int) ($_POST['inquiry_source_id'] ?? 0);
@@ -1982,16 +2109,6 @@ function inquiryAjaxListJson()
         $where[] = "i.status = 'inactive'";
     }
 
-    if ($quickFilter === 'today') {
-        $where[] = 'i.inquiry_date = ?';
-        $types .= 's';
-        $params[] = date('Y-m-d');
-    } elseif ($quickFilter === 'due_follow_up') {
-        $where[] = 'i.follow_up_date IS NOT NULL AND i.follow_up_date <= ?';
-        $types .= 's';
-        $params[] = date('Y-m-d');
-    }
-
     // Sales / role users: scope by role's All Data vs Personal Data right
     if (!function_exists('isAdmin')) {
         require_once __DIR__ . '/auth.php';
@@ -2009,6 +2126,18 @@ function inquiryAjaxListJson()
                 $where[] = '1=0';
             }
         }
+    }
+
+    $whereTotal = $where;
+
+    if ($quickFilter === 'today') {
+        $where[] = 'i.inquiry_date = ?';
+        $types .= 's';
+        $params[] = date('Y-m-d');
+    } elseif ($quickFilter === 'due_follow_up') {
+        $where[] = 'i.follow_up_date IS NOT NULL AND i.follow_up_date <= ?';
+        $types .= 's';
+        $params[] = date('Y-m-d');
     }
 
     if ($inquiryStatusId > 0) {
@@ -2061,7 +2190,16 @@ function inquiryAjaxListJson()
         $where[] = '1=1';
     }
 
-    $sql = 'SELECT i.* FROM inquiries i WHERE ' . implode(' AND ', $where) . ' ORDER BY i.inquiry_date DESC, i.id DESC';
+    $whereSql = implode(' AND ', $where);
+    $whereTotalSql = implode(' AND ', $whereTotal !== [] ? $whereTotal : ['1=1']);
+    $recordsTotal = crmDtCount($conn, 'SELECT COUNT(*) AS c FROM inquiries i WHERE ' . $whereTotalSql);
+    $countFilteredSql = 'SELECT COUNT(*) AS c FROM inquiries i WHERE ' . $whereSql;
+    if ($types !== '') {
+        $countFilteredSql = inquirySqlInterpolate($conn, $countFilteredSql, $types, $params);
+    }
+    $recordsFiltered = crmDtCount($conn, $countFilteredSql);
+    $sql = 'SELECT i.* FROM inquiries i WHERE ' . $whereSql . ' ORDER BY i.inquiry_date DESC, i.id DESC'
+        . crmDtLimitSql($dt['start'], $dt['length']);
     if ($types !== '') {
         $sql = inquirySqlInterpolate($conn, $sql, $types, $params);
     }
@@ -2088,7 +2226,7 @@ function inquiryAjaxListJson()
     $cities = getMasterNamesByIds('cities', $cityIds);
 
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     foreach ($rawRows as $row) {
             $id = (int) $row['id'];
             $isActive = dbIsStatusActive($row['status'] ?? 1);
@@ -2260,7 +2398,7 @@ function inquiryAjaxListJson()
             $data[] = $rowData;
     }
 
-    return ['data' => $data, 'can_select' => $canBulkSelect];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data, ['can_select' => $canBulkSelect]);
 }
 
 /**
@@ -2550,22 +2688,25 @@ function inquiryApiList(array $input = [])
                 'status'              => apiRecordStatusLabel($row['status'] ?? 0),
                 'platform'            => normalizeApiPlatform($row['platform'] ?? 'web'),
                 'inquiry_status'      => [
-                    'id'    => $statusId,
-                    'name'  => $statusName,
-                    'code'  => (string) ($statusRow['code'] ?? ''),
-                    'color' => (string) ($statusRow['color'] ?? ''),
+                    'id'         => $statusId,
+                    'name'       => $statusName,
+                    'code'       => (string) ($statusRow['code'] ?? ''),
+                    'color'      => (string) ($statusRow['color'] ?? ''),
+                    'text_color' => (string) ($statusRow['text_color'] ?? ''),
                 ],
                 'follow_up_status'    => [
-                    'id'    => $fuId,
-                    'name'  => $fuName,
-                    'code'  => (string) ($fuRow['code'] ?? ''),
-                    'color' => (string) ($fuRow['color'] ?? ''),
+                    'id'         => $fuId,
+                    'name'       => $fuName,
+                    'code'       => (string) ($fuRow['code'] ?? ''),
+                    'color'      => (string) ($fuRow['color'] ?? ''),
+                    'text_color' => (string) ($fuRow['text_color'] ?? ''),
                 ],
                 'source_of_inquiry'   => [
-                    'id'    => $sourceId,
-                    'name'  => $srcName,
-                    'code'  => (string) ($srcRow['code'] ?? ''),
-                    'color' => (string) ($srcRow['color'] ?? ''),
+                    'id'         => $sourceId,
+                    'name'       => $srcName,
+                    'code'       => (string) ($srcRow['code'] ?? ''),
+                    'color'      => (string) ($srcRow['color'] ?? ''),
+                    'text_color' => (string) ($srcRow['text_color'] ?? ''),
                 ],
                 'location'            => [
                     'country_id'   => $cId,
@@ -2601,6 +2742,7 @@ function inquiryApiList(array $input = [])
             'name'       => (string) ($sr['name'] ?? ''),
             'code'       => (string) ($sr['code'] ?? ''),
             'color'      => (string) ($sr['color'] ?? ''),
+            'text_color' => (string) ($sr['text_color'] ?? ''),
             'is_default' => (int) ($sr['is_default'] ?? 0),
             'count'      => $cnt,
         ];
@@ -2615,6 +2757,7 @@ function inquiryApiList(array $input = [])
             'name'       => (string) ($fr['name'] ?? ''),
             'code'       => (string) ($fr['code'] ?? ''),
             'color'      => (string) ($fr['color'] ?? ''),
+            'text_color' => (string) ($fr['text_color'] ?? ''),
             'is_default' => (int) ($fr['is_default'] ?? 0),
             'count'      => (int) ($fuStatusCounts[$fid] ?? 0),
         ];
@@ -2629,6 +2772,7 @@ function inquiryApiList(array $input = [])
             'name'       => (string) ($sr['name'] ?? ''),
             'code'       => (string) ($sr['code'] ?? ''),
             'color'      => (string) ($sr['color'] ?? ''),
+            'text_color' => (string) ($sr['text_color'] ?? ''),
             'is_default' => (int) ($sr['is_default'] ?? 0),
             'count'      => (int) ($sourceCounts[$srcId] ?? 0),
         ];
@@ -2731,7 +2875,7 @@ function inquiryApiMasterList($type, array $input = [])
         }
     }
 
-    $sql = "SELECT m.id, m.name, m.code, m.color, m.is_default, m.sort_order, m.status
+    $sql = "SELECT m.id, m.name, m.code, m.color, m.text_color, m.is_default, m.sort_order, m.status
             FROM `{$table}` m
             WHERE {$whereSql}
             ORDER BY m.is_default DESC, m.sort_order ASC, m.name ASC";
@@ -2749,6 +2893,7 @@ function inquiryApiMasterList($type, array $input = [])
                 'name'       => (string) ($row['name'] ?? ''),
                 'code'       => (string) ($row['code'] ?? ''),
                 'color'      => (string) ($row['color'] ?? ''),
+                'text_color' => (string) ($row['text_color'] ?? ''),
                 'is_default' => (int) ($row['is_default'] ?? 0),
                 'status'     => apiRecordStatusLabel($row['status'] ?? 'active'),
                 'count'      => (int) ($counts[$id] ?? 0),

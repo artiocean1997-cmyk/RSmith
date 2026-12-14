@@ -470,11 +470,14 @@ function seedLocationMasters($conn = null, array $opts = []): array
     $countryCode = (string) ($data['country']['code'] ?? 'IN');
     $countryId = locationSeederFindId($conn, 'master_countries', $countryName);
     if ($countryId <= 0) {
+        $hasCurrency = in_array('currency_symbol', dbTableColumns($conn, 'master_countries'), true);
+        $currencySql = $hasCurrency ? ", currency_symbol" : '';
+        $currencyVal = $hasCurrency ? ", '₹'" : '';
         $ok = $conn->query(
-            "INSERT INTO master_countries (name, code, sort_order, status)
+            "INSERT INTO master_countries (name, code{$currencySql}, sort_order, status)
              VALUES (
                 '" . $conn->real_escape_string($countryName) . "',
-                '" . $conn->real_escape_string($countryCode) . "',
+                '" . $conn->real_escape_string($countryCode) . "'{$currencyVal},
                 1,
                 'active'
              )"

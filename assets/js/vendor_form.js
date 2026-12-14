@@ -27,6 +27,22 @@
             });
         }
 
+        var indiaCountryId = parseInt($('#vendorForm').attr('data-india-country-id'), 10) || 0;
+        function syncVendorGstByCountry() {
+            var cid = parseInt($('#country_id').val(), 10) || 0;
+            var show = true;
+            if (cid > 0 && indiaCountryId > 0) {
+                show = cid === indiaCountryId;
+            }
+            $('.js-vendor-gst-block').toggleClass('is-gst-off', !show);
+            if (!show) {
+                $('#gstin').val('');
+            }
+        }
+        $('#country_id').on('change', syncVendorGstByCountry);
+        $(document).on('select2:select select2:clear', '#country_id', syncVendorGstByCountry);
+        syncVendorGstByCountry();
+
         var phoneRe = /[^0-9+\-() .\/]/g;
         function syncWhatsappFromPhone() {
             var $chk = $('#same_as_phone');

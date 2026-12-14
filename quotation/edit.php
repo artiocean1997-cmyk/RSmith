@@ -119,6 +119,7 @@ require_once __DIR__ . '/../includes/header.php';
 $extraJs = [
     'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
     'https://cdn.jsdelivr.net/npm/ckeditor5@49.2.0/dist/browser/ckeditor5.umd.js',
+    'assets/js/transport_cascade.js',
     'assets/js/quotation_form.js',
 ];
 require_once __DIR__ . '/../includes/footer.php';

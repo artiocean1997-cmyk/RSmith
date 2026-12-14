@@ -255,13 +255,19 @@ function getSalesOrderCustomerOptions()
     $custCols = dbTableColumns($conn, 'customers');
     $hasPl = in_array('price_list_id', $custCols, true);
     $plSelect = $hasPl ? 'c.price_list_id' : '0 AS price_list_id';
+    $hasCurrency = dbTableExists($conn, 'master_countries')
+        && in_array('currency_symbol', dbTableColumns($conn, 'master_countries'), true);
+    $currencySelect = $hasCurrency ? 'co.currency_symbol' : "'' AS currency_symbol";
+    $currencyJoin = $hasCurrency ? 'LEFT JOIN master_countries co ON co.id = c.country_id' : '';
     $res = $conn->query(
         "SELECT c.id, c.customer_code, c.customer_name, c.company_name, c.contact_person, c.gstin,
                 c.phone, c.whatsapp, c.email, c.address, c.billing_address, c.shipping_address,
-                c.state_id, {$plSelect}, ci.name AS city_name, st.name AS state_name
+                c.country_id, c.state_id, {$plSelect}, ci.name AS city_name, st.name AS state_name,
+                {$currencySelect}
          FROM customers c
          LEFT JOIN master_cities ci ON ci.id = c.city_id
          LEFT JOIN master_states st ON st.id = c.state_id
+         {$currencyJoin}
          WHERE c.status = 'active'
          ORDER BY c.customer_name ASC, c.id DESC
          LIMIT 5000"
@@ -301,8 +307,14 @@ function getSalesOrderCustomerOptions()
                 'shipping_address' => trim((string) ($row['shipping_address'] ?? '')),
                 'location'         => $location,
                 'code'             => $code,
+                'country_id'       => (int) ($row['country_id'] ?? 0),
                 'state_id'         => (int) ($row['state_id'] ?? 0),
                 'price_list_id'    => (int) ($row['price_list_id'] ?? 0),
+                'currency_symbol'  => trim((string) ($row['currency_symbol'] ?? '')) !== ''
+                    ? trim((string) $row['currency_symbol'])
+                    : (function_exists('getCountryCurrencySymbol')
+                        ? getCountryCurrencySymbol((int) ($row['country_id'] ?? 0), $conn)
+                        : '₹'),
             ];
         }
     }
@@ -507,7 +519,7 @@ function saveSalesOrderItems($quotationId, array $data, $userId = 0)
         $transportCharges = (float) ($quoRow['transport_charges'] ?? 0);
         $freightCharges = (float) ($quoRow['freight_charges'] ?? 0);
     }
-    $grandTotal = round($subtotal + $taxTotal + $transportCharges + $freightCharges, 2);
+    $grandTotal = round($subtotal + $taxTotal + $transportCharges + $freightCharges);
     $conn->query(
         'UPDATE sales_orders SET subtotal = ' . number_format($subtotal, 2, '.', '')
         . ', tax_total = ' . number_format($taxTotal, 2, '.', '')
@@ -673,6 +685,14 @@ function saveSalesOrder(array $data, $id = 0, $userId = 0)
     $phone = trim((string) ($cust['phone'] ?? ''));
     $whatsapp = trim((string) ($cust['whatsapp'] ?? ''));
     $countryId = (int) ($cust['country_id'] ?? 0);
+    if (!function_exists('isIndiaCountryId')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
+    if (!isIndiaCountryId($countryId)) {
+        $applyGst = 0;
+        $gstin = '';
+        $data['apply_gst'] = '0';
+    }
     $stateId = (int) ($cust['state_id'] ?? 0);
     $cityId = (int) ($cust['city_id'] ?? 0);
     $areaId = (int) ($cust['area_id'] ?? 0);
@@ -849,10 +869,14 @@ function saveSalesOrder(array $data, $id = 0, $userId = 0)
 
 function salesOrderAjaxListJson()
 {
+    if (!function_exists('formatCrmMoney')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
     $conn = getDBConnection();
     ensureSalesOrderTables($conn);
 
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = function_exists('canAccess') ? canAccess('sales_orders', 'delete') : false;
     $canEdit = function_exists('canAccess') ? canAccess('sales_orders', 'edit') : false;
@@ -899,6 +923,8 @@ function salesOrderAjaxListJson()
         }
     }
 
+    $whereBase = $where;
+
     if ($q !== '') {
         $likeEsc = $conn->real_escape_string('%' . $q . '%');
         if ($isProductionView) {
@@ -911,17 +937,20 @@ function salesOrderAjaxListJson()
         $where[] = '1=1';
     }
 
-    $sql = "SELECT q.*, i.inquiry_no,
-                   (SELECT COUNT(*) FROM sales_order_items qi WHERE qi.sales_order_id = q.id) AS item_count
-            FROM sales_orders q
-            LEFT JOIN inquiries i ON i.id = q.inquiry_id
-            WHERE " . implode(' AND ', $where) . "
-            ORDER BY q.id DESC
-            LIMIT 1000";
-    $res = $conn->query($sql);
+    $joinFrom = 'sales_orders q LEFT JOIN inquiries i ON i.id = q.inquiry_id';
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'q.*, i.inquiry_no, (SELECT COUNT(*) FROM sales_order_items qi WHERE qi.sales_order_id = q.id) AS item_count',
+        $joinFrom . ' WHERE ' . $whereSql,
+        'q.id DESC',
+        $dt,
+        $joinFrom . ' WHERE ' . $whereBaseSql
+    );
 
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -981,7 +1010,7 @@ function salesOrderAjaxListJson()
             $inqNo = trim((string) ($row['inquiry_no'] ?? ''));
             $inqCell = $inqNo !== ''
                 ? '<a class="crm-link" href="' . htmlspecialchars(app_url('inquiry/view.php?id=' . (int) $row['inquiry_id'])) . '">'
-                    . htmlspecialchars($inqNo) . '</a>'
+                    . '<span class="code-badge">' . htmlspecialchars($inqNo) . '</span></a>'
                 : '<span class="crm-cell-empty">—</span>';
             $statusCell = salesStatusBadge((int) ($row['sales_status_id'] ?? 0));
             if (!function_exists('crmRecordStatusToggleHtml')) {
@@ -1015,8 +1044,8 @@ function salesOrderAjaxListJson()
                     htmlspecialchars((string) (($row['company_name'] ?? '') !== '' ? $row['company_name'] : '—')),
                     htmlspecialchars((string) (($row['phone'] ?? '') !== '' ? $row['phone'] : '—')),
                     '<span class="crm-badge">' . (int) ($row['item_count'] ?? 0) . '</span>',
-                    htmlspecialchars(number_format((float) ($row['tax_total'] ?? 0), 2)),
-                    '<strong>' . htmlspecialchars(number_format((float) ($row['grand_total'] ?? 0), 2)) . '</strong>',
+                    htmlspecialchars(formatCrmMoney($row['tax_total'] ?? 0, (int) ($row['country_id'] ?? 0))),
+                    '<strong>' . htmlspecialchars(formatCrmMoney($row['grand_total'] ?? 0, (int) ($row['country_id'] ?? 0))) . '</strong>',
                     $recordStatusCell,
                     $actions,
                 ];
@@ -1024,5 +1053,5 @@ function salesOrderAjaxListJson()
         }
     }
 
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }

@@ -575,7 +575,8 @@ function priceListAjaxListJson()
 {
     $conn = getDBConnection();
     ensurePriceListTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = canAccess('price_list', 'delete');
     $canEdit = canAccess('price_list', 'edit');
@@ -601,6 +602,7 @@ function priceListAjaxListJson()
             }
         }
     }
+    $whereBase = $where;
     if ($q !== '') {
         $like = $conn->real_escape_string('%' . $q . '%');
         $where[] = "(p.price_list_no LIKE '{$like}' OR p.title LIKE '{$like}')";
@@ -608,12 +610,18 @@ function priceListAjaxListJson()
     if ($where === []) {
         $where[] = '1=1';
     }
-    $res = $conn->query(
-        "SELECT p.*, (SELECT COUNT(*) FROM price_list_items i WHERE i.price_list_id = p.id) AS item_count
-         FROM price_list p WHERE " . implode(' AND ', $where) . ' ORDER BY p.id DESC LIMIT 1000'
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'p.*, (SELECT COUNT(*) FROM price_list_items i WHERE i.price_list_id = p.id) AS item_count',
+        'price_list p WHERE ' . $whereSql,
+        'p.id DESC',
+        $dt,
+        'price_list p WHERE ' . $whereBaseSql
     );
     $data = [];
-  $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -638,7 +646,7 @@ function priceListAjaxListJson()
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 function _priceListActionMenu($id, $label, $isActive, $canView, $canEdit, $canDelete)

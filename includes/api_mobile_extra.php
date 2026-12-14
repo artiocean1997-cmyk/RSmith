@@ -470,7 +470,7 @@ function apiMobilePunchRowPayload(array $row)
 function apiMobileActivePunch(array $input)
 {
     $auth = apiMobileAuth(true);
-    apiMobileRequireWebAccess('attendance', 'view');
+    apiMobileRequireAppOrWeb($auth, 'attendance', 'view', 'attendance', 'view');
     require_once __DIR__ . '/attendance_helper.php';
     ensureAttendanceTables();
     $uid = (int) ($auth['id'] ?? 0);
@@ -491,7 +491,22 @@ function apiMobileActivePunch(array $input)
 function apiMobilePunchInOut(array $input)
 {
     $auth = apiMobileAuth(true);
-    apiMobileRequireWebAccess('attendance', 'add');
+    // App Rights attendance (add/view) OR CRM web attendance add/view
+    $canPunch = false;
+    if (function_exists('apiHasAppPermission')
+        && (apiHasAppPermission($auth, 'attendance', 'add') || apiHasAppPermission($auth, 'attendance', 'view'))) {
+        $canPunch = true;
+    }
+    if (!$canPunch && function_exists('canAccess')
+        && (canAccess('attendance', 'add') || canAccess('attendance', 'view'))) {
+        $canPunch = true;
+    }
+    if (!$canPunch && function_exists('isAdmin') && isAdmin()) {
+        $canPunch = true;
+    }
+    if (!$canPunch) {
+        apiJson(false, 'Permission denied.', null, 403);
+    }
     require_once __DIR__ . '/attendance_helper.php';
     require_once __DIR__ . '/date_helper.php';
     ensureAttendanceTables();
@@ -520,6 +535,21 @@ function apiMobilePunchInOut(array $input)
         }
         if ($row && ($row['check_out'] ?? '') !== '') {
             apiJson(false, 'Attendance already completed for today.', apiMobilePunchRowPayload($row), 409);
+        }
+        $timeCheck = validateAttendanceCheckInTime($uid, $now);
+        if (empty($timeCheck['ok'])) {
+            apiJson(false, (string) ($timeCheck['error'] ?? 'Check-in not allowed after max working start time.'), null, 422);
+        }
+        // apply_geofence checked → branch radiance; unchecked → punch from anywhere
+        if (attendanceUserRequiresGeofence($uid)) {
+            $geoCheck = validateAttendancePunchInGeofence($uid, $lat, $lng);
+            if (empty($geoCheck['ok'])) {
+                apiJson(false, (string) ($geoCheck['error'] ?? 'You are outside branch area.'), [
+                    'distance' => $geoCheck['distance'] ?? null,
+                    'radiance' => $geoCheck['radiance'] ?? null,
+                    'branch' => $geoCheck['branch'] ?? null,
+                ], 422);
+            }
         }
         if ($row) {
             $ok = $conn->query(
@@ -585,7 +615,7 @@ function apiMobilePunchInOut(array $input)
 function apiMobilePunchHistory(array $input)
 {
     $auth = apiMobileAuth(true);
-    apiMobileRequireWebAccess('attendance', 'view');
+    apiMobileRequireAppOrWeb($auth, 'attendance', 'view', 'attendance', 'view');
     require_once __DIR__ . '/attendance_helper.php';
     ensureAttendanceTables();
     list($page, $limit, $offset) = apiMobilePageLimit($input);

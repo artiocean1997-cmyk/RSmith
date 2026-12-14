@@ -24,6 +24,8 @@ $data = [
     'password' => $_POST['password'] ?? '',
     'department_id' => $_POST['department_id'] ?? 0,
     'designation_id' => (int) ($_POST['designation_id'] ?? 0),
+    'branch_id' => (int) ($_POST['branch_id'] ?? 0),
+    'apply_geofence' => !empty($_POST['apply_geofence']) ? 1 : 0,
     'role_id' => (int) ($_POST['role_id'] ?? 0),
     'reports_to' => $_POST['reports_to'] ?? 0,
     'country_id' => (int) ($_POST['country_id'] ?? 0),
@@ -31,6 +33,9 @@ $data = [
     'city_id' => (int) ($_POST['city_id'] ?? 0),
     'area_id' => (int) ($_POST['area_id'] ?? 0),
     'address' => $_POST['address'] ?? '',
+    'min_working_start_time' => $_POST['min_working_start_time'] ?? '09:00',
+    'max_working_start_time' => $_POST['max_working_start_time'] ?? '21:00',
+    'working_end_time' => $_POST['working_end_time'] ?? '19:00',
     'status' => $_POST['status'] ?? 1,
 ];
 

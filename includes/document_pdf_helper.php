@@ -27,12 +27,109 @@ function crmPdfEsc($v)
 }
 
 /**
- * Format money for PDF on a single line (non-breaking space after ₹).
+ * Resolve product/variant description for PDF line items.
+ * Prefer explicit product_description on the item, else variant description, else product description.
  */
-function crmPdfMoney($amount, $withSymbol = true)
+function crmPdfResolveProductDescription(array $it)
+{
+    static $descCache = [];
+    $explicit = trim((string) ($it['product_description'] ?? ''));
+    if ($explicit !== '') {
+        return $explicit;
+    }
+    $pid = (int) ($it['product_id'] ?? 0);
+    $vid = (int) ($it['variant_id'] ?? 0);
+    if ($pid <= 0 && $vid <= 0) {
+        return '';
+    }
+    $key = $pid . ':' . $vid;
+    if (array_key_exists($key, $descCache)) {
+        return $descCache[$key];
+    }
+    $desc = '';
+    $conn = function_exists('getDBConnection') ? getDBConnection() : (function_exists('getDB') ? getDB() : null);
+    if ($conn) {
+        if ($vid > 0) {
+            $vres = @$conn->query(
+                'SELECT description FROM master_product_variants WHERE id = ' . $vid . ' LIMIT 1'
+            );
+            if ($vres && ($vr = $vres->fetch_assoc())) {
+                $desc = trim((string) ($vr['description'] ?? ''));
+            }
+        }
+        if ($desc === '' && $pid > 0) {
+            $pres = @$conn->query(
+                'SELECT description FROM master_products WHERE id = ' . $pid . ' LIMIT 1'
+            );
+            if ($pres && ($pr = $pres->fetch_assoc())) {
+                $desc = trim((string) ($pr['description'] ?? ''));
+            }
+        }
+    }
+    $descCache[$key] = $desc;
+    return $desc;
+}
+
+function crmPdfProductCellHtml(array $it, $overrideName = null)
+{
+    static $attCache = [];
+    $nameHtml = crmPdfEsc($overrideName !== null ? $overrideName : ($it['product_name'] ?? ''));
+    $desc = crmPdfResolveProductDescription($it);
+    $descHtml = $desc !== ''
+        ? '<div style="font-size:8.5pt;color:#475569;margin-top:2px;line-height:1.35;">'
+            . nl2br(crmPdfEsc($desc))
+            . '</div>'
+        : '';
+    $nameBlock = $nameHtml . $descHtml;
+    $att = trim((string) ($it['product_attachment'] ?? ''));
+    $pid = (int) ($it['product_id'] ?? 0);
+    if ($att === '' && $pid > 0) {
+        if (!array_key_exists($pid, $attCache)) {
+            $attCache[$pid] = '';
+            $conn = function_exists('getDBConnection') ? getDBConnection() : (function_exists('getDB') ? getDB() : null);
+            if ($conn) {
+                $res = @$conn->query("SELECT attachment FROM master_products WHERE id = {$pid} LIMIT 1");
+                if ($res && ($r = $res->fetch_assoc())) {
+                    $attCache[$pid] = trim((string) ($r['attachment'] ?? ''));
+                }
+            }
+        }
+        $att = $attCache[$pid];
+    }
+    $att = ltrim($att, '/');
+    $ext = strtolower(pathinfo($att, PATHINFO_EXTENSION));
+    if ($att !== '' && in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+        $abs = dirname(__DIR__) . '/' . $att;
+        if (is_file($abs)) {
+            $mime = $ext === 'png' ? 'image/png' : ($ext === 'webp' ? 'image/webp' : 'image/jpeg');
+            $dataUri = 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($abs));
+            return '<table cellspacing="0" cellpadding="0" style="border:none;border-collapse:collapse;"><tr>'
+                . '<td style="border:none;padding:0 6px 0 0;vertical-align:top;"><img src="' . $dataUri . '" style="width:24px;height:24px;object-fit:cover;border-radius:3px;border:1px solid #e2e8f0;" /></td>'
+                . '<td style="border:none;padding:0;vertical-align:middle;">' . $nameBlock . '</td>'
+                . '</tr></table>';
+        }
+    }
+    return $nameBlock;
+}
+
+/**
+ * Format money for PDF on a single line (non-breaking space after currency symbol).
+ *
+ * @param mixed $amount
+ * @param bool $withSymbol
+ * @param string|null $symbol Country currency symbol (default ₹)
+ */
+function crmPdfMoney($amount, $withSymbol = true, $symbol = null)
 {
     $n = number_format((float) $amount, 2);
-    return $withSymbol ? ('₹&nbsp;' . $n) : $n;
+    if (!$withSymbol) {
+        return $n;
+    }
+    $sym = trim((string) ($symbol ?? ''));
+    if ($sym === '') {
+        $sym = '₹';
+    }
+    return crmPdfEsc($sym) . '&nbsp;' . $n;
 }
 
 /**
@@ -53,11 +150,32 @@ function crmBuildQuotationPdfHtml(array $row, array $items, array $opts = [])
     $showSign = !array_key_exists('show_sign', $opts) || !empty($opts['show_sign']);
     $lh = $embedLetterheadImg ? crmPdfLetterheadImgSrc() : '';
 
+    if (!function_exists('getCountryCurrencySymbol')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
+    if (array_key_exists('show_gst', $opts)) {
+        $showGst = !empty($opts['show_gst']);
+    } else {
+        $showGst = isIndiaCountryId((int) ($row['country_id'] ?? 0));
+    }
+    $currency = trim((string) ($opts['currency_symbol'] ?? ''));
+    if ($currency === '') {
+        $currency = getCountryCurrencySymbol((int) ($row['country_id'] ?? 0));
+    }
+    $pdfMoney = static function ($amount, $withSymbol = true) use ($currency) {
+        return crmPdfMoney($amount, $withSymbol, $currency);
+    };
+
     $qNo = crmPdfEsc($row['quotation_no'] ?? '');
     $qDate = '';
     $rawDate = trim((string) ($row['quotation_date'] ?? ''));
     if ($rawDate !== '' && strtotime($rawDate)) {
         $qDate = date('d-m-Y', strtotime($rawDate));
+    }
+    $qExpiry = '';
+    $rawExpiry = trim((string) ($row['expiry_date'] ?? ''));
+    if ($rawExpiry !== '' && strtotime($rawExpiry)) {
+        $qExpiry = date('d-m-Y', strtotime($rawExpiry));
     }
     $grand = number_format((float) ($row['grand_total'] ?? 0), 2);
     $subtotal = number_format((float) ($row['subtotal'] ?? 0), 2);
@@ -69,7 +187,7 @@ function crmBuildQuotationPdfHtml(array $row, array $items, array $opts = [])
     $companyName = trim((string) ($row['company_name'] ?? ''));
     $phone = trim((string) ($row['phone'] ?? ''));
     $email = trim((string) ($row['email'] ?? ''));
-    $gstin = trim((string) ($row['gstin'] ?? ''));
+    $gstin = $showGst ? trim((string) ($row['gstin'] ?? '')) : '';
     $transportBy = trim((string) ($row['transport_by'] ?? ''));
     $transporterDetail = trim((string) ($row['transporter_detail'] ?? ''));
     $billing = trim((string) ($row['billing_address'] ?? ''));
@@ -88,13 +206,18 @@ function crmBuildQuotationPdfHtml(array $row, array $items, array $opts = [])
     $html .= '<table class="pdf-meta" width="100%" cellspacing="0" cellpadding="0"><tr>';
     $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">' . crmPdfEsc($metaNoLabel) . '</div><div class="val">' . $qNo . '</div></td>';
     $html .= '<td class="pdf-meta-gap" width="2%"></td>';
-    $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">Date</div><div class="val">' . crmPdfEsc($qDate) . '</div></td>';
+    if ($qExpiry !== '') {
+        $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">Date</div><div class="val">' . crmPdfEsc($qDate) . '</div>'
+            . '<div class="lbl" style="margin-top:6px;">Expiry</div><div class="val">' . crmPdfEsc($qExpiry) . '</div></td>';
+    } else {
+        $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">Date</div><div class="val">' . crmPdfEsc($qDate) . '</div></td>';
+    }
     $html .= '<td class="pdf-meta-gap" width="2%"></td>';
     if ($hideAmounts) {
         $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">&nbsp;</div><div class="val">&nbsp;</div></td>';
     } else {
         $html .= '<td class="pdf-meta-box pdf-meta-total" width="32%"><div class="lbl">Grand Total</div><div class="val pdf-num">'
-            . crmPdfMoney($row['grand_total'] ?? 0) . '</div></td>';
+            . $pdfMoney($row['grand_total'] ?? 0) . '</div></td>';
     }
     $html .= '</tr></table>';
 
@@ -167,7 +290,7 @@ function crmBuildQuotationPdfHtml(array $row, array $items, array $opts = [])
             foreach ($items as $i => $it) {
                 $html .= '<tr>';
                 $html .= '<td align="center">' . ($i + 1) . '</td>';
-                $html .= '<td>' . crmPdfEsc($it['product_name'] ?? '') . '</td>';
+                $html .= '<td>' . crmPdfProductCellHtml($it) . '</td>';
                 $html .= '<td>' . crmPdfEsc($it['hsn'] ?? '') . '</td>';
                 $html .= '<td>' . crmPdfEsc($it['unit'] ?? '') . '</td>';
                 $html .= '<td align="right">' . number_format((float) ($it['qty'] ?? 0), 2) . '</td>';
@@ -177,44 +300,52 @@ function crmBuildQuotationPdfHtml(array $row, array $items, array $opts = [])
         $html .= '</tbody></table>';
     } else {
         // Product ~30% so typical names stay one line; money cols stay nowrap
-        $taxHead = $isIGST
-            ? '<th class="pdf-num" width="10%" align="right">IGST</th>'
-            : '<th class="pdf-num" width="8%" align="right">CGST</th><th class="pdf-num" width="8%" align="right">SGST</th>';
+        if ($showGst) {
+            $taxHead = $isIGST
+                ? '<th class="pdf-num" width="10%" align="right">IGST</th>'
+                : '<th class="pdf-num" width="8%" align="right">CGST</th><th class="pdf-num" width="8%" align="right">SGST</th>';
+            $prodW = $isIGST ? '33%' : '30%';
+            $colspan = $isIGST ? 9 : 10;
+        } else {
+            $taxHead = '';
+            $prodW = '45%';
+            $colspan = 7;
+        }
 
         $html .= '<table class="pdf-items" width="100%" cellspacing="0" cellpadding="0">';
         $html .= '<thead><tr>'
             . '<th width="3%" align="center">Sr.</th>'
-            . '<th width="' . ($isIGST ? '33%' : '30%') . '" align="left">Product</th>'
+            . '<th width="' . $prodW . '" align="left">Product</th>'
             . '<th class="pdf-num" width="8%" align="left">HSN</th>'
             . '<th width="5%" align="left">Unit</th>'
             . '<th class="pdf-num" width="5%" align="right">Qty</th>'
-            . '<th class="pdf-num" width="11%" align="right">Rate</th>'
-            . '<th class="pdf-num" width="6%" align="right">GST%</th>'
-            . $taxHead
-            . '<th class="pdf-num" width="14%" align="right">Amount (₹)</th>'
+            . '<th class="pdf-num" width="11%" align="right">Rate (' . crmPdfEsc($currency) . ')</th>'
+            . ($showGst ? '<th class="pdf-num" width="6%" align="right">GST%</th>' . $taxHead : '')
+            . '<th class="pdf-num" width="14%" align="right">Amount (' . crmPdfEsc($currency) . ')</th>'
             . '</tr></thead><tbody>';
 
         if ($items === []) {
-            $colspan = $isIGST ? 9 : 10;
             $html .= '<tr><td colspan="' . $colspan . '" align="center">No items</td></tr>';
         } else {
             foreach ($items as $i => $it) {
                 $itemTax = (float) ($it['tax_amount'] ?? 0);
                 $html .= '<tr>';
                 $html .= '<td align="center">' . ($i + 1) . '</td>';
-                $html .= '<td class="pdf-prod">' . crmPdfEsc($it['product_name'] ?? '') . '</td>';
+                $html .= '<td class="pdf-prod">' . crmPdfProductCellHtml($it) . '</td>';
                 $html .= '<td class="pdf-num" align="left">' . crmPdfEsc($it['hsn'] ?? '') . '</td>';
                 $html .= '<td>' . crmPdfEsc($it['unit'] ?? '') . '</td>';
                 $html .= '<td class="pdf-num" align="right">' . number_format((float) ($it['qty'] ?? 0), 2) . '</td>';
-                $html .= '<td class="pdf-num" align="right">' . crmPdfMoney($it['rate'] ?? 0, false) . '</td>';
-                $html .= '<td class="pdf-num" align="right">' . number_format((float) ($it['gst_rate'] ?? 0), 2) . '</td>';
-                if ($isIGST) {
-                    $html .= '<td class="pdf-num" align="right">' . crmPdfMoney($itemTax, false) . '</td>';
-                } else {
-                    $html .= '<td class="pdf-num" align="right">' . crmPdfMoney($itemTax / 2, false) . '</td>';
-                    $html .= '<td class="pdf-num" align="right">' . crmPdfMoney($itemTax / 2, false) . '</td>';
+                $html .= '<td class="pdf-num" align="right">' . $pdfMoney($it['rate'] ?? 0, true) . '</td>';
+                if ($showGst) {
+                    $html .= '<td class="pdf-num" align="right">' . number_format((float) ($it['gst_rate'] ?? 0), 2) . '</td>';
+                    if ($isIGST) {
+                        $html .= '<td class="pdf-num" align="right">' . $pdfMoney($itemTax, true) . '</td>';
+                    } else {
+                        $html .= '<td class="pdf-num" align="right">' . $pdfMoney($itemTax / 2, true) . '</td>';
+                        $html .= '<td class="pdf-num" align="right">' . $pdfMoney($itemTax / 2, true) . '</td>';
+                    }
                 }
-                $html .= '<td class="pdf-num" align="right"><b>' . crmPdfMoney($it['amount'] ?? 0, true) . '</b></td>';
+                $html .= '<td class="pdf-num" align="right"><b>' . $pdfMoney($it['amount'] ?? 0, true) . '</b></td>';
                 $html .= '</tr>';
             }
         }
@@ -222,26 +353,84 @@ function crmBuildQuotationPdfHtml(array $row, array $items, array $opts = [])
 
         $html .= '<table class="pdf-totals" width="100%" cellspacing="0" cellpadding="0"><tr><td width="48%"></td><td width="52%">';
         $html .= '<table class="pdf-totals-inner" width="100%" cellspacing="0" cellpadding="0">';
-        $html .= '<tr><td class="lbl">Subtotal</td><td class="val pdf-num">' . crmPdfMoney($row['subtotal'] ?? 0) . '</td></tr>';
-        $html .= '<tr><td class="lbl">Tax Total</td><td class="val pdf-num">' . crmPdfMoney($row['tax_total'] ?? 0) . '</td></tr>';
+        $html .= '<tr><td class="lbl">Subtotal</td><td class="val pdf-num">' . $pdfMoney($row['subtotal'] ?? 0) . '</td></tr>';
+        if ($showGst) {
+            $html .= '<tr><td class="lbl">Tax Total</td><td class="val pdf-num">' . $pdfMoney($row['tax_total'] ?? 0) . '</td></tr>';
+        }
         if ($transportChargesVal > 0) {
-            $html .= '<tr><td class="lbl">Transport Charges</td><td class="val pdf-num">' . crmPdfMoney($transportChargesVal) . '</td></tr>';
+            $html .= '<tr><td class="lbl">Transport Charges</td><td class="val pdf-num">' . $pdfMoney($transportChargesVal) . '</td></tr>';
         }
         if ($freightChargesVal > 0) {
-            $html .= '<tr><td class="lbl">Freight Charges</td><td class="val pdf-num">' . crmPdfMoney($freightChargesVal) . '</td></tr>';
+            $html .= '<tr><td class="lbl">Freight Charges</td><td class="val pdf-num">' . $pdfMoney($freightChargesVal) . '</td></tr>';
         }
         // Inline white color — mPDF often keeps .val { color:#111 } over tr.grand
         $html .= '<tr class="grand">'
             . '<td class="lbl" style="background:#0F172A;color:#ffffff;border:0;font-weight:700;">Grand Total</td>'
             . '<td class="val pdf-num" style="background:#0F172A;color:#ffffff;border:0;font-weight:700;white-space:nowrap;">'
-            . crmPdfMoney($row['grand_total'] ?? 0)
+            . $pdfMoney($row['grand_total'] ?? 0)
             . '</td>'
             . '</tr>';
         $html .= '</table></td></tr></table>';
     }
 
+    // Company & Customer Bank Details
+    $bankBoxes = [];
+    $conn = function_exists('getDBConnection') ? getDBConnection() : (function_exists('getDB') ? getDB() : null);
+    if ($conn) {
+        $csRes = @$conn->query("SELECT bank_name, account_no, ifsc_code, bank_address FROM company_settings LIMIT 1");
+        if ($csRes && ($csRow = $csRes->fetch_assoc())) {
+            $cBank = trim((string) ($csRow['bank_name'] ?? ''));
+            $cAcc  = trim((string) ($csRow['account_no'] ?? ''));
+            $cIfsc = trim((string) ($csRow['ifsc_code'] ?? ''));
+            $cAddr = trim((string) ($csRow['bank_address'] ?? ''));
+            if ($cBank !== '' || $cAcc !== '' || $cIfsc !== '' || $cAddr !== '') {
+                $bankBoxes[] = ['title' => 'Company Bank Details', 'bank' => $cBank, 'acc' => $cAcc, 'ifsc' => $cIfsc, 'addr' => $cAddr];
+            }
+        }
+        $custId = (int) ($row['customer_id'] ?? 0);
+        if ($custId > 0) {
+            $cuRes = @$conn->query("SELECT bank_name, account_no, ifsc_code, bank_address FROM customers WHERE id = {$custId} LIMIT 1");
+            if ($cuRes && ($cuRow = $cuRes->fetch_assoc())) {
+                $uBank = trim((string) ($cuRow['bank_name'] ?? ''));
+                $uAcc  = trim((string) ($cuRow['account_no'] ?? ''));
+                $uIfsc = trim((string) ($cuRow['ifsc_code'] ?? ''));
+                $uAddr = trim((string) ($cuRow['bank_address'] ?? ''));
+                if ($uBank !== '' || $uAcc !== '' || $uIfsc !== '' || $uAddr !== '') {
+                    $bankBoxes[] = ['title' => 'Customer Bank Details', 'bank' => $uBank, 'acc' => $uAcc, 'ifsc' => $uIfsc, 'addr' => $uAddr];
+                }
+            }
+        }
+    }
+    if (!empty($bankBoxes)) {
+        $html .= '<div class="pdf-sec"><div class="pdf-sec-title">Bank Details</div>';
+        $html .= '<table class="pdf-two" width="100%" cellspacing="0" cellpadding="0"><tr>';
+        $leftBox = $bankBoxes[0] ?? null;
+        $rightBox = $bankBoxes[1] ?? null;
+        if ($leftBox && $leftBox['title'] === 'Customer Bank Details') {
+            $rightBox = $leftBox;
+            $leftBox = null;
+        }
+        $renderBankBox = static function ($bx, $fallbackTitle) {
+            if (!$bx) {
+                return '<div class="pdf-box-title">' . crmPdfEsc($fallbackTitle) . '</div><div>—</div>';
+            }
+            $lines = [];
+            if ($bx['bank'] !== '') { $lines[] = 'Bank Name: ' . crmPdfEsc($bx['bank']); }
+            if ($bx['acc']  !== '') { $lines[] = 'Account No: ' . crmPdfEsc($bx['acc']); }
+            if ($bx['ifsc'] !== '') { $lines[] = 'IFSC Code: ' . crmPdfEsc($bx['ifsc']); }
+            if ($bx['addr'] !== '') { $lines[] = 'Bank Address: ' . crmPdfEsc($bx['addr']); }
+            return '<div class="pdf-box-title">' . crmPdfEsc($bx['title']) . '</div><div>'
+                . implode('<br>', $lines) . '</div>';
+        };
+        $html .= '<td class="pdf-box" width="49%">' . $renderBankBox($leftBox, 'Company Bank Details') . '</td>';
+        $html .= '<td width="2%"></td>';
+        $html .= '<td class="pdf-box" width="49%">' . $renderBankBox($rightBox, 'Customer Bank Details') . '</td>';
+        $html .= '</tr></table></div>';
+    }
+
     if (trim(strip_tags($terms)) !== '') {
-        $html .= '<div class="pdf-sec"><div class="pdf-sec-title">Terms &amp; Conditions</div><div class="pdf-sec-body">' . $terms . '</div></div>';
+        $html .= '<pagebreak />';
+        $html .= '<div class="pdf-sec pdf-terms-page"><div class="pdf-sec-title">Terms &amp; Conditions</div><div class="pdf-sec-body">' . $terms . '</div></div>';
     }
 
     // Remarks / company footer / generated stamp / signature are omitted —
@@ -369,9 +558,18 @@ function crmDocumentSharedCss($unit = 'pt', $brand = '#ea5e20')
         white-space: nowrap;
       }
       .pdf-sec { margin: 14px 0 0; }
+      .pdf-terms-page { margin-top: 0; }
       .pdf-sec-title { font-weight: 700; font-size: ' . $s['secTitle'] . $u . '; margin-bottom: 6px; color: #0F172A; }
       .pdf-sec-body { font-size: ' . $s['secBody'] . $u . '; line-height: 1.5; color: #111; }
       .pdf-sec-body p { margin: 0 0 6px; }
+      .pdf-sec-body table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+      .pdf-sec-body table th, .pdf-sec-body table td { border: 1px solid #cbd5e1; padding: 5px 7px; vertical-align: top; text-align: left; font-size: ' . $s['secBody'] . $u . '; line-height: 1.45; }
+      .pdf-sec-body table th, .pdf-sec-body table tr td:first-child { font-weight: 600; background: #f8fafc; }
+      .pdf-notes { font-size: ' . $s['secBody'] . $u . '; line-height: 1.5; color: #111; }
+      .pdf-notes p { margin: 0 0 5px; }
+      .pdf-notes table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+      .pdf-notes table th, .pdf-notes table td { border: 1px solid #cbd5e1; padding: 5px 7px; vertical-align: top; text-align: left; font-size: ' . $s['secBody'] . $u . '; line-height: 1.45; }
+      .pdf-notes table th, .pdf-notes table tr td:first-child { font-weight: 600; background: #f8fafc; }
       table.pdf-sign { width: 100%; margin-top: 18px; }
       .pdf-sign-line {
         border-top: 1px solid #111; margin-top: 28px; padding-top: 5px;
@@ -530,9 +728,11 @@ function crmDocumentPdfRefreshAfterSave($type, $id, $force = false)
                 crmDocumentPdfDeleteStored('quotation', $docNo);
             }
             $items = getQuotationItems($id);
-            $gujaratStateId = 1;
-            $custStateId = (int) ($row['state_id'] ?? 0);
-            $isIGST = ($custStateId > 0 && $custStateId !== $gujaratStateId);
+            if (!function_exists('isIndiaCountryId')) {
+                require_once __DIR__ . '/master_helper.php';
+            }
+            $showGst = isIndiaCountryId((int) ($row['country_id'] ?? 0));
+            $isIGST = $showGst && isIgstForCustomerState((int) ($row['state_id'] ?? 0));
             $termsHtml = function_exists('sanitizeQuotationHtml')
                 ? sanitizeQuotationHtml($row['terms_conditions'] ?? '')
                 : trim((string) ($row['terms_conditions'] ?? ''));
@@ -541,6 +741,7 @@ function crmDocumentPdfRefreshAfterSave($type, $id, $force = false)
                 'dest' => 'F',
                 'file' => $path,
                 'is_igst' => $isIGST,
+                'show_gst' => $showGst,
                 'terms_html' => $termsHtml,
                 'letterhead' => true,
                 'show_sign' => false,
@@ -567,9 +768,11 @@ function crmDocumentPdfRefreshAfterSave($type, $id, $force = false)
                 crmDocumentPdfDeleteStored('sales_order', $docNo);
             }
             $items = getSalesOrderItems($id);
-            $gujaratStateId = 1;
-            $custStateId = (int) ($row['state_id'] ?? 0);
-            $isIGST = ($custStateId > 0 && $custStateId !== $gujaratStateId);
+            if (!function_exists('isIndiaCountryId')) {
+                require_once __DIR__ . '/master_helper.php';
+            }
+            $showGst = isIndiaCountryId((int) ($row['country_id'] ?? 0));
+            $isIGST = $showGst && isIgstForCustomerState((int) ($row['state_id'] ?? 0));
             $isProductionView = function_exists('isProductionRole') && isProductionRole();
             $termsHtml = function_exists('sanitizeSalesOrderHtml')
                 ? sanitizeSalesOrderHtml($row['terms_conditions'] ?? '')
@@ -579,6 +782,7 @@ function crmDocumentPdfRefreshAfterSave($type, $id, $force = false)
                 'dest' => 'F',
                 'file' => $path,
                 'is_igst' => $isIGST,
+                'show_gst' => $showGst,
                 'terms_html' => $isProductionView ? '' : $termsHtml,
                 'doc_title' => $isProductionView ? 'PRODUCTION ORDER' : 'SALES ORDER',
                 'meta_no_label' => 'Sales Order No',
@@ -1006,7 +1210,7 @@ function crmBuildDispatchPdfHtml(array $row, array $items, array $opts = [])
             }
             $html .= '<tr>';
             $html .= '<td align="center">' . ($i + 1) . '</td>';
-            $html .= '<td class="pdf-prod">' . crmPdfEsc($name) . '</td>';
+            $html .= '<td class="pdf-prod">' . crmPdfProductCellHtml($it, $name) . '</td>';
             $html .= '<td>' . crmPdfEsc($it['description'] ?? '') . '</td>';
             $html .= '<td>' . crmPdfEsc($it['hsn'] ?? '') . '</td>';
             $html .= '<td>' . crmPdfEsc($it['unit'] ?? '') . '</td>';
@@ -1199,7 +1403,7 @@ function crmBuildInwardPdfHtml(array $row, array $items, array $opts = [])
         foreach ($items as $i => $it) {
             $html .= '<tr>';
             $html .= '<td align="center">' . ($i + 1) . '</td>';
-            $html .= '<td class="pdf-prod">' . crmPdfEsc($it['product_name'] ?? '') . '</td>';
+            $html .= '<td class="pdf-prod">' . crmPdfProductCellHtml($it) . '</td>';
             $html .= '<td>' . crmPdfEsc($it['product_description'] ?? '') . '</td>';
             $html .= '<td>' . crmPdfEsc($it['unit'] ?? '') . '</td>';
             $html .= '<td align="right">' . crmPdfEsc(crmPdfQty($it['qty'] ?? 0)) . '</td>';

@@ -93,23 +93,55 @@
     }
 
     // Global defaults so bare DataTable({}) calls get CRM chrome
+    // scrollX off: CSS .crm-dt-wrap overflow-x handles wide tables (avoids double header row)
     $.extend(true, $.fn.dataTable.defaults, {
         processing: false,
         serverSide: false,
-        autoWidth: false,
+        autoWidth: true,
         scrollX: false,
         pageLength: 10,
-        lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'All']],
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         deferRender: true,
         dom: DEFAULT_DOM,
         language: DEFAULT_LANGUAGE
     });
+
+    /** Merge filter fields into DataTables ajax `d` (keeps draw/start/length/search). */
+    function mergeAjaxData(d, filters) {
+        if (!d || !filters) return d;
+        Object.keys(filters).forEach(function (k) {
+            d[k] = filters[k];
+        });
+        return d;
+    }
+
+    /** Standard server-side ajax block for CRM list pages. */
+    function serverAjax(url, filterFn) {
+        return {
+            url: url,
+            type: 'POST',
+            data: function (d) {
+                var extra = typeof filterFn === 'function' ? filterFn(d) : (filterFn || {});
+                mergeAjaxData(d, extra || {});
+            },
+            dataSrc: 'data'
+        };
+    }
 
     $(document).on('preInit.dt', function (e, settings) {
         if (e.namespace !== 'dt') return;
         var $table = $(settings.nTable);
         polishTable($table);
     });
+
+    function adjustScroll(api) {
+        if (!api || !api.settings || !api.settings()[0]) return;
+        try {
+            if (api.settings()[0].oScroll && api.settings()[0].oScroll.sX !== '') {
+                api.columns.adjust();
+            }
+        } catch (err) { /* ignore */ }
+    }
 
     $(document).on('init.dt', function (e, settings) {
         if (e.namespace !== 'dt') return;
@@ -118,6 +150,7 @@
         var placeholder = (lang.sSearchPlaceholder) || (lang.searchPlaceholder) || 'Search...';
         styleSearch(api, placeholder);
         $(api.table().body()).closest('tbody').find('tr').addClass('crm-dt-row');
+        window.setTimeout(function () { adjustScroll(api); }, 0);
     });
 
     $(document).on('draw.dt', function (e, settings) {
@@ -128,6 +161,16 @@
         styleSearch(api, placeholder);
         renumberSr(api);
         api.rows({ page: 'current' }).nodes().to$().addClass('crm-dt-row');
+        adjustScroll(api);
+    });
+
+    var resizeTimer = null;
+    $(window).on('resize.crmDtScroll', function () {
+        window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(function () {
+            if (!$.fn.dataTable) return;
+            $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
+        }, 120);
     });
 
     function init(selector, options) {
@@ -143,11 +186,30 @@
             || options.searchPlaceholder
             || 'Search...';
 
+        // Ajax lists default to server-side paging unless explicitly disabled
+        if (options.ajax && options.serverSide !== false) {
+            options.serverSide = true;
+            if (options.processing === undefined) {
+                options.processing = true;
+            }
+            if (!options.lengthMenu) {
+                options.lengthMenu = [[10, 25, 50, 100], [10, 25, 50, 100]];
+            }
+        }
+
         var merged = $.extend(true, {}, {
+            autoWidth: true,
+            scrollX: false,
             createdRow: function (row) {
                 $(row).addClass('crm-dt-row');
             }
         }, options);
+        // Default off — wide tables use CSS overflow-x on .crm-dt-wrap (no cloned thead)
+        if (options.scrollX === true) {
+            merged.scrollX = true;
+        } else {
+            merged.scrollX = false;
+        }
 
         merged.language = $.extend({}, DEFAULT_LANGUAGE, options.language || {});
         if (merged.language.search === undefined || merged.language.search === null) {
@@ -174,6 +236,8 @@
 
     window.CrmDt = {
         init: init,
+        mergeAjaxData: mergeAjaxData,
+        serverAjax: serverAjax,
         defaults: {
             dom: DEFAULT_DOM,
             language: DEFAULT_LANGUAGE

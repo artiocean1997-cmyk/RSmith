@@ -5,19 +5,18 @@
     var filterState = { record_status: 'active', q: '', warehouse_id: 0 };
     var dtInit = (window.CrmDt && CrmDt.init) ? CrmDt.init.bind(CrmDt) : function(s,o){ return jQuery(s).DataTable(o); };
     var table = dtInit('#shareStockTable', {
-        processing: false,
-        serverSide: false,
+        processing: true,
+        serverSide: true,
         pageLength: 10,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         order: [[1, 'desc']],
         ajax: {
             url: window.SHARE_STOCK_AJAX_URL,
             type: 'POST',
-            data: function () {
-                return {
-                    record_status: filterState.record_status,
-                    q: filterState.q,
-                    warehouse_id: filterState.warehouse_id
-                };
+            data: function (d) {
+                d.record_status = filterState.record_status || 'active';
+                d.q = filterState.q || '';
+                d.warehouse_id = filterState.warehouse_id || 0;
             },
             dataSrc: 'data'
         },

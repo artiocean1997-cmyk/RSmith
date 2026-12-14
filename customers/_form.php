@@ -50,9 +50,9 @@ if (!isset($countries) || !is_array($countries)) {
 
         <div class="col-md-4">
             <div class="form-group">
-                <label for="customer_type_id">Customer Type</label>
-                <select id="customer_type_id" name="customer_type_id" class="form-control js-select2">
-                    <option value="0">Select</option>
+                <label for="customer_type_id">Customer Type <span class="req">*</span></label>
+                <select id="customer_type_id" name="customer_type_id" class="form-control js-select2" required>
+                    <option value="">Select</option>
                     <?php foreach ($customerTypes as $tid => $tlabel): ?>
                         <option value="<?php echo (int) $tid; ?>" <?php echo ((int) ($row['customer_type_id'] ?? 0) === (int) $tid) ? 'selected' : ''; ?>>
                             <?php echo htmlspecialchars((string) $tlabel); ?>
@@ -86,16 +86,16 @@ if (!isset($countries) || !is_array($countries)) {
 
         <div class="col-md-4">
             <div class="form-group">
-                <label for="company_name">Company</label>
-                <input type="text" id="company_name" name="company_name" class="form-control" maxlength="150"
+                <label for="company_name">Company <span class="req">*</span></label>
+                <input type="text" id="company_name" name="company_name" class="form-control" required maxlength="150"
                        value="<?php echo htmlspecialchars((string) ($row['company_name'] ?? '')); ?>">
             </div>
         </div>
 
         <div class="col-md-4">
             <div class="form-group">
-                <label for="contact_person">Contact Person</label>
-                <input type="text" id="contact_person" name="contact_person" class="form-control" maxlength="150"
+                <label for="contact_person">Contact Person <span class="req">*</span></label>
+                <input type="text" id="contact_person" name="contact_person" class="form-control" required maxlength="150"
                        value="<?php echo htmlspecialchars((string) ($row['contact_person'] ?? '')); ?>">
             </div>
         </div>
@@ -114,8 +114,44 @@ if (!isset($countries) || !is_array($countries)) {
 
         <div class="col-md-4">
             <div class="form-group">
-                <label for="phone">Phone</label>
-                <input type="text" id="phone" name="phone" class="form-control js-cust-phone"
+                <label for="bank_name">Bank Name</label>
+                <input type="text" id="bank_name" name="bank_name" class="form-control" maxlength="150"
+                       placeholder="Enter bank name"
+                       value="<?php echo htmlspecialchars((string) ($row['bank_name'] ?? '')); ?>">
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="form-group">
+                <label for="account_no">Account No</label>
+                <input type="text" id="account_no" name="account_no" class="form-control" maxlength="60"
+                       placeholder="Enter account number"
+                       value="<?php echo htmlspecialchars((string) ($row['account_no'] ?? '')); ?>">
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="form-group">
+                <label for="ifsc_code">IFSC Code</label>
+                <input type="text" id="ifsc_code" name="ifsc_code" class="form-control force-upper" maxlength="20"
+                       placeholder="e.g. SBIN0001234"
+                       value="<?php echo htmlspecialchars((string) ($row['ifsc_code'] ?? '')); ?>">
+            </div>
+        </div>
+
+        <div class="col-md-8">
+            <div class="form-group">
+                <label for="bank_address">Bank Address</label>
+                <input type="text" id="bank_address" name="bank_address" class="form-control" maxlength="255"
+                       placeholder="Enter bank branch address"
+                       value="<?php echo htmlspecialchars((string) ($row['bank_address'] ?? '')); ?>">
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="form-group">
+                <label for="phone">Phone <span class="req">*</span></label>
+                <input type="text" id="phone" name="phone" class="form-control js-cust-phone" required
                        maxlength="<?php echo (int) $phoneMaxLen; ?>" inputmode="tel" autocomplete="tel"
                        placeholder="e.g. +91 98765-43210"
                        value="<?php echo htmlspecialchars($phoneVal); ?>">
@@ -125,13 +161,13 @@ if (!isset($countries) || !is_array($countries)) {
         <div class="col-md-4">
             <div class="form-group inq-wa-group">
                 <div class="inq-wa-label-row">
-                    <label for="whatsapp">WhatsApp</label>
+                    <label for="whatsapp">WhatsApp <span class="req">*</span></label>
                     <label class="inq-same-phone-check" for="same_as_phone">
                         <input type="checkbox" id="same_as_phone" <?php echo $sameAsPhone ? 'checked' : ''; ?>>
                         <span>Same as Phone</span>
                     </label>
                 </div>
-                <input type="text" id="whatsapp" name="whatsapp" class="form-control js-cust-phone"
+                <input type="text" id="whatsapp" name="whatsapp" class="form-control js-cust-phone" required
                        maxlength="<?php echo (int) $phoneMaxLen; ?>" inputmode="tel"
                        placeholder="WhatsApp number"
                        value="<?php echo htmlspecialchars($whatsappVal); ?>"
@@ -141,16 +177,16 @@ if (!isset($countries) || !is_array($countries)) {
 
         <div class="col-md-4">
             <div class="form-group">
-                <label for="email">Email</label>
-                <input type="email" id="email" name="email" class="form-control" maxlength="150"
+                <label for="email">Email <span class="req">*</span></label>
+                <input type="email" id="email" name="email" class="form-control" required maxlength="150"
                        value="<?php echo htmlspecialchars((string) ($row['email'] ?? '')); ?>">
             </div>
         </div>
 
         <div class="col-md-4">
             <div class="form-group">
-                <label for="country_id">Country</label>
-                <select id="country_id" name="country_id" class="form-control js-select2 js-cust-loc">
+                <label for="country_id">Country <span class="req">*</span></label>
+                <select id="country_id" name="country_id" class="form-control js-select2 js-cust-loc" required>
                     <option value="">Select</option>
                     <?php foreach ($countries as $oid => $olabel): ?>
                         <option value="<?php echo (int) $oid; ?>" <?php echo ((int) ($row['country_id'] ?? 0) === (int) $oid) ? 'selected' : ''; ?>>
@@ -163,29 +199,29 @@ if (!isset($countries) || !is_array($countries)) {
 
         <div class="col-md-4">
             <div class="form-group">
-                <label for="state_id">State</label>
-                <select id="state_id" name="state_id" class="form-control js-select2 js-cust-loc" data-parent="country_id"></select>
+                <label for="state_id">State <span class="req">*</span></label>
+                <select id="state_id" name="state_id" class="form-control js-select2 js-cust-loc" data-parent="country_id" required></select>
             </div>
         </div>
 
         <div class="col-md-4">
             <div class="form-group">
-                <label for="city_id">City</label>
-                <select id="city_id" name="city_id" class="form-control js-select2 js-cust-loc" data-parent="state_id"></select>
+                <label for="city_id">City <span class="req">*</span></label>
+                <select id="city_id" name="city_id" class="form-control js-select2 js-cust-loc" data-parent="state_id" required></select>
             </div>
         </div>
 
         <div class="col-md-4">
             <div class="form-group">
-                <label for="area_id">Area</label>
-                <select id="area_id" name="area_id" class="form-control js-select2 js-cust-loc" data-parent="city_id"></select>
+                <label for="area_id">Area <span class="req">*</span></label>
+                <select id="area_id" name="area_id" class="form-control js-select2 js-cust-loc" data-parent="city_id" required></select>
             </div>
         </div>
 
         <div class="col-md-12">
             <div class="form-group">
-                <label for="address">Address</label>
-                <textarea id="address" name="address" class="form-control autosize" rows="1" maxlength="255"
+                <label for="address">Address <span class="req">*</span></label>
+                <textarea id="address" name="address" class="form-control autosize" rows="1" maxlength="255" required
                           placeholder="Street / landmark / full address"><?php echo htmlspecialchars((string) ($row['address'] ?? '')); ?></textarea>
             </div>
         </div>

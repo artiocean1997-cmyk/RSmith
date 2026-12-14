@@ -191,6 +191,7 @@ function requireAdmin()
     requireLogin();
     if (!isAdmin()) {
         require_once __DIR__ . '/../config/app.php';
+        http_response_code(403);
         header('Location: ' . app_url('dashboard.php'));
         exit;
     }

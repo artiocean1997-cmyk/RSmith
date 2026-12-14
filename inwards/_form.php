@@ -91,7 +91,9 @@ $curTransporterDetail = (string) ($row['transporter_detail'] ?? '');
                                 <option value="">Select</option>
                                 <?php foreach ($transportByOptions as $opt): ?>
                                     <?php $nm = (string) ($opt['name'] ?? ''); if ($nm === '') continue; ?>
-                                    <option value="<?php echo htmlspecialchars($nm); ?>"<?php echo $curTransportBy === $nm ? ' selected' : ''; ?>>
+                                    <option value="<?php echo htmlspecialchars($nm); ?>"
+                                            data-id="<?php echo (int) ($opt['id'] ?? 0); ?>"
+                                        <?php echo $curTransportBy === $nm ? ' selected' : ''; ?>>
                                         <?php echo htmlspecialchars($nm); ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -108,7 +110,9 @@ $curTransporterDetail = (string) ($row['transporter_detail'] ?? '');
                                 <option value="">Select</option>
                                 <?php foreach ($transporterDetailOptions as $opt): ?>
                                     <?php $nm = (string) ($opt['name'] ?? ''); if ($nm === '') continue; ?>
-                                    <option value="<?php echo htmlspecialchars($nm); ?>"<?php echo $curTransporterDetail === $nm ? ' selected' : ''; ?>>
+                                    <option value="<?php echo htmlspecialchars($nm); ?>"
+                                            data-transport-by-id="<?php echo (int) ($opt['transport_by_id'] ?? 0); ?>"
+                                        <?php echo $curTransporterDetail === $nm ? ' selected' : ''; ?>>
                                         <?php echo htmlspecialchars($nm); ?>
                                     </option>
                                 <?php endforeach; ?>

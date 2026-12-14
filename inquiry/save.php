@@ -40,6 +40,7 @@ if (!empty($attRes['has_change'])) {
     unset($_POST['attachment']);
 }
 
+$_POST['_require_form_fields'] = 1;
 $result = saveInquiry($_POST, $id, $userId);
 if (!empty($result['ok'])) {
     if (!empty($attRes['old_file'])) {

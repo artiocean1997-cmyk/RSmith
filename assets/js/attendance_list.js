@@ -5,21 +5,20 @@
     var filterState = { record_status: 'active', q: '', date_from: '', date_to: '', user_id: '' };
     var dtInit = (window.CrmDt && CrmDt.init) ? CrmDt.init.bind(CrmDt) : function(s,o){ return jQuery(s).DataTable(o); };
     var table = dtInit('#attTable', {
-        processing: false,
-        serverSide: false,
+        processing: true,
+        serverSide: true,
         pageLength: 25,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         order: [[1, 'desc']],
         ajax: {
             url: window.ATT_AJAX_URL,
             type: 'POST',
-            data: function () {
-                return {
-                    record_status: filterState.record_status,
-                    q: filterState.q,
-                    date_from: filterState.date_from,
-                    date_to: filterState.date_to,
-                    user_id: filterState.user_id
-                };
+            data: function (d) {
+                d.record_status = filterState.record_status || 'active';
+                d.q = filterState.q || '';
+                d.date_from = filterState.date_from || '';
+                d.date_to = filterState.date_to || '';
+                d.user_id = filterState.user_id || '';
             },
             dataSrc: 'data'
         },

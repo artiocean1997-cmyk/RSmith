@@ -299,27 +299,36 @@ function apiSaveUserDeviceFields($userId, array $input)
     return (bool) $ok;
 }
 
-/** Today's punch-in time (HH:MM:SS) for user, or empty string. */
-function apiTodayPunchInTime($userId)
+/**
+ * Today's active attendance row for user (check_in set), or null.
+ * @return array|null
+ */
+function apiTodayAttendanceRow($userId)
 {
     $userId = (int) $userId;
     if ($userId <= 0) {
-        return '';
+        return null;
     }
     $conn = getDBConnection();
     if (!dbTableExists($conn, 'attendance')) {
-        return '';
+        return null;
     }
     $today = date('Y-m-d');
     $res = $conn->query(
-        "SELECT check_in FROM attendance
+        "SELECT check_in, check_out FROM attendance
          WHERE user_id = " . (int) $userId . "
            AND attendance_date = '" . $conn->real_escape_string($today) . "'
            AND status = 'active'
            AND check_in IS NOT NULL AND check_in <> ''
          LIMIT 1"
     );
-    $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
+    return ($res && ($row = $res->fetch_assoc())) ? $row : null;
+}
+
+/** Today's punch-in time (HH:MM:SS) for user, or empty string. */
+function apiTodayPunchInTime($userId)
+{
+    $row = apiTodayAttendanceRow($userId);
     $t = trim((string) ($row['check_in'] ?? ''));
     if ($t === '') {
         return '';
@@ -333,6 +342,20 @@ function apiTodayPunchInTime($userId)
         return sprintf('%02d:%02d:%02d', (int) $parts[0], (int) $parts[1], (int) ($parts[2] ?? 0));
     }
     return $t;
+}
+
+/**
+ * Whether user is currently punched in today (attendance: check_in set, check_out empty).
+ * @return int 1|0
+ */
+function apiUserIsPunchedIn($userId)
+{
+    $row = apiTodayAttendanceRow($userId);
+    if (!$row) {
+        return 0;
+    }
+    $out = trim((string) ($row['check_out'] ?? ''));
+    return $out === '' ? 1 : 0;
 }
 
 /** Mobile module_permissions list for login (empty when none). */
@@ -758,6 +781,28 @@ function apiUserPayload(array $user, $apiRole = '', $roleName = '', $roleCode = 
     ];
 }
 
+/** Format TIME / HH:MM to H:i:s for login payload. */
+function apiFormatWorkingTime($value, $default = '09:00:00')
+{
+    $default = trim((string) $default);
+    if ($default === '' || !preg_match('/^\d{2}:\d{2}:\d{2}$/', $default)) {
+        $default = '09:00:00';
+    }
+    $value = trim((string) $value);
+    if ($value === '') {
+        return $default;
+    }
+    if (preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $value, $m)) {
+        $h = (int) $m[1];
+        $min = (int) $m[2];
+        $s = isset($m[3]) ? (int) $m[3] : 0;
+        if ($h <= 23 && $min <= 59 && $s <= 59) {
+            return sprintf('%02d:%02d:%02d', $h, $min, $s);
+        }
+    }
+    return $default;
+}
+
 /**
  * Login response data (Ocean demo / mobile app shape).
  * IDs and config values are strings; token lives inside data.
@@ -813,9 +858,9 @@ function apiLoginDataPayload(array $user, $apiRole, $roleName, $token, array $in
         'profile_image_url'                    => '',
         'per_minutes_request_current_location' => '5',
         'request_current_location_in_meters'   => '500',
-        'min_working_start_time'               => '09:00:00',
-        'max_working_start_time'               => '21:00:00',
-        'working_end_time'                     => '19:00:00',
+        'min_working_start_time'               => apiFormatWorkingTime($user['min_working_start_time'] ?? null, '09:00:00'),
+        'max_working_start_time'               => apiFormatWorkingTime($user['max_working_start_time'] ?? null, '21:00:00'),
+        'working_end_time'                     => apiFormatWorkingTime($user['working_end_time'] ?? null, '19:00:00'),
         'second_half_time'                     => '13:00:00',
         'address'                              => (string) ($user['address'] ?? ''),
         'country_id'                           => (string) $countryId,
@@ -835,6 +880,7 @@ function apiLoginDataPayload(array $user, $apiRole, $roleName, $token, array $in
         'status'                               => apiStatusLabel($user['status'] ?? 0),
         'module_permissions'                   => apiLoginModulePermissions($roleId, $apiRole),
         'gemini_api_key'                       => '',
+        'is_punch'                             => (string) apiUserIsPunchedIn($uid),
         'punch_in_time'                        => apiTodayPunchInTime($uid),
         'token'                                => (string) $token,
         // RSmith helpers (app Role header / permission mapping)
@@ -891,6 +937,7 @@ function apiInquiryPayload($inquiryId)
         'inquiry_no'          => (string) ($row['inquiry_no'] ?? ''),
         'inquiry_date'        => (string) ($row['inquiry_date'] ?? ''),
         'customer_name'       => (string) ($row['customer_name'] ?? ''),
+        'contact_person_name' => (string) ($row['contact_person_name'] ?? ''),
         'company_name'        => (string) ($row['company_name'] ?? ''),
         'email'               => (string) ($row['email'] ?? ''),
         'phone'               => (string) ($row['phone'] ?? ''),
@@ -978,11 +1025,18 @@ function apiHandleLogin(array $input)
 
     ensureRoleTables();
     $conn = getDBConnection();
+    syncDatabase($conn, false);
     $usernameEsc = $conn->real_escape_string($username);
+    $loginUserCols = dbTableColumns($conn, 'users');
+    $hasWorkingCols = in_array('min_working_start_time', $loginUserCols, true);
+    $workingSelect = $hasWorkingCols
+        ? 'u.min_working_start_time, u.max_working_start_time, u.working_end_time,'
+        : "'09:00:00' AS min_working_start_time, '21:00:00' AS max_working_start_time, '19:00:00' AS working_end_time,";
     $loginRes = $conn->query(
         "SELECT u.id, u.username, u.password, u.full_name, u.employee_code, u.email, u.phone, u.address,
                 u.department_id, u.designation_id, u.role_id, u.employee_id, u.status,
                 u.country_id, u.state_id, u.city_id, u.area_id,
+                {$workingSelect}
                 d.name AS department_name, ds.name AS designation_name,
                 c.name AS country_name, s.name AS state_name, ci.name AS city_name, a.name AS area_name
          FROM users u

@@ -110,6 +110,7 @@ if (isset($_GET['msg'])) {
                         <th>Sr.</th>
                         <th>Quotation No</th>
                         <th>Date</th>
+                        <th>Expiry</th>
                         <th>Inquiry</th>
                         <th>Customer</th>
                         <th>Company</th>

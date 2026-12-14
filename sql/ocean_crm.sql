@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS master_countries (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
     code VARCHAR(10) DEFAULT NULL,
+    currency_symbol VARCHAR(16) DEFAULT NULL,
     sort_order INT NOT NULL DEFAULT 0,
     status TINYINT(1) NOT NULL DEFAULT 1,
     created_by INT NOT NULL DEFAULT 0,

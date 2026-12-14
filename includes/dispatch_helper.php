@@ -697,7 +697,8 @@ function dispatchAjaxListJson()
 {
     $conn = getDBConnection();
     ensureDispatchTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = canAccess('dispatch', 'delete');
     $canEdit = canAccess('dispatch', 'edit');
@@ -723,6 +724,7 @@ function dispatchAjaxListJson()
             }
         }
     }
+    $whereBase = $where;
     if ($q !== '') {
         $like = $conn->real_escape_string('%' . $q . '%');
         $where[] = "(d.dispatch_no LIKE '{$like}' OR d.customer_name LIKE '{$like}' OR so.sales_order_no LIKE '{$like}')";
@@ -735,14 +737,19 @@ function dispatchAjaxListJson()
     }
     $fullStatusId = getFullDispatchedSalesStatusId();
     $hasPacking = function_exists('dbTableExists') && dbTableExists($conn, 'packing_slips');
-    $res = $conn->query(
-        "SELECT d.*, so.sales_order_no, so.sales_status_id
-         FROM dispatch d
-         LEFT JOIN sales_orders so ON so.id = d.sales_order_id
-         WHERE " . implode(' AND ', $where) . ' ORDER BY d.id DESC LIMIT 1000'
+    $joinFrom = 'dispatch d LEFT JOIN sales_orders so ON so.id = d.sales_order_id';
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'd.*, so.sales_order_no, so.sales_status_id',
+        $joinFrom . ' WHERE ' . $whereSql,
+        'd.id DESC',
+        $dt,
+        $joinFrom . ' WHERE ' . $whereBaseSql
     );
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -770,10 +777,6 @@ function dispatchAjaxListJson()
                     . ' data-dispatch-no="' . htmlspecialchars($label, ENT_QUOTES) . '">';
             }
 
-            $statusHtml = $hasPs
-                ? '<span class="crm-status-pill is-success">Packing Slip Generated</span>'
-                : '<span class="crm-status-pill is-muted">N/A</span>';
-
             $items = '';
             // Full order dispatched → View + Delete only (no Edit)
             if ($isActive && $canEdit && !$soFullyDispatched) {
@@ -795,14 +798,13 @@ function dispatchAjaxListJson()
                 'activate_url' => app_url('dispatch/restore.php?id=' . $id),
                 'deactivate_url' => app_url('dispatch/delete.php?id=' . $id),
             ]);
-            $dt = (string) ($row['dispatch_date'] ?? '');
+            $dispatchDate = (string) ($row['dispatch_date'] ?? '');
             $data[] = [
                 $checkHtml,
                 '<span class="crm-sr">' . ($sr++) . '</span>',
                 '<span class="code-badge">' . htmlspecialchars($label) . '</span>',
-                htmlspecialchars($dt !== '' ? date('d-m-Y', strtotime($dt)) : '—'),
+                htmlspecialchars($dispatchDate !== '' ? date('d-m-Y', strtotime($dispatchDate)) : '—'),
                 htmlspecialchars($soNo !== '' ? $soNo : '—'),
-                $statusHtml,
                 htmlspecialchars((string) ($row['customer_name'] ?? '')),
                 htmlspecialchars(number_format((float) ($row['dispatch_qty_total'] ?? 0), 2)),
                 $recordStatusCell,
@@ -810,5 +812,5 @@ function dispatchAjaxListJson()
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }

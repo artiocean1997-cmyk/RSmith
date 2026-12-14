@@ -300,7 +300,8 @@ function stockTransferAjaxListJson()
 {
     $conn = getDBConnection();
     ensureStockTransferTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = canAccess('stock_transfers', 'delete');
     $canEdit = canAccess('stock_transfers', 'edit');
@@ -325,6 +326,7 @@ function stockTransferAjaxListJson()
             }
         }
     }
+    $whereBase = $where;
     if ($q !== '') {
         $like = $conn->real_escape_string('%' . $q . '%');
         $where[] = "(t.transfer_no LIKE '{$like}')";
@@ -336,12 +338,18 @@ function stockTransferAjaxListJson()
         require_once __DIR__ . '/master_helper.php';
     }
     $whMap = getMasterNameMap('warehouses');
-    $res = $conn->query(
-        "SELECT t.*, (SELECT COUNT(*) FROM stock_transfer_items i WHERE i.stock_transfer_id = t.id) AS item_count
-         FROM stock_transfers t WHERE " . implode(' AND ', $where) . ' ORDER BY t.id DESC LIMIT 1000'
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        't.*, (SELECT COUNT(*) FROM stock_transfer_items i WHERE i.stock_transfer_id = t.id) AS item_count',
+        'stock_transfers t WHERE ' . $whereSql,
+        't.id DESC',
+        $dt,
+        'stock_transfers t WHERE ' . $whereBaseSql
     );
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -356,13 +364,13 @@ function stockTransferAjaxListJson()
                 'activate_url' => app_url('stock_transfers/restore.php?id=' . $id),
                 'deactivate_url' => app_url('stock_transfers/delete.php?id=' . $id),
             ]);
-            $dt = (string) ($row['transfer_date'] ?? '');
+            $transferDate = (string) ($row['transfer_date'] ?? '');
             $from = (string) ($whMap[(int) ($row['from_warehouse_id'] ?? 0)] ?? '—');
             $to = (string) ($whMap[(int) ($row['to_warehouse_id'] ?? 0)] ?? '—');
             $data[] = [
                 '<span class="crm-sr">' . ($sr++) . '</span>',
                 '<span class="code-badge">' . htmlspecialchars($label) . '</span>',
-                htmlspecialchars($dt !== '' ? date('d-m-Y', strtotime($dt)) : '—'),
+                htmlspecialchars($transferDate !== '' ? date('d-m-Y', strtotime($transferDate)) : '—'),
                 htmlspecialchars($from),
                 htmlspecialchars($to),
                 '<span class="crm-badge">' . htmlspecialchars((string) ($row['transfer_status'] ?? '')) . '</span>',
@@ -371,7 +379,7 @@ function stockTransferAjaxListJson()
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 function _stActionMenu($id, $label, $isActive, $canEdit, $canDelete)

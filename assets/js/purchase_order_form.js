@@ -1,18 +1,78 @@
 /**
- * Purchase Order add/edit — product picker + line totals (theme-aligned with SO/Quotation)
+ * Purchase Order add/edit — product picker + line totals + state-wise GST
  */
 (function () {
     if (!(window.jQuery && document.getElementById('poForm'))) {
         return;
     }
     var $ = window.jQuery;
+    var $form = $('#poForm');
+    var indiaCountryId = parseInt($form.attr('data-india-country-id'), 10) || 0;
+    var gujaratStateId = parseInt($form.attr('data-gujarat-state-id'), 10) || 0;
 
     function money(n) {
         var v = Math.round((parseFloat(n) || 0) * 100) / 100;
         return v.toFixed(2);
     }
 
+    function currentCurrencySymbol() {
+        var $opt = $('#poVendor option:selected');
+        var sym = ($opt.attr('data-currency-symbol') || '').trim();
+        return sym || '₹';
+    }
+
+    function moneyLabel(n) {
+        return currentCurrencySymbol() + ' ' + money(n);
+    }
+
+    function syncCurrencyUi() {
+        var sym = currentCurrencySymbol();
+        $('.js-currency-rate-head').text('Rate (' + sym + ')');
+        $('.js-currency-amount-head').text('Amount (' + sym + ')');
+    }
+
+    function vendorIsIndia() {
+        var $opt = $('#poVendor option:selected');
+        var id = parseInt($opt.val(), 10) || 0;
+        if (id <= 0) return true;
+        var cid = parseInt($opt.attr('data-country-id'), 10) || 0;
+        if (cid <= 0 || indiaCountryId <= 0) return true;
+        return cid === indiaCountryId;
+    }
+
+    function vendorIsIgst() {
+        if (!vendorIsIndia()) return false;
+        var $opt = $('#poVendor option:selected');
+        var id = parseInt($opt.val(), 10) || 0;
+        if (id <= 0) return false;
+        var sid = parseInt($opt.attr('data-state-id'), 10) || 0;
+        if (sid <= 0 || gujaratStateId <= 0) return false;
+        return sid !== gujaratStateId;
+    }
+
+    function syncGstUiForVendor() {
+        var show = vendorIsIndia();
+        var igst = show && vendorIsIgst();
+        var $table = $('#poItemsTable');
+        $('.js-gst-block').toggleClass('is-gst-off', !show);
+        $table.toggleClass('is-gst-off', !show);
+        $table.toggleClass('is-gst-igst', show && igst);
+        $table.toggleClass('is-gst-cgst', show && !igst);
+        var span = !show ? 5 : (igst ? 7 : 8);
+        $table.find('.js-gst-totals-span').attr('colspan', span);
+        $('#poItemsEmptyRow td').attr('colspan', !show ? 7 : (igst ? 9 : 10));
+        if (!show) {
+            $('#apply_gst').prop('checked', false);
+            $('#apply_gst_foot, #apply_gst_foot_igst').prop('checked', false);
+        }
+        $('#poItemsBody .quo-item-row').each(function () {
+            recalcRow($(this));
+        });
+        recalcTotal();
+    }
+
     function isGstEnabled() {
+        if (!vendorIsIndia()) return false;
         var $chk = $('#apply_gst');
         return $chk.length ? $chk.is(':checked') : true;
     }
@@ -23,7 +83,12 @@
         var base = qty * rate;
         var gstRate = parseFloat($row.find('.quo-gst-rate').val()) || 0;
         var taxAmt = isGstEnabled() ? (base * gstRate / 100) : 0;
+        var half = Math.round((taxAmt / 2) * 100) / 100;
+        var igst = vendorIsIgst();
         $row.find('.quo-tax-amount').val(money(taxAmt));
+        $row.find('.quo-cgst-amount').val(money(igst ? 0 : half));
+        $row.find('.quo-sgst-amount').val(money(igst ? 0 : (Math.round((taxAmt - half) * 100) / 100)));
+        $row.find('.quo-igst-amount').val(money(igst ? taxAmt : 0));
         $row.find('.quo-amount').val(money(isGstEnabled() ? (base + taxAmt) : base));
         $row.attr('data-base-amount', String(base));
     }
@@ -38,9 +103,14 @@
             subtotal += qty * rate;
             taxTotal += parseFloat($row.find('.quo-tax-amount').val()) || 0;
         });
-        $('#poSubtotal').text(money(subtotal));
-        $('#poTaxTotal').text(money(taxTotal));
-        $('#poGrandTotal').text(money(subtotal + taxTotal));
+        var igst = vendorIsIgst();
+        var half = Math.round((taxTotal / 2) * 100) / 100;
+        $('#poSubtotal').text(moneyLabel(subtotal));
+        $('#poTaxTotal').text(moneyLabel(taxTotal));
+        $('#poCgstTotal').text(moneyLabel(igst ? 0 : half));
+        $('#poSgstTotal').text(moneyLabel(igst ? 0 : (Math.round((taxTotal - half) * 100) / 100)));
+        $('#poIgstTotal').text(moneyLabel(igst ? taxTotal : 0));
+        $('#poGrandTotal').text(moneyLabel(Math.round(subtotal + taxTotal)));
     }
 
     function syncEmptyRow() {
@@ -60,10 +130,10 @@
         });
     }
 
-    $('#apply_gst, #apply_gst_foot').on('change', function () {
+    $('#apply_gst, #apply_gst_foot, #apply_gst_foot_igst').on('change', function () {
         var checked = $(this).is(':checked');
         $('#apply_gst').prop('checked', checked);
-        $('#apply_gst_foot').prop('checked', checked);
+        $('#apply_gst_foot, #apply_gst_foot_igst').prop('checked', checked);
         $('#poItemsBody .quo-item-row').each(function () {
             recalcRow($(this));
         });
@@ -78,12 +148,22 @@
         $vendorName.val($opt.attr('data-name') || $.trim($opt.text()) || '');
     }
     function syncApplyGstFromVendor() {
+        syncGstUiForVendor();
+        if (!vendorIsIndia()) {
+            $('#apply_gst').prop('checked', false);
+            $('#apply_gst_foot, #apply_gst_foot_igst').prop('checked', false);
+            $('#poItemsBody .quo-item-row').each(function () {
+                recalcRow($(this));
+            });
+            recalcTotal();
+            return;
+        }
         var $opt = $vendor.find('option:selected');
         var id = parseInt($opt.val(), 10) || 0;
         var gstin = id > 0 ? $.trim($opt.attr('data-gstin') || '') : '';
         var checked = gstin !== '';
         $('#apply_gst').prop('checked', checked);
-        $('#apply_gst_foot').prop('checked', checked);
+        $('#apply_gst_foot, #apply_gst_foot_igst').prop('checked', checked);
         $('#poItemsBody .quo-item-row').each(function () {
             recalcRow($(this));
         });
@@ -91,13 +171,17 @@
     }
     $vendor.on('change', function () {
         syncVendorName();
+        syncCurrencyUi();
         syncApplyGstFromVendor();
     });
     $(document).on('select2:select', '#poVendor', function () {
         syncVendorName();
+        syncCurrencyUi();
         syncApplyGstFromVendor();
     });
     syncVendorName();
+    syncCurrencyUi();
+    syncGstUiForVendor();
 
     $('#poItemsBody .quo-item-row').each(function () {
         bindRow($(this));

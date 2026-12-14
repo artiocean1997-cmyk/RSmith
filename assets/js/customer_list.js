@@ -39,11 +39,12 @@
     }
 
     var table = jQuery('#customerTable').DataTable({
-        processing: false,
-        serverSide: false,
-        autoWidth: false,
+        processing: true,
+        serverSide: true,
+        autoWidth: true,
         scrollX: false,
         pageLength: 10,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         order: [[1, 'desc']],
         ajax: {
             url: window.CUSTOMER_AJAX_URL,

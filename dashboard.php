@@ -35,6 +35,11 @@ $stockRows = $dash['stock_rows'] ?? [];
 $monthSummary = $dash['month_summary'] ?? [];
 $recentOrders = $dash['recent_orders'] ?? [];
 $inqRecent = $dash['inquiry']['recent'] ?? [];
+$fuDash = $dash['followups'] ?? ['can_view' => false, 'today_count' => 0, 'overdue_count' => 0, 'today_rows' => []];
+$canViewFollowupsDash = !empty($fuDash['can_view']);
+$fuTodayCount = (int) ($fuDash['today_count'] ?? 0);
+$fuOverdueCount = (int) ($fuDash['overdue_count'] ?? 0);
+$fuTodayRows = is_array($fuDash['today_rows'] ?? null) ? $fuDash['today_rows'] : [];
 
 $pageTitle = 'Dashboard';
 $extraJs = [
@@ -103,6 +108,79 @@ $company = function_exists('getCompanyName') ? getCompanyName() : 'CRM';
             <?php endif; ?>
         </<?php echo $tag; ?>>
         <?php endforeach; ?>
+    </section>
+    <?php endif; ?>
+
+    <?php if ($canViewFollowupsDash): ?>
+    <section class="ind-card ind-followups-card">
+        <div class="ind-card-head">
+            <h2>Today's Follow-ups</h2>
+            <div class="ind-followups-head-meta">
+                <span class="ind-fu-pill"><?php echo $fuTodayCount; ?> today</span>
+                <?php if ($fuOverdueCount > 0): ?>
+                <a class="ind-fu-pill is-overdue" href="<?php echo app_url('inquiry/followups.php?status=overdue'); ?>">
+                    <?php echo $fuOverdueCount; ?> overdue
+                </a>
+                <?php endif; ?>
+                <a href="<?php echo app_url('inquiry/followups.php?status=today'); ?>">View all</a>
+            </div>
+        </div>
+        <div class="ind-table-wrap">
+            <table class="ind-table">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Type</th>
+                        <th>Ref</th>
+                        <th>Customer</th>
+                        <th>Status</th>
+                        <th>Details</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                <?php if ($fuTodayRows === []): ?>
+                    <tr><td colspan="7" class="ind-empty">No follow-ups for today.</td></tr>
+                <?php else: ?>
+                    <?php foreach ($fuTodayRows as $fu):
+                        $fuType = strtolower((string) ($fu['followup_type_norm'] ?? 'inquiry'));
+                        $fuTime = trim((string) ($fu['follow_up_time'] ?? ''));
+                        $fuTimeLabel = ($fuTime !== '' && preg_match('/^\d{2}:\d{2}/', $fuTime))
+                            ? substr($fuTime, 0, 5)
+                            : '—';
+                        $openUrl = $fuType === 'customer'
+                            ? app_url('customers/view.php?id=' . (int) ($fu['customer_id'] ?? 0))
+                            : app_url('inquiry/view.php?id=' . (int) ($fu['inquiry_id'] ?? 0));
+                        $detail = trim((string) ($fu['follow_up_details'] ?? ''));
+                        if (function_exists('mb_strlen') && mb_strlen($detail) > 80) {
+                            $detail = mb_substr($detail, 0, 80) . '…';
+                        } elseif (strlen($detail) > 80) {
+                            $detail = substr($detail, 0, 80) . '…';
+                        }
+                    ?>
+                    <tr>
+                        <td><strong><?php echo htmlspecialchars($fuTimeLabel); ?></strong></td>
+                        <td><?php echo $fuType === 'customer' ? 'Customer' : 'Inquiry'; ?></td>
+                        <td><span class="code-badge"><?php echo htmlspecialchars((string) ($fu['ref_no'] ?? '—')); ?></span></td>
+                        <td>
+                            <strong><?php echo htmlspecialchars((string) ($fu['customer_name'] ?? '—')); ?></strong>
+                            <?php if (!empty($fu['company_name'])): ?>
+                                <span class="ind-sub"><?php echo htmlspecialchars((string) $fu['company_name']); ?></span>
+                            <?php endif; ?>
+                        </td>
+                        <td><?php echo htmlspecialchars((string) ($fu['fu_status_name'] ?? '—')); ?></td>
+                        <td><?php echo htmlspecialchars($detail !== '' ? $detail : '—'); ?></td>
+                        <td class="num">
+                            <a class="ind-go" href="<?php echo htmlspecialchars($openUrl); ?>" title="Open">
+                                <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
     </section>
     <?php endif; ?>
 

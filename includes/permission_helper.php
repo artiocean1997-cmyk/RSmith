@@ -441,6 +441,12 @@ function canAccess($module, $action = 'view', $departmentId = 0)
     if (isAdmin()) {
         return true;
     }
+    if (!function_exists('isAdminOnlyPermissionModule')) {
+        require_once __DIR__ . '/permission_modules.php';
+    }
+    if (isAdminOnlyPermissionModule($module)) {
+        return false;
+    }
     if (!isValidPermissionModule($module) || !isValidPermissionAction($action)) {
         return false;
     }
@@ -808,10 +814,19 @@ function getReportsToOptions($excludeUserId = 0)
 
 /* ── Staff users helpers ── */
 
-function fetchStaffUsers($recordStatus = 'active', array $filters = [])
+function staffUsersJoinFromWhere(array $where)
 {
-    ensureRoleTables();
-    $conn = getDBConnection();
+    return 'users u
+            LEFT JOIN roles r ON r.id = u.role_id
+            LEFT JOIN master_departments d ON d.id = u.department_id
+            LEFT JOIN master_designations ds ON ds.id = u.designation_id
+            LEFT JOIN master_branches b ON b.id = u.branch_id
+            LEFT JOIN users m ON m.id = u.reports_to
+            WHERE ' . implode(' AND ', $where);
+}
+
+function staffUsersBuildWhere($recordStatus, array $filters, mysqli $conn, $includeListFilters = true)
+{
     $recordStatus = strtolower(trim((string) $recordStatus));
     if (!in_array($recordStatus, ['active', 'inactive', 'not_deleted', 'deleted', 'all'], true)) {
         $recordStatus = 'active';
@@ -824,8 +839,11 @@ function fetchStaffUsers($recordStatus = 'active', array $filters = [])
     } elseif ($recordStatus === 'inactive' || $recordStatus === 'deleted') {
         $where[] = "u.status = 'inactive'";
     } elseif ($recordStatus === 'not_deleted') {
-        // Legacy alias → All non-soft-deleted (kept for old links)
         $where[] = 'u.deleted_at IS NULL';
+    }
+
+    if (!$includeListFilters) {
+        return $where;
     }
 
     $deptId = (int) ($filters['department_id'] ?? 0);
@@ -857,21 +875,48 @@ function fetchStaffUsers($recordStatus = 'active', array $filters = [])
         $like = '%' . $conn->real_escape_string($q) . '%';
         $where[] = "(u.full_name LIKE '{$like}' OR u.employee_code LIKE '{$like}' OR u.username LIKE '{$like}'
             OR IFNULL(u.email, '') LIKE '{$like}' OR IFNULL(u.phone, '') LIKE '{$like}'
-            OR r.name LIKE '{$like}' OR d.name LIKE '{$like}' OR ds.name LIKE '{$like}' OR m.full_name LIKE '{$like}')";
+            OR r.name LIKE '{$like}' OR d.name LIKE '{$like}' OR ds.name LIKE '{$like}'
+            OR IFNULL(b.name, '') LIKE '{$like}' OR m.full_name LIKE '{$like}')";
     }
+
+    return $where;
+}
+
+function countStaffUsers($recordStatus, array $filters, $forTotal = false)
+{
+    ensureRoleTables();
+    $conn = getDBConnection();
+    $where = staffUsersBuildWhere($recordStatus, $filters, $conn, !$forTotal);
+    return crmDtCount($conn, 'SELECT COUNT(*) AS c FROM ' . staffUsersJoinFromWhere($where));
+}
+
+function fetchStaffUsers($recordStatus = 'active', array $filters = [])
+{
+    ensureRoleTables();
+    $conn = getDBConnection();
+    $where = staffUsersBuildWhere($recordStatus, $filters, $conn, true);
+
+    $userCols = dbTableColumns($conn, 'users');
+    $hasWorkingTimes = in_array('min_working_start_time', $userCols, true);
+    $hasBranchId = in_array('branch_id', $userCols, true);
+    $workingSelect = $hasWorkingTimes
+        ? 'u.min_working_start_time, u.max_working_start_time, u.working_end_time,'
+        : "'09:00:00' AS min_working_start_time, '21:00:00' AS max_working_start_time, '19:00:00' AS working_end_time,";
+    $branchSelect = $hasBranchId ? 'u.branch_id, b.name AS branch_name,' : '0 AS branch_id, \'\' AS branch_name,';
 
     $sql = "SELECT u.id, u.username, u.full_name, u.employee_code, u.email, u.phone,
                    u.department_id, u.designation_id, u.role_id,
                    u.reports_to, u.status, u.deleted_at, u.employee_id,
+                   {$workingSelect}
+                   {$branchSelect}
                    r.name AS role_name, d.name AS department_name, ds.name AS designation_name,
                    m.full_name AS reports_to_name, m.username AS reports_to_username
-            FROM users u
-            LEFT JOIN roles r ON r.id = u.role_id
-            LEFT JOIN master_departments d ON d.id = u.department_id
-            LEFT JOIN master_designations ds ON ds.id = u.designation_id
-            LEFT JOIN users m ON m.id = u.reports_to
-            WHERE " . implode(' AND ', $where) . "
+            FROM " . staffUsersJoinFromWhere($where) . "
             ORDER BY (u.role_id IS NULL OR u.role_id = 0) DESC, u.id DESC";
+
+    if (isset($filters['limit'])) {
+        $sql .= crmDtLimitSql((int) ($filters['offset'] ?? 0), (int) $filters['limit']);
+    }
 
     $rows = [];
     $res = $conn->query($sql);
@@ -891,16 +936,71 @@ function getStaffUserById($id)
     }
     ensureRoleTables();
     $conn = getDBConnection();
+    $userCols = function_exists('dbTableColumns') ? dbTableColumns($conn, 'users') : [];
+    $geoSelect = in_array('apply_geofence', $userCols, true) ? 'apply_geofence,' : '0 AS apply_geofence,';
     $res = $conn->query(
         "SELECT id, username, password, suggested_password, full_name, employee_code, email, phone,
-                department_id, role_id, reports_to, designation_id, country_id, state_id, city_id, area_id,
-                address, status, employee_id
+                department_id, role_id, reports_to, designation_id, branch_id, {$geoSelect}
+                country_id, state_id, city_id, area_id,
+                address, min_working_start_time, max_working_start_time, working_end_time,
+                status, employee_id
          FROM users
          WHERE id = " . (int) $id . ' AND (employee_id IS NULL OR employee_id = 0)
          LIMIT 1'
     );
+    if (!$res) {
+        // Fallback before schema sync adds working-time / branch columns
+        $res = $conn->query(
+            "SELECT id, username, password, suggested_password, full_name, employee_code, email, phone,
+                    department_id, role_id, reports_to, designation_id, country_id, state_id, city_id, area_id,
+                    address, status, employee_id
+             FROM users
+             WHERE id = " . (int) $id . ' AND (employee_id IS NULL OR employee_id = 0)
+             LIMIT 1'
+        );
+    }
     $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
     return $row ?: null;
+}
+
+/**
+ * Normalize HH:MM / HH:MM:SS to MySQL TIME (H:i:s).
+ */
+function normalizeStaffWorkingTime($value, $default = '09:00:00')
+{
+    $default = trim((string) $default);
+    if ($default === '' || !preg_match('/^\d{2}:\d{2}:\d{2}$/', $default)) {
+        $default = '09:00:00';
+    }
+    $value = trim((string) $value);
+    if ($value === '') {
+        return $default;
+    }
+    if (!preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $value, $m)) {
+        return $default;
+    }
+    $h = (int) $m[1];
+    $min = (int) $m[2];
+    $s = isset($m[3]) ? (int) $m[3] : 0;
+    if ($h > 23 || $min > 59 || $s > 59) {
+        return $default;
+    }
+    return sprintf('%02d:%02d:%02d', $h, $min, $s);
+}
+
+/**
+ * HTML time input value (HH:MM) from DB TIME.
+ */
+function staffWorkingTimeInputValue($value, $fallback = '09:00')
+{
+    $raw = trim((string) $value);
+    if ($raw === '') {
+        $raw = (string) $fallback;
+    }
+    if (preg_match('/^(\d{1,2}):(\d{2})/', $raw, $m)) {
+        return sprintf('%02d:%02d', (int) $m[1], (int) $m[2]);
+    }
+    return $fallback;
 }
 
 function saveStaffUser(array $data, $id = 0)
@@ -932,6 +1032,11 @@ function saveStaffUser(array $data, $id = 0)
     if ($designationId < 0) {
         $designationId = 0;
     }
+    $branchId = (int) ($data['branch_id'] ?? 0);
+    if ($branchId <= 0) {
+        return ['ok' => false, 'error' => 'Please select a Branch.'];
+    }
+    $applyGeofence = !empty($data['apply_geofence']) ? 1 : 0;
     $countryId = (int) ($data['country_id'] ?? 0);
     $stateId = (int) ($data['state_id'] ?? 0);
     $cityId = (int) ($data['city_id'] ?? 0);
@@ -940,6 +1045,9 @@ function saveStaffUser(array $data, $id = 0)
     if (mb_strlen($address) > 255) {
         $address = mb_substr($address, 0, 255);
     }
+    $minWorkingStart = normalizeStaffWorkingTime($data['min_working_start_time'] ?? '', '09:00:00');
+    $maxWorkingStart = normalizeStaffWorkingTime($data['max_working_start_time'] ?? '', '21:00:00');
+    $workingEnd = normalizeStaffWorkingTime($data['working_end_time'] ?? '', '19:00:00');
     if (!function_exists('forceEmailLower')) {
         require_once __DIR__ . '/text_case.php';
     }
@@ -1062,10 +1170,23 @@ function saveStaffUser(array $data, $id = 0)
         return $conn->real_escape_string((string) $v);
     };
     $statusEsc = $esc($status);
+    $userColsForSave = dbTableColumns($conn, 'users');
+    $hasWorkingTimes = in_array('min_working_start_time', $userColsForSave, true);
+    $hasBranchId = in_array('branch_id', $userColsForSave, true);
+    $hasApplyGeofence = in_array('apply_geofence', $userColsForSave, true);
+    $workingSet = '';
+    if ($hasWorkingTimes) {
+        $workingSet = ", min_working_start_time = '" . $esc($minWorkingStart) . "', max_working_start_time = '"
+            . $esc($maxWorkingStart) . "', working_end_time = '" . $esc($workingEnd) . "'";
+    }
+    $branchSet = $hasBranchId ? (', branch_id = ' . (int) $branchId) : '';
+    $geoSet = $hasApplyGeofence ? (', apply_geofence = ' . (int) $applyGeofence) : '';
     $commonSet = "username = '{$usernameEsc}', full_name = '" . $esc($fullName) . "', employee_code = NULLIF('" . $esc($employeeCode) . "', ''),
                  email = NULLIF('" . $esc($email) . "', ''), phone = NULLIF('" . $esc($phone) . "', ''),
-                 department_id = NULLIF(" . (int) $deptBind . ', 0), role_id = NULLIF(' . (int) $roleBind . ', 0), reports_to = ' . (int) $reportsTo . ', designation_id = ' . (int) $designationId . ',
-                 country_id = ' . (int) $countryId . ', state_id = ' . (int) $stateId . ', city_id = ' . (int) $cityId . ', area_id = ' . (int) $areaId . ", address = NULLIF('" . $esc($address) . "', ''),
+                 department_id = NULLIF(" . (int) $deptBind . ', 0), role_id = NULLIF(' . (int) $roleBind . ', 0), reports_to = ' . (int) $reportsTo . ', designation_id = ' . (int) $designationId
+                 . $branchSet . $geoSet . ',
+                 country_id = ' . (int) $countryId . ', state_id = ' . (int) $stateId . ', city_id = ' . (int) $cityId . ', area_id = ' . (int) $areaId . ", address = NULLIF('" . $esc($address) . "', '')"
+                 . $workingSet . ",
                  status = '{$statusEsc}', updated_by = " . (int) $actorId;
 
     if ($id > 0) {
@@ -1111,14 +1232,28 @@ function saveStaffUser(array $data, $id = 0)
     $sugInsert = (strtolower($username) !== 'admin' && function_exists('generateSuggestedPassword'))
         ? ("'" . $esc(generateSuggestedPassword($password)) . "'")
         : 'NULL';
-    $ok = $conn->query(
-        'INSERT INTO users (username, password, suggested_password, full_name, employee_code, email, phone, department_id, role_id, reports_to,
-          designation_id, country_id, state_id, city_id, area_id, address, status, created_by, updated_by)
-         VALUES (\'' . $usernameEsc . '\', \'' . $esc(password_hash($password, PASSWORD_DEFAULT)) . '\', ' . $sugInsert . ', \'' . $esc($fullName) . '\', NULLIF(\'' . $esc($employeeCode) . '\', \'\'),
+    $insertCols = 'username, password, suggested_password, full_name, employee_code, email, phone, department_id, role_id, reports_to, designation_id';
+    $insertVals = '\'' . $usernameEsc . '\', \'' . $esc(password_hash($password, PASSWORD_DEFAULT)) . '\', ' . $sugInsert . ', \'' . $esc($fullName) . '\', NULLIF(\'' . $esc($employeeCode) . '\', \'\'),
           NULLIF(\'' . $esc($email) . '\', \'\'), NULLIF(\'' . $esc($phone) . '\', \'\'),
-          NULLIF(' . (int) $deptBind . ', 0), NULLIF(' . (int) $roleBind . ', 0), ' . (int) $reportsTo . ', ' . (int) $designationId . ',
-          ' . (int) $countryId . ', ' . (int) $stateId . ', ' . (int) $cityId . ', ' . (int) $areaId . ', NULLIF(\'' . $esc($address) . '\', \'\'),
-          \'' . $statusEsc . '\', ' . (int) $actorId . ', ' . (int) $actorId . ')'
+          NULLIF(' . (int) $deptBind . ', 0), NULLIF(' . (int) $roleBind . ', 0), ' . (int) $reportsTo . ', ' . (int) $designationId;
+    if ($hasBranchId) {
+        $insertCols .= ', branch_id';
+        $insertVals .= ', ' . (int) $branchId;
+    }
+    if ($hasApplyGeofence) {
+        $insertCols .= ', apply_geofence';
+        $insertVals .= ', ' . (int) $applyGeofence;
+    }
+    $insertCols .= ', country_id, state_id, city_id, area_id, address';
+    $insertVals .= ', ' . (int) $countryId . ', ' . (int) $stateId . ', ' . (int) $cityId . ', ' . (int) $areaId . ', NULLIF(\'' . $esc($address) . '\', \'\')';
+    if ($hasWorkingTimes) {
+        $insertCols .= ', min_working_start_time, max_working_start_time, working_end_time';
+        $insertVals .= ', \'' . $esc($minWorkingStart) . '\', \'' . $esc($maxWorkingStart) . '\', \'' . $esc($workingEnd) . '\'';
+    }
+    $insertCols .= ', status, created_by, updated_by';
+    $insertVals .= ', \'' . $statusEsc . '\', ' . (int) $actorId . ', ' . (int) $actorId;
+    $ok = $conn->query(
+        'INSERT INTO users (' . $insertCols . ') VALUES (' . $insertVals . ')'
     );
     $newId = (int) $conn->insert_id;
     if (!$ok) {
@@ -1274,17 +1409,23 @@ function userAjaxListJson()
         require_once __DIR__ . '/dbsync.php';
     }
 
+    $dt = crmDtParams(100);
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'all');
     $filters = [
-        'q' => trim((string) ($_POST['q'] ?? '')),
+        'q' => $dt['search'],
         'department_id' => (int) ($_POST['department_id'] ?? 0),
         'designation_id' => (int) ($_POST['designation_id'] ?? 0),
         'role_id' => trim((string) ($_POST['role_id'] ?? '')),
         'reports_to' => trim((string) ($_POST['reports_to'] ?? '')),
+        'limit' => $dt['length'],
+        'offset' => $dt['start'],
     ];
+    $recordsTotal = countStaffUsers($recordStatus, $filters, true);
+    $recordsFiltered = countStaffUsers($recordStatus, $filters, false);
     $rows = fetchStaffUsers($recordStatus, $filters);
     $sessionUid = (int) ($_SESSION['user_id'] ?? 0);
     $data = [];
+    $sr = $dt['start'] + 1;
 
     foreach ($rows as $u) {
         $id = (int) ($u['id'] ?? 0);
@@ -1316,6 +1457,9 @@ function userAjaxListJson()
         $email = trim((string) ($u['email'] ?? ''));
         $phone = trim((string) ($u['phone'] ?? ''));
         $mgrName = trim((string) ($u['reports_to_name'] ?? ''));
+        $branchName = trim((string) ($u['branch_name'] ?? ''));
+        $startTime = staffWorkingTimeInputValue($u['min_working_start_time'] ?? '09:00:00', '09:00');
+        $endTime = staffWorkingTimeInputValue($u['working_end_time'] ?? '19:00:00', '19:00');
 
         if ($uIsDeleted) {
             $statusHtml = '<span class="badge badge-muted">Inactive</span>';
@@ -1371,7 +1515,7 @@ function userAjaxListJson()
         $actions = crmActionMenuHtml($menuItems);
 
         $data[] = [
-            '<span class="crm-sr">0</span>',
+            '<span class="crm-sr">' . ($sr++) . '</span>',
             '<strong>' . htmlspecialchars((string) ($u['full_name'] ?? '')) . '</strong>',
             htmlspecialchars((string) ($u['username'] ?? '')),
             $uRoleId <= 0 ? 'Admin' : htmlspecialchars($roleLabel),
@@ -1379,13 +1523,16 @@ function userAjaxListJson()
             $phone !== '' ? htmlspecialchars($phone) : '<span class="text-muted">&mdash;</span>',
             $empCode !== '' ? htmlspecialchars($empCode) : '<span class="text-muted">&mdash;</span>',
             $deptHtml,
+            $branchName !== '' ? htmlspecialchars($branchName) : '<span class="text-muted">&mdash;</span>',
             $mgrName !== '' ? htmlspecialchars($mgrName) : '<span class="text-muted">&mdash;</span>',
+            '<span class="crm-meta-cell">' . htmlspecialchars($startTime) . '</span>',
+            '<span class="crm-meta-cell">' . htmlspecialchars($endTime) . '</span>',
             $statusHtml,
             $actions,
         ];
     }
 
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 /* ── Employee portal login assignment ── */
@@ -1562,7 +1709,8 @@ function assignEmployeePortalLogin(array $data)
     if ($employeeId <= 0) {
         return ['ok' => false, 'error' => 'Select an employee.'];
     }
-    if ($roleId <= 0 || !getRoleById($roleId)) {
+    $portalRole = $roleId > 0 ? getRoleById($roleId) : null;
+    if ($roleId <= 0 || !$portalRole) {
         return ['ok' => false, 'error' => 'Select a valid custom role.'];
     }
     if ($username === '') {

@@ -268,7 +268,7 @@ function savePurchaseOrderItems($poId, array $data, $applyGst, $userId = 0)
             . (++$sort) . ', ' . $userId . ', ' . $userId . ')'
         );
     }
-    $grand = round($subtotal + $taxTotal, 2);
+    $grand = round($subtotal + $taxTotal);
     return [
         'subtotal' => round($subtotal, 2),
         'tax_total' => round($taxTotal, 2),
@@ -295,6 +295,7 @@ function savePurchaseOrder(array $data, $id = 0, $userId = 0)
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $poDate)) {
         $poDate = date('Y-m-d');
     }
+    $vendorCountryId = 0;
     if ($vendorId > 0) {
         if (!function_exists('getVendorRow')) {
             require_once __DIR__ . '/vendor_helper.php';
@@ -302,7 +303,15 @@ function savePurchaseOrder(array $data, $id = 0, $userId = 0)
         $v = getVendorRow($vendorId);
         if ($v) {
             $vendorName = trim((string) ($v['name'] ?? $vendorName));
+            $vendorCountryId = (int) ($v['country_id'] ?? 0);
         }
+    }
+    if (!function_exists('isIndiaCountryId')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
+    if (!isIndiaCountryId($vendorCountryId)) {
+        $applyGst = 0;
+        $data['apply_gst'] = '0';
     }
     if ($vendorName === '') {
         return ['ok' => false, 'error' => 'Vendor is required.', 'id' => $id];
@@ -415,9 +424,13 @@ function restorePurchaseOrder($id)
 
 function purchaseOrderAjaxListJson()
 {
+    if (!function_exists('formatCrmMoney')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
     $conn = getDBConnection();
     ensurePurchaseOrderTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $poStatus = strtolower(trim((string) ($_POST['po_status'] ?? '')));
     $canDelete = canAccess('purchase_orders', 'delete');
@@ -432,9 +445,6 @@ function purchaseOrderAjaxListJson()
     } elseif ($recordStatus === 'inactive') {
         $where[] = "p.status = 'inactive'";
     }
-    if ($poStatus !== '' && in_array($poStatus, ['pending', 'approve', 'partial_received', 'full_received'], true)) {
-        $where[] = "p.po_status = '" . $conn->real_escape_string($poStatus) . "'";
-    }
     if (!isAdmin()) {
         if (!canAccess('purchase_orders', 'all_data')) {
             if (canAccess('purchase_orders', 'personal_data')) {
@@ -447,6 +457,10 @@ function purchaseOrderAjaxListJson()
             }
         }
     }
+    $whereBase = $where;
+    if ($poStatus !== '' && in_array($poStatus, ['pending', 'approve', 'partial_received', 'full_received'], true)) {
+        $where[] = "p.po_status = '" . $conn->real_escape_string($poStatus) . "'";
+    }
     if ($q !== '') {
         $like = $conn->real_escape_string('%' . $q . '%');
         $where[] = "(p.po_no LIKE '{$like}' OR p.vendor_name LIKE '{$like}')";
@@ -454,12 +468,21 @@ function purchaseOrderAjaxListJson()
     if ($where === []) {
         $where[] = '1=1';
     }
-    $res = $conn->query(
-        "SELECT p.*, (SELECT COUNT(*) FROM purchase_order_items i WHERE i.purchase_order_id = p.id) AS item_count
-         FROM purchase_orders p WHERE " . implode(' AND ', $where) . ' ORDER BY p.id DESC LIMIT 1000'
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'p.*, v.country_id AS vendor_country_id,
+         (SELECT COUNT(*) FROM purchase_order_items i WHERE i.purchase_order_id = p.id) AS item_count',
+        'purchase_orders p
+         LEFT JOIN vendors v ON v.id = p.vendor_id
+         WHERE ' . $whereSql,
+        'p.id DESC',
+        $dt,
+        'purchase_orders p WHERE ' . $whereBaseSql
     );
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -482,14 +505,14 @@ function purchaseOrderAjaxListJson()
                 htmlspecialchars($poDate !== '' ? date('d-m-Y', strtotime($poDate)) : '—'),
                 htmlspecialchars((string) ($row['vendor_name'] ?? '')),
                 purchaseOrderStatusBadge($poStatus),
-                '<span class="crm-badge">₹' . number_format((float) ($row['grand_total'] ?? 0), 2) . '</span>',
+                '<span class="crm-badge">' . htmlspecialchars(formatCrmMoney($row['grand_total'] ?? 0, (int) ($row['vendor_country_id'] ?? 0))) . '</span>',
                 '<span class="crm-badge">' . (int) ($row['item_count'] ?? 0) . '</span>',
                 $recordStatusCell,
                 $actions,
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 function _poActionMenu($id, $label, $isActive, $canEdit, $canDelete, $canInwardAdd = false, $poStatus = 'pending')

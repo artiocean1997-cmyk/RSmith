@@ -4,6 +4,7 @@
  */
 require_once __DIR__ . '/dbsync.php';
 require_once __DIR__ . '/settings.php';
+require_once __DIR__ . '/master_helper.php';
 
 function ensureVendorTables($conn = null)
 {
@@ -59,7 +60,15 @@ function getVendorOptions()
     $conn = getDBConnection();
     ensureVendorTables($conn);
     $opts = [];
-    $res = $conn->query("SELECT id, name, company_name, vendor_code, gstin FROM vendors WHERE status = 'active' ORDER BY name ASC");
+    $hasCurrency = dbTableExists($conn, 'master_countries')
+        && in_array('currency_symbol', dbTableColumns($conn, 'master_countries'), true);
+    $currencySelect = $hasCurrency ? ', co.currency_symbol' : ", '' AS currency_symbol";
+    $currencyJoin = $hasCurrency ? ' LEFT JOIN master_countries co ON co.id = v.country_id' : '';
+    $res = $conn->query(
+        "SELECT v.id, v.name, v.company_name, v.vendor_code, v.gstin, v.country_id, v.state_id{$currencySelect}
+         FROM vendors v{$currencyJoin}
+         WHERE v.status = 'active' ORDER BY v.name ASC"
+    );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $label = (string) ($row['name'] ?? '');
@@ -67,11 +76,18 @@ function getVendorOptions()
             if ($code !== '') {
                 $label = $label . ' (' . $code . ')';
             }
+            $sym = trim((string) ($row['currency_symbol'] ?? ''));
+            if ($sym === '' && function_exists('getCountryCurrencySymbol')) {
+                $sym = getCountryCurrencySymbol((int) ($row['country_id'] ?? 0), $conn);
+            }
             $opts[(int) $row['id']] = [
                 'label' => $label,
                 'name' => (string) ($row['name'] ?? ''),
                 'company_name' => (string) ($row['company_name'] ?? ''),
                 'gstin' => strtoupper(trim((string) ($row['gstin'] ?? ''))),
+                'country_id' => (int) ($row['country_id'] ?? 0),
+                'state_id' => (int) ($row['state_id'] ?? 0),
+                'currency_symbol' => $sym !== '' ? $sym : '₹',
             ];
         }
     }
@@ -109,29 +125,35 @@ function saveVendor(array $data, $id = 0, $userId = 0)
         return ['ok' => false, 'error' => 'Mobile number already exists for vendor: ' . $hint, 'id' => $id];
     }
     $whatsapp = trim((string) ($data['whatsapp'] ?? ''));
-    if (!function_exists('normalizeGstin')) {
-        require_once __DIR__ . '/gstin_helper.php';
-    }
-    $gstin = normalizeGstin($data['gstin'] ?? '');
-    $gstinErr = gstinValidationError($gstin);
-    if ($gstinErr !== '') {
-        return ['ok' => false, 'error' => $gstinErr, 'id' => $id];
-    }
-    if ($gstin !== '') {
-        $dupGstin = findVendorByGstin($gstin, $id);
-        if ($dupGstin) {
-            $dupLabel = trim((string) ($dupGstin['name'] ?? ''));
-            $dupCode = trim((string) ($dupGstin['vendor_code'] ?? ''));
-            $hint = $dupLabel !== '' ? $dupLabel : ($dupCode !== '' ? $dupCode : '#' . (int) ($dupGstin['id'] ?? 0));
-            return ['ok' => false, 'error' => 'GST number already exists for vendor: ' . $hint, 'id' => $id];
-        }
-    }
     $address = trim((string) ($data['address'] ?? ''));
     if ($address === '') {
         return ['ok' => false, 'error' => 'Address is required.', 'id' => $id];
     }
     $pincode = trim((string) ($data['pincode'] ?? ''));
     $countryId = (int) ($data['country_id'] ?? 0);
+    if (!function_exists('isIndiaCountryId')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
+    $gstin = '';
+    if (isIndiaCountryId($countryId)) {
+        if (!function_exists('normalizeGstin')) {
+            require_once __DIR__ . '/gstin_helper.php';
+        }
+        $gstin = normalizeGstin($data['gstin'] ?? '');
+        $gstinErr = gstinValidationError($gstin);
+        if ($gstinErr !== '') {
+            return ['ok' => false, 'error' => $gstinErr, 'id' => $id];
+        }
+        if ($gstin !== '') {
+            $dupGstin = findVendorByGstin($gstin, $id);
+            if ($dupGstin) {
+                $dupLabel = trim((string) ($dupGstin['name'] ?? ''));
+                $dupCode = trim((string) ($dupGstin['vendor_code'] ?? ''));
+                $hint = $dupLabel !== '' ? $dupLabel : ($dupCode !== '' ? $dupCode : '#' . (int) ($dupGstin['id'] ?? 0));
+                return ['ok' => false, 'error' => 'GST number already exists for vendor: ' . $hint, 'id' => $id];
+            }
+        }
+    }
     $stateId = (int) ($data['state_id'] ?? 0);
     $cityId = (int) ($data['city_id'] ?? 0);
     $areaId = (int) ($data['area_id'] ?? 0);
@@ -298,7 +320,8 @@ function vendorAjaxListJson()
 {
     $conn = getDBConnection();
     ensureVendorTables($conn);
-    $q = trim((string) ($_POST['q'] ?? ''));
+    $dt = crmDtParams(100);
+    $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = canAccess('vendors', 'delete');
     $canEdit = canAccess('vendors', 'edit');
@@ -323,6 +346,7 @@ function vendorAjaxListJson()
             }
         }
     }
+    $whereBase = $where;
     if ($q !== '') {
         $like = $conn->real_escape_string('%' . $q . '%');
         $where[] = "(v.vendor_code LIKE '{$like}' OR v.name LIKE '{$like}' OR v.phone LIKE '{$like}' OR v.whatsapp LIKE '{$like}' OR v.email LIKE '{$like}' OR v.gstin LIKE '{$like}')";
@@ -330,11 +354,18 @@ function vendorAjaxListJson()
     if ($where === []) {
         $where[] = '1=1';
     }
-    $res = $conn->query(
-        'SELECT v.* FROM vendors v WHERE ' . implode(' AND ', $where) . ' ORDER BY v.id DESC LIMIT 1000'
+    $whereSql = implode(' AND ', $where);
+    $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
+    [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
+        $conn,
+        'v.*',
+        'vendors v WHERE ' . $whereSql,
+        'v.id DESC',
+        $dt,
+        'vendors v WHERE ' . $whereBaseSql
     );
     $data = [];
-    $sr = 1;
+    $sr = $dt['start'] + 1;
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
@@ -360,7 +391,7 @@ function vendorAjaxListJson()
             ];
         }
     }
-    return ['data' => $data];
+    return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
 function _vendorActionMenu($id, $label, $isActive, $canEdit, $canDelete)

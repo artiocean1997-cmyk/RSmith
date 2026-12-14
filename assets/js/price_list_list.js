@@ -8,15 +8,22 @@
         : function (sel, opts) { return jQuery(sel).DataTable(opts); };
 
     var table = initFn('#priceListTable', {
+        processing: true,
+        serverSide: true,
+        pageLength: 10,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         order: [[1, 'desc']],
-        ajax: {
-            url: window.PRICE_LIST_AJAX_URL,
-            type: 'POST',
-            data: function () {
-                return { record_status: filterState.record_status, q: filterState.q };
+        ajax: (window.CrmDt && CrmDt.serverAjax)
+            ? CrmDt.serverAjax(window.PRICE_LIST_AJAX_URL, function () { return filterState; })
+            : {
+                url: window.PRICE_LIST_AJAX_URL,
+                type: 'POST',
+                data: function (d) {
+                    d.record_status = filterState.record_status || 'active';
+                    d.q = filterState.q || '';
+                },
+                dataSrc: 'data'
             },
-            dataSrc: 'data'
-        },
         columnDefs: [
             { orderable: false, searchable: false, targets: [0, 4, 5] },
             { className: 'text-center', targets: [0, 3, 4, 5] }

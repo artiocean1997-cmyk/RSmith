@@ -1,5 +1,6 @@
 /**
- * CRM Masters — client-side DataTable + filters + AJAX delete
+ * CRM Masters — DataTable + filters + AJAX delete
+ * Cities/areas use serverSide paging (large tables).
  */
 (function () {
     // Toast handled globally by assets/js/global_toast.js (?msg= / MASTER_TOAST_MSG)
@@ -150,6 +151,9 @@
     var isSortable = !!window.MASTER_SORTABLE;
     var masterSortable = null;
     var reorderBusy = false;
+    // All masters use server-side paging (large city/area tables + consistent UX)
+    var useServerSide = true;
+    readFilters();
 
     var $table = jQuery('#mastersTable');
     $table.addClass('crm-dt-table');
@@ -158,15 +162,15 @@
     }
 
     var table = $table.DataTable({
-        processing: false,
-        serverSide: false,
-        autoWidth: false,
-        scrollX: true,
+        processing: true,
+        serverSide: true,
+        autoWidth: true,
+        scrollX: false,
         pageLength: isSortable ? 50 : 10,
-        lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'All']],
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         // Keep server order (id DESC / sort_order) — newest first
         order: [],
-        ordering: !isSortable,
+        ordering: false,
         deferRender: true,
         rowReorder: false,
         ajax: {
@@ -247,6 +251,8 @@
     window.MASTER_DT = table;
 
     function canDragReorder() {
+        // Server-side pages only hold the current page — full-list reorder would corrupt sort_order
+        if (useServerSide) return false;
         if (!isSortable || typeof Sortable === 'undefined') return false;
         if ((filterState.record_status || 'active') !== 'active') return false;
         if ((filterState.q || '').trim() !== '') return false;

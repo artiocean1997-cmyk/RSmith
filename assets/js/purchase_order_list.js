@@ -3,9 +3,19 @@
     var filterState = { record_status: 'active', q: '', po_status: '' };
     var dtInit = (window.CrmDt && CrmDt.init) ? CrmDt.init.bind(CrmDt) : function (s, o) { return jQuery(s).DataTable(o); };
     var table = dtInit('#poTable', {
+        processing: true,
+        serverSide: true,
         pageLength: 10,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         order: [[1, 'desc']],
-        ajax: { url: window.PO_AJAX_URL, type: 'POST', data: function () { return filterState; }, dataSrc: 'data' },
+        ajax: (window.CrmDt && CrmDt.serverAjax)
+            ? CrmDt.serverAjax(window.PO_AJAX_URL, function () { return filterState; })
+            : {
+                url: window.PO_AJAX_URL,
+                type: 'POST',
+                data: function (d) { Object.assign(d, filterState); },
+                dataSrc: 'data'
+            },
         columnDefs: [{ orderable: false, targets: [0, 7, 8] }],
         language: { search: '', searchPlaceholder: 'Search...', emptyTable: 'No purchase orders yet', zeroRecords: 'No matches' }
     });

@@ -75,6 +75,94 @@
 
     initCkEditors();
 
+    function renderFilePreview(box, opts) {
+        if (!box) return;
+        var src = opts && opts.src ? String(opts.src) : '';
+        var name = opts && opts.name ? String(opts.name) : '';
+        var url = opts && opts.url ? String(opts.url) : '';
+        var isImage = !!(opts && opts.isImage);
+        box.innerHTML = '';
+        if (!src && !name && !url) {
+            box.classList.add('is-empty');
+            return;
+        }
+        box.classList.remove('is-empty');
+        if (isImage && src) {
+            var link = document.createElement('a');
+            link.href = url || src;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.className = 'master-file-preview-link';
+            var img = document.createElement('img');
+            img.src = src;
+            img.alt = name || 'Selected file preview';
+            img.className = 'master-file-preview-img';
+            link.appendChild(img);
+            box.appendChild(link);
+        }
+        if (name) {
+            var meta = document.createElement('small');
+            meta.className = 'form-help master-file-preview-name';
+            if (url && !isImage) {
+                meta.appendChild(document.createTextNode('Selected: '));
+                var a = document.createElement('a');
+                a.href = url;
+                a.target = '_blank';
+                a.rel = 'noopener';
+                a.textContent = name;
+                meta.appendChild(a);
+            } else {
+                meta.textContent = (isImage ? 'Preview: ' : 'Selected: ') + name;
+            }
+            box.appendChild(meta);
+        }
+    }
+
+    function initFilePreviews() {
+        var inputs = form.querySelectorAll('.js-master-file-preview');
+        Array.prototype.forEach.call(inputs, function (inp) {
+            var sel = inp.getAttribute('data-preview') || '';
+            var box = sel ? form.querySelector(sel) : null;
+            if (!box) return;
+
+            inp.addEventListener('change', function () {
+                var file = inp.files && inp.files[0] ? inp.files[0] : null;
+                if (!file) {
+                    renderFilePreview(box, {
+                        src: box.getAttribute('data-existing-src') || '',
+                        name: box.getAttribute('data-existing-name') || '',
+                        url: box.getAttribute('data-existing-url') || '',
+                        isImage: box.getAttribute('data-existing-is-image') === '1'
+                    });
+                    return;
+                }
+                var isImage = /^image\//i.test(file.type || '')
+                    || /\.(jpe?g|png|webp|gif)$/i.test(file.name || '');
+                if (isImage) {
+                    var reader = new FileReader();
+                    reader.onload = function (ev) {
+                        renderFilePreview(box, {
+                            src: String((ev.target && ev.target.result) || ''),
+                            name: file.name || 'image',
+                            url: '',
+                            isImage: true
+                        });
+                    };
+                    reader.readAsDataURL(file);
+                    return;
+                }
+                renderFilePreview(box, {
+                    src: '',
+                    name: file.name || 'file',
+                    url: '',
+                    isImage: false
+                });
+            });
+        });
+    }
+
+    initFilePreviews();
+
     function fillChildSelect($el, items, parentVal, parentKey, selectedId) {
         if (!$el.length) return;
         if (window.CrmSelect2 && typeof window.CrmSelect2.destroy === 'function') {
@@ -100,17 +188,45 @@
     }
 
     function refreshFormCascade(keepSelected) {
-        var $child = jQuery('#fld_product_subcategory_id');
-        if (!$child.length) return;
-        var parentVal = jQuery('#fld_product_category_id').val() || '';
-        var sel = keepSelected ? (selected.product_subcategory_id || $child.val() || '') : '';
-        fillChildSelect(
-            $child,
-            cascade.product_subcategories || [],
-            parentVal,
-            'product_category_id',
-            sel
-        );
+        // Products: category → subcategory
+        var $sub = jQuery('#fld_product_subcategory_id');
+        if ($sub.length) {
+            var catVal = jQuery('#fld_product_category_id').val() || '';
+            var subSel = keepSelected ? (selected.product_subcategory_id || $sub.val() || '') : '';
+            fillChildSelect(
+                $sub,
+                cascade.product_subcategories || [],
+                catVal,
+                'product_category_id',
+                subSel
+            );
+        }
+
+        // Generic parent→child selects (e.g. City: country → state)
+        jQuery('select.js-master-parent-child').each(function () {
+            var $child = jQuery(this);
+            if ($child.attr('id') === 'fld_product_subcategory_id') {
+                return; // handled above
+            }
+            var parentName = String($child.data('parent') || '');
+            var parentKey = String($child.data('parent-key') || parentName);
+            var cascadeKey = String($child.data('cascade') || '');
+            if (!parentName || !cascadeKey) return;
+            var $parent = jQuery('#fld_' + parentName);
+            if (!$parent.length) return;
+            var parentVal = $parent.val() || '';
+            var fieldName = ($child.attr('name') || '').replace(/\[\]$/, '');
+            var sel = keepSelected
+                ? (selected[fieldName] || $child.val() || '')
+                : '';
+            fillChildSelect(
+                $child,
+                cascade[cascadeKey] || [],
+                parentVal,
+                parentKey,
+                sel
+            );
+        });
     }
 
     function parseWhenAttr(raw) {
@@ -170,6 +286,15 @@
             refreshFormCascade(true);
             jQuery('#fld_product_category_id').on('change', function () {
                 refreshFormCascade(false);
+            });
+            jQuery(form).on('change', 'select', function () {
+                var id = this.id || '';
+                // When a parent of a cascaded child changes, refresh children
+                if (jQuery('select.js-master-parent-child[data-parent="' + id.replace(/^fld_/, '') + '"]').length
+                    || id === 'fld_product_category_id'
+                    || id === 'fld_country_id') {
+                    refreshFormCascade(false);
+                }
             });
             applyShowWhen();
             jQuery(form).on('change', 'select, input', function () {

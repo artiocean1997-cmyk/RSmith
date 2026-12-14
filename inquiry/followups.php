@@ -636,7 +636,7 @@ jQuery(function ($) {
             paging: true,
             pageLength: 25,
             autoWidth: false,
-            scrollX: true,
+            scrollX: false,
             order: [],
             columns: [
                 { width: '7%' },
