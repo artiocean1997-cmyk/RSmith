@@ -1003,6 +1003,45 @@ function reorderMasterRows(array $config, array $ids)
         : ['ok' => false, 'message' => 'Reorder failed: ' . $error];
 }
 
+/**
+ * Normalize URL input to http(s). Empty stays empty.
+ */
+function normalizeMasterUrl($url)
+{
+    $url = trim((string) $url);
+    if ($url === '') {
+        return '';
+    }
+    if (!preg_match('#^[a-z][a-z0-9+.-]*://#i', $url)) {
+        $url = 'https://' . $url;
+    }
+    return $url;
+}
+
+/**
+ * True when empty or valid http/https URL with a host.
+ */
+function isValidMasterUrl($url)
+{
+    $url = normalizeMasterUrl($url);
+    if ($url === '') {
+        return true;
+    }
+    if (!filter_var($url, FILTER_VALIDATE_URL)) {
+        return false;
+    }
+    $parts = parse_url($url);
+    $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+    $host = trim((string) ($parts['host'] ?? ''));
+    if (!in_array($scheme, ['http', 'https'], true)) {
+        return false;
+    }
+    if ($host === '' || strpos($host, '.') === false) {
+        return false;
+    }
+    return (bool) preg_match('/^[a-z0-9.-]+$/i', $host);
+}
+
 function collectMasterPostData(array $config, array $post)
 {
     $data = [];
@@ -1047,7 +1086,11 @@ function collectMasterPostData(array $config, array $post)
         } elseif ($type === 'time') {
             $data[$name] = ($raw === '') ? null : $raw;
         } else {
-            $data[$name] = $raw;
+            $val = $raw;
+            if (($field['validate'] ?? '') === 'url' && is_string($val) && $val !== '') {
+                $val = normalizeMasterUrl($val);
+            }
+            $data[$name] = $val;
         }
     }
     return $data;
@@ -1227,6 +1270,26 @@ function validateMasterData(array $config, array $data, $excludeId = 0)
         if ($v === '' || $v === null || $v === 0 || $v === '0') {
             return $field['label'] . ' is required.';
         }
+    }
+
+    // Optional URL fields (expo_url, link_url, etc.)
+    foreach ($config['fields'] as $field) {
+        if (!empty($field['virtual']) || ($field['validate'] ?? '') !== 'url') {
+            continue;
+        }
+        $fname = (string) ($field['name'] ?? '');
+        if ($fname === '' || !array_key_exists($fname, $data)) {
+            continue;
+        }
+        $urlVal = trim((string) ($data[$fname] ?? ''));
+        if ($urlVal === '') {
+            continue;
+        }
+        if (!isValidMasterUrl($urlVal)) {
+            $label = (string) ($field['label'] ?? 'URL');
+            return $label . ' must be a valid URL (e.g. https://example.com).';
+        }
+        $data[$fname] = normalizeMasterUrl($urlVal);
     }
 
     // Expense subcategory: max >= min for General
@@ -2015,7 +2078,13 @@ function masterAjaxListJson(array $config)
     $dt = crmDtParams(100);
     $q = $dt['search'];
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
-    $serverSide = true;
+    $clientSide = in_array(
+        strtolower(trim((string) ($_POST['client_side'] ?? ''))),
+        ['1', 'true', 'yes', 'on'],
+        true
+    );
+    // Client-side mode for small sortable masters (full list + drag reorder)
+    $serverSide = !$clientSide;
     $draw = $dt['draw'];
     $start = $dt['start'];
     $length = $dt['length'];
@@ -2156,9 +2225,38 @@ function masterAjaxListJson(array $config)
         if ($q !== '') {
             $where[] = "(t.name LIKE '{$likeEsc}' OR IFNULL(t.code, '') LIKE '{$likeEsc}')";
         }
+    } elseif ($key === 'expo_management') {
+        $expoCategoryId = (int) ($_POST['expo_category_id'] ?? 0);
+        if ($expoCategoryId > 0) {
+            $where[] = 't.expo_category_id = ' . $expoCategoryId;
+        }
+        if ($q !== '') {
+            $where[] = "(t.name LIKE '{$likeEsc}' OR IFNULL(t.venue, '') LIKE '{$likeEsc}')";
+        }
+    } elseif ($key === 'expo_marketing_slider') {
+        if ($q !== '') {
+            $where[] = "(t.title LIKE '{$likeEsc}' OR IFNULL(t.link_url, '') LIKE '{$likeEsc}')";
+        }
     } else {
         if ($q !== '') {
-            $where[] = "(t.name LIKE '{$likeEsc}' OR IFNULL(t.code, '') LIKE '{$likeEsc}')";
+            $nf = preg_replace('/[^a-z0-9_]/', '', (string) ($config['name_field'] ?? 'name'));
+            if ($nf === '') {
+                $nf = 'name';
+            }
+            $colsQ = dbTableColumns($conn, $table);
+            $parts = [];
+            if (in_array($nf, $colsQ, true)) {
+                $parts[] = "t.`{$nf}` LIKE '{$likeEsc}'";
+            }
+            if ($nf !== 'name' && in_array('name', $colsQ, true)) {
+                $parts[] = "t.name LIKE '{$likeEsc}'";
+            }
+            if (in_array('code', $colsQ, true)) {
+                $parts[] = "IFNULL(t.code, '') LIKE '{$likeEsc}'";
+            }
+            if ($parts !== []) {
+                $where[] = '(' . implode(' OR ', $parts) . ')';
+            }
         }
     }
 
@@ -2362,6 +2460,15 @@ function masterAjaxListJson(array $config)
                     } elseif ($etype === 'food') {
                         $fix = number_format((float) ($row['fix_amount'] ?? 0), 2);
                         $item[] = '<span class="crm-meta-cell">₹' . htmlspecialchars($fix) . '</span>';
+                    } else {
+                        $item[] = '<span class="crm-cell-empty">—</span>';
+                    }
+                } elseif (($c['key'] ?? '') === 'image') {
+                    $imgRel = ltrim(trim((string) ($row['image'] ?? '')), '/');
+                    $imgExt = strtolower(pathinfo($imgRel, PATHINFO_EXTENSION));
+                    if ($imgRel !== '' && in_array($imgExt, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                        $imgUrl = htmlspecialchars(app_url($imgRel));
+                        $item[] = '<img src="' . $imgUrl . '" alt="" style="width:48px;height:32px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0;">';
                     } else {
                         $item[] = '<span class="crm-cell-empty">—</span>';
                     }

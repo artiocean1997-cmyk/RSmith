@@ -341,6 +341,34 @@
             return;
         }
 
+        var urlInvalid = false;
+        Array.prototype.forEach.call(form.querySelectorAll('[data-validate="url"]'), function (el) {
+            if (urlInvalid) return;
+            var raw = String(el.value || '').trim();
+            if (!raw) return;
+            var check = raw;
+            if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(check)) {
+                check = 'https://' + check;
+            }
+            var ok = false;
+            try {
+                var u = new URL(check);
+                var host = String(u.hostname || '');
+                ok = (u.protocol === 'http:' || u.protocol === 'https:')
+                    && host.indexOf('.') !== -1
+                    && /^[a-z0-9.-]+$/i.test(host);
+            } catch (err) {
+                ok = false;
+            }
+            if (!ok) {
+                urlInvalid = true;
+                var label = el.getAttribute('data-url-label') || 'URL';
+                toast('error', label + ' must be a valid URL (e.g. https://example.com).');
+                try { el.focus(); } catch (e2) { /* ignore */ }
+            }
+        });
+        if (urlInvalid) return;
+
         busy = true;
         if (submitBtn) {
             submitBtn.disabled = true;

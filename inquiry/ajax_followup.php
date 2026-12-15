@@ -90,7 +90,7 @@ if ($action === 'list') {
         $html = '<p class="crm-view-empty">No follow-ups yet.</p>';
     } else {
         $html .= '<div class="table-wrap fu-list-wrap"><table class="data-table fu-list-table">';
-        $html .= '<thead><tr><th>No.</th><th>Response</th><th>Date</th><th>Sales Person</th><th>Through</th><th>Status</th></tr></thead><tbody>';
+        $html .= '<thead><tr><th>No.</th><th>Response</th><th>Date</th><th>Sales Person</th><th>Through</th><th>Detail</th><th>Status</th></tr></thead><tbody>';
         $sr = 0;
         foreach ($rows as $r) {
             $sr++;
@@ -101,17 +101,10 @@ if ($action === 'list') {
             $dateDetails = $fDate . ($fTimeDisplay !== '' ? ' ' . $fTimeDisplay : '');
 
             $byName = htmlspecialchars(trim((string) ($r['created_by_name'] ?? '')) !== '' ? $r['created_by_name'] : '—');
-            $throughName = htmlspecialchars(trim((string) ($r['through_name'] ?? '')) ?: '');
+            $throughName = trim((string) ($r['through_name'] ?? ''));
             $detailRaw = trim((string) ($r['follow_up_details'] ?? ''));
             if ($detailRaw === '') {
                 $detailRaw = trim((string) ($r['notes'] ?? ''));
-            }
-            $throughDesc = $throughName;
-            if ($detailRaw !== '') {
-                $throughDesc .= ($throughDesc !== '' ? ': ' : '') . htmlspecialchars($detailRaw);
-            }
-            if ($throughDesc === '') {
-                $throughDesc = '—';
             }
 
             $stId = (int) ($r['follow_up_status_id'] ?? 0);
@@ -146,7 +139,8 @@ if ($action === 'list') {
             $html .= '<td class="fu-col-response">' . $responseCell . '</td>';
             $html .= '<td class="fu-col-date">' . htmlspecialchars($dateDetails) . '</td>';
             $html .= '<td class="fu-col-person">' . $byName . '</td>';
-            $html .= '<td class="fu-col-through">' . $throughDesc . '</td>';
+            $html .= '<td class="fu-col-through">' . htmlspecialchars($throughName !== '' ? $throughName : '—') . '</td>';
+            $html .= '<td class="fu-col-detail">' . ($detailRaw !== '' ? htmlspecialchars($detailRaw) : '<span class="crm-cell-empty">—</span>') . '</td>';
             $html .= '<td class="text-center fu-col-status">' . $statusCell . '</td>';
             $html .= '</tr>';
         }

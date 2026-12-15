@@ -125,10 +125,10 @@ function addFollowUp(array $data)
     $reasonId = (int) ($data['follow_up_reason_id'] ?? 0);
     $throughId = (int) ($data['follow_up_through_id'] ?? 0);
     $throughOpts = getFollowUpThroughOptions();
-    $throughRaw = trim((string) ($data['follow_up_through'] ?? ''));
-    $throughVal = isset($throughOpts[$throughRaw]) ? $throughOpts[$throughRaw] : '';
+    $throughRaw = trim((string) ($data['follow_up_through'] ?? ($data['through'] ?? '')));
+    $throughVal = isset($throughOpts[$throughRaw]) ? $throughOpts[$throughRaw] : $throughRaw;
     $inqStatusId = $followupType === 'customer' ? 0 : (int) ($data['inquiry_status_id'] ?? 0);
-    $details = trim((string) ($data['follow_up_details'] ?? ''));
+    $details = trim((string) ($data['follow_up_details'] ?? ($data['details'] ?? '')));
     $notes = trim((string) ($data['notes'] ?? ''));
     if ($details === '' && $notes !== '') {
         $details = $notes;
@@ -136,6 +136,9 @@ function addFollowUp(array $data)
         $notes = $details;
     }
     $createdBy = (int) ($data['created_by'] ?? 0);
+    $platform = function_exists('normalizeApiPlatform')
+        ? normalizeApiPlatform($data['platform'] ?? 'web')
+        : trim((string) ($data['platform'] ?? 'web'));
 
     $reminderAt = null;
     if ($date !== '') {
@@ -150,6 +153,7 @@ function addFollowUp(array $data)
     $cols = dbTableColumns($conn, 'inquiry_follow_ups');
     $hasType = in_array('followup_type', $cols, true);
     $hasCustomer = in_array('customer_id', $cols, true);
+    $hasPlatform = in_array('platform', $cols, true);
 
     $colList = [];
     $valList = [];
@@ -183,6 +187,10 @@ function addFollowUp(array $data)
         (string) (int) $createdBy,
         (string) (int) $createdBy,
     ]);
+    if ($hasPlatform) {
+        $colList[] = 'platform';
+        $valList[] = "'" . $conn->real_escape_string($platform) . "'";
+    }
 
     $sql = 'INSERT INTO inquiry_follow_ups (' . implode(', ', $colList) . ') VALUES (' . implode(', ', $valList) . ')';
     $ok = $conn->query($sql);

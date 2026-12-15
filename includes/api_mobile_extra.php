@@ -222,8 +222,11 @@ function apiMobileRouteMap()
         'get_followup_reason' => 'apiMobileFollowupReasonList',
         'team_person_list' => 'apiMobileTeamPersonList',
         'follow_up_list' => 'apiMobileFollowUpList',
+        'followup_list' => 'apiMobileFollowUpList',
         'follow_up_add_edit' => 'apiMobileFollowUpAddEdit',
+        'followup_add_edit' => 'apiMobileFollowUpAddEdit',
         'follow_up_response_add' => 'apiMobileFollowUpResponseAdd',
+        'followup_response_add' => 'apiMobileFollowUpResponseAdd',
         'follow_up_update_status' => 'apiMobileFollowUpUpdateStatus',
         'visit_list' => 'apiMobileVisitList',
         'visit_start' => 'apiMobileVisitStart',
@@ -1437,73 +1440,367 @@ function apiMobileFollowUpList(array $input)
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'follow_ups', 'view', 'inquiry', 'view');
     require_once __DIR__ . '/followup_helper.php';
+    require_once __DIR__ . '/inquiry_helper.php';
+    require_once __DIR__ . '/master_helper.php';
+    if (function_exists('ensureInquiryTables')) {
+        ensureInquiryTables();
+    }
+
+    // Ocean default page size
+    if (!isset($input['per_page']) && !isset($input['limit'])) {
+        $input['per_page'] = 10;
+    }
     list($page, $limit, $offset) = apiMobilePageLimit($input);
     $conn = getDBConnection();
-    $uid = (int) ($auth['id'] ?? 0);
-    $statusId = (int) ($input['follow_up_status_id'] ?? 0);
-    $assignTo = (int) ($input['assign_to'] ?? 0);
+    $isAdm = function_exists('isAdmin') && isAdmin();
+
+    // Ocean / Flutter aliases
+    $statusId = (int) ($input['followup_status_id'] ?? ($input['follow_up_status_id'] ?? 0));
     $inquiryId = (int) ($input['inquiry_id'] ?? 0);
-    $search = trim((string) ($input['search'] ?? ''));
+    $customerId = (int) ($input['customer_id'] ?? 0);
+    $assignTo = (int) ($input['assign_to'] ?? 0);
+    $search = trim((string) ($input['filter_by_search'] ?? ($input['search'] ?? ($input['q'] ?? ''))));
+    $fromDate = trim((string) ($input['from_date'] ?? ($input['date_from'] ?? '')));
+    $toDate = trim((string) ($input['to_date'] ?? ($input['date_to'] ?? '')));
+    $quickFilter = strtolower(trim((string) ($input['filter_by_followups'] ?? ($input['filter'] ?? ''))));
+    $typeRaw = strtolower(trim((string) ($input['followup_type'] ?? ($input['follow_up_type'] ?? 'all'))));
+    if (in_array($typeRaw, ['inquiries', 'inquiry'], true)) {
+        $followupType = 'inquiry';
+    } elseif (in_array($typeRaw, ['customers', 'customer'], true)) {
+        $followupType = 'customer';
+    } else {
+        $followupType = 'all';
+    }
+
+    $typeExpr = "IFNULL(NULLIF(TRIM(f.followup_type), ''), 'inquiry')";
     $where = ["f.status = 'active'"];
+
+    if ($followupType === 'inquiry') {
+        $where[] = "{$typeExpr} = 'inquiry'";
+    } elseif ($followupType === 'customer') {
+        $where[] = "{$typeExpr} = 'customer'";
+    }
     if ($inquiryId > 0) {
         $where[] = 'f.inquiry_id = ' . $inquiryId;
+    }
+    if ($customerId > 0) {
+        $where[] = 'f.customer_id = ' . $customerId;
     }
     if ($statusId > 0) {
         $where[] = 'f.follow_up_status_id = ' . $statusId;
     }
-    if ($assignTo > 0) {
-        $where[] = 'i.assign_to = ' . $assignTo;
-    } elseif (!isAdmin() && !canAccess('inquiry', 'all_data') && function_exists('apiHasAppPermission') && !apiHasAppPermission($auth, 'inquiry', 'all_data')) {
-        if (!function_exists('teamScopeSqlAny')) {
-            require_once __DIR__ . '/permission_helper.php';
-        }
-        $where[] = teamScopeSqlAny(['i.assign_to', 'i.created_by', 'f.created_by']);
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)) {
+        $where[] = "f.follow_up_date >= '" . $conn->real_escape_string($fromDate) . "'";
     }
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
+        $where[] = "f.follow_up_date <= '" . $conn->real_escape_string($toDate) . "'";
+    }
+
+    $today = date('Y-m-d');
+    $todayEsc = $conn->real_escape_string($today);
+    if (in_array($quickFilter, ['today', 'todays', 'today_followups'], true)) {
+        $where[] = "f.follow_up_date = '{$todayEsc}'";
+    } elseif (in_array($quickFilter, ['upcoming', 'upcoming_followups'], true)) {
+        $where[] = "f.follow_up_date >= '{$todayEsc}'";
+    } elseif (in_array($quickFilter, ['overdue', 'due', 'due_followups'], true)) {
+        $where[] = "f.follow_up_date < '{$todayEsc}'";
+    }
+
+    // Permission / team scope (check_permission ignored when admin / all_data)
+    $canAllInq = $isAdm
+        || (function_exists('canAccess') && canAccess('inquiry', 'all_data'))
+        || (function_exists('apiHasAppPermission') && apiHasAppPermission($auth, 'inquiry', 'all_data'));
+    $canAllCust = $isAdm
+        || (function_exists('canAccess') && canAccess('customers', 'all_data'))
+        || (function_exists('apiHasAppPermission') && apiHasAppPermission($auth, 'customers', 'all_data'));
+    if (!function_exists('teamScopeSqlAny')) {
+        require_once __DIR__ . '/permission_helper.php';
+    }
+    if ($assignTo > 0) {
+        $where[] = "(
+            ({$typeExpr} = 'inquiry' AND i.assign_to = " . (int) $assignTo . ")
+            OR ({$typeExpr} = 'customer' AND c.created_by = " . (int) $assignTo . ")
+        )";
+    } elseif (!$canAllInq || !$canAllCust) {
+        $parts = [];
+        if ($followupType !== 'customer') {
+            if ($canAllInq) {
+                $parts[] = "({$typeExpr} = 'inquiry')";
+            } else {
+                $parts[] = "({$typeExpr} = 'inquiry' AND " . teamScopeSqlAny(['i.assign_to', 'i.created_by', 'f.created_by']) . ')';
+            }
+        }
+        if ($followupType !== 'inquiry') {
+            if ($canAllCust) {
+                $parts[] = "({$typeExpr} = 'customer')";
+            } else {
+                $parts[] = "({$typeExpr} = 'customer' AND " . teamScopeSqlAny(['c.created_by', 'f.created_by']) . ')';
+            }
+        }
+        if ($parts !== []) {
+            $where[] = '(' . implode(' OR ', $parts) . ')';
+        }
+    }
+
     if ($search !== '') {
         $like = apiMobileEscLike($conn, $search);
-        $where[] = "(i.inquiry_no LIKE '{$like}' OR i.customer_name LIKE '{$like}' OR f.follow_up_details LIKE '{$like}')";
+        $where[] = "(
+            i.inquiry_no LIKE '{$like}'
+            OR i.customer_name LIKE '{$like}'
+            OR i.contact_person_name LIKE '{$like}'
+            OR i.phone LIKE '{$like}'
+            OR c.customer_name LIKE '{$like}'
+            OR c.contact_person LIKE '{$like}'
+            OR c.phone LIKE '{$like}'
+            OR f.follow_up_details LIKE '{$like}'
+            OR IFNULL(f.response, '') LIKE '{$like}'
+        )";
     }
+
     $whereSql = implode(' AND ', $where);
-    $from = "inquiry_follow_ups f INNER JOIN inquiries i ON i.id = f.inquiry_id";
+    $from = "inquiry_follow_ups f
+        LEFT JOIN inquiries i ON i.id = f.inquiry_id AND {$typeExpr} = 'inquiry'
+        LEFT JOIN customers c ON c.id = f.customer_id AND {$typeExpr} = 'customer'
+        LEFT JOIN master_follow_up_statuses fs ON fs.id = f.follow_up_status_id
+        LEFT JOIN master_inquiry_statuses ins ON ins.id = COALESCE(NULLIF(f.inquiry_status_id, 0), i.inquiry_status_id)
+        LEFT JOIN master_follow_up_through ft ON ft.id = f.follow_up_through_id
+        LEFT JOIN users uc ON uc.id = f.created_by";
+
     $total = 0;
     $tres = $conn->query("SELECT COUNT(*) AS c FROM {$from} WHERE {$whereSql}");
     if ($tres && ($t = $tres->fetch_assoc())) {
-        $total = (int) $t['c'];
+        $total = (int) ($t['c'] ?? 0);
     }
+    $totalPage = $limit > 0 ? (int) ceil($total / $limit) : 0;
+
+    $fuCols = dbTableColumns($conn, 'inquiry_follow_ups');
+    $hasFuPlatform = in_array('platform', $fuCols, true);
+
     $items = [];
     $res = $conn->query(
-        "SELECT f.*, i.inquiry_no, i.customer_name, i.phone,
-                fs.name AS follow_up_status_name, fr.name AS follow_up_reason_name
+        "SELECT f.*,
+                {$typeExpr} AS followup_type_norm,
+                i.inquiry_no,
+                i.inquiry_status_id AS parent_inquiry_status_id,
+                i.requirement_details AS inq_requirement_details,
+                i.whatsapp AS inq_whatsapp,
+                i.contact_person_name AS inq_contact_person,
+                i.customer_name AS inq_customer_name,
+                i.phone AS inq_phone,
+                i.company_name AS inq_company_name,
+                c.customer_code,
+                c.customer_name AS cust_customer_name,
+                c.contact_person AS cust_contact_person,
+                c.phone AS cust_phone,
+                c.whatsapp AS cust_whatsapp,
+                fs.name AS followup_status_name,
+                fs.color AS followup_status_color,
+                fs.text_color AS followup_text_color,
+                ins.name AS inquiry_status_name,
+                ins.color AS inquiry_status_color,
+                COALESCE(NULLIF(f.follow_up_through, ''), ft.name, '') AS through_name,
+                COALESCE(NULLIF(TRIM(uc.full_name), ''), NULLIF(TRIM(uc.username), ''), '') AS created_by_name
          FROM {$from}
-         LEFT JOIN master_follow_up_statuses fs ON fs.id = f.follow_up_status_id
-         LEFT JOIN master_follow_up_reasons fr ON fr.id = f.follow_up_reason_id
          WHERE {$whereSql}
          ORDER BY f.follow_up_date DESC, f.id DESC
          LIMIT {$limit} OFFSET {$offset}"
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
-            $items[] = [
-                'id' => (int) $row['id'],
-                'inquiry_id' => (int) ($row['inquiry_id'] ?? 0),
-                'inquiry_no' => (string) ($row['inquiry_no'] ?? ''),
-                'customer_name' => (string) ($row['customer_name'] ?? ''),
-                'phone' => (string) ($row['phone'] ?? ''),
-                'follow_up_date' => (string) ($row['follow_up_date'] ?? ''),
-                'follow_up_time' => (string) ($row['follow_up_time'] ?? ''),
-                'follow_up_status_id' => (int) ($row['follow_up_status_id'] ?? 0),
-                'follow_up_status_name' => (string) ($row['follow_up_status_name'] ?? ''),
-                'follow_up_reason_id' => (int) ($row['follow_up_reason_id'] ?? 0),
-                'follow_up_reason_name' => (string) ($row['follow_up_reason_name'] ?? ''),
-                'remarks' => (string) ($row['follow_up_details'] ?? ($row['notes'] ?? '')),
-                'notes' => (string) ($row['notes'] ?? ''),
+            $typeNorm = strtolower(trim((string) ($row['followup_type_norm'] ?? 'inquiry')));
+            $isCustomer = ($typeNorm === 'customer');
+            $fuTypeOut = $isCustomer ? 'customers' : 'inquiries';
+
+            $fuStatusId = (int) ($row['follow_up_status_id'] ?? 0);
+            $fuDate = trim((string) ($row['follow_up_date'] ?? ''));
+            $fuTime = trim((string) ($row['follow_up_time'] ?? ''));
+            $dateTime = $fuDate;
+            if ($fuDate !== '') {
+                if ($fuTime !== '' && preg_match('/^\d{2}:\d{2}/', $fuTime)) {
+                    $dateTime = $fuDate . ' ' . (strlen($fuTime) === 5 ? $fuTime . ':00' : $fuTime);
+                } else {
+                    $dateTime = $fuDate . ' 00:00:00';
+                }
+            }
+
+            $respAt = trim((string) ($row['response_at'] ?? ''));
+            $createdById = (int) ($row['created_by'] ?? 0);
+            $updatedById = (int) ($row['updated_by'] ?? 0);
+            $inqIdOut = (int) ($row['inquiry_id'] ?? 0);
+            $custIdOut = (int) ($row['customer_id'] ?? 0);
+
+            $platform = $hasFuPlatform
+                ? normalizeApiPlatform($row['platform'] ?? 'web')
+                : 'web';
+
+            $inqStatusIdOut = '';
+            $inqStatusName = '';
+            $inqStatusColor = '';
+            if (!$isCustomer) {
+                $sid = (int) ($row['inquiry_status_id'] ?? 0);
+                if ($sid <= 0) {
+                    $sid = (int) ($row['parent_inquiry_status_id'] ?? 0);
+                }
+                $inqStatusIdOut = $sid > 0 ? (string) $sid : '';
+                $inqStatusName = (string) ($row['inquiry_status_name'] ?? '');
+                $inqStatusColor = (string) ($row['inquiry_status_color'] ?? '');
+            }
+
+            $mobileNo = $isCustomer
+                ? (string) ($row['cust_phone'] ?? '')
+                : (string) ($row['inq_phone'] ?? '');
+            $whatsappNo = $isCustomer
+                ? (string) ($row['cust_whatsapp'] ?? '')
+                : (string) ($row['inq_whatsapp'] ?? '');
+
+            $item = [
+                'id'                      => (string) ((int) ($row['id'] ?? 0)),
+                'inquiry_id'              => $inqIdOut > 0 ? (string) $inqIdOut : '',
+                'quotation_id'            => '',
+                'customer_id'             => $custIdOut > 0 ? (string) $custIdOut : '',
+                'followup_type'           => $fuTypeOut,
+                'inquiry_no'              => $isCustomer
+                    ? (string) ($row['customer_code'] ?? '')
+                    : (string) ($row['inquiry_no'] ?? ''),
+                'client_code'             => $isCustomer ? (string) ($row['customer_code'] ?? '') : '',
+                'customer_name'           => $isCustomer
+                    ? (string) ($row['cust_customer_name'] ?? '')
+                    : (string) ($row['inq_customer_name'] ?? ''),
+                'contact_person_name'     => $isCustomer
+                    ? (string) ($row['cust_contact_person'] ?? '')
+                    : (string) ($row['inq_contact_person'] ?? ''),
+                'mobile_no'               => $mobileNo,
+                'whatsapp_no'             => $whatsappNo,
+                'mobileNo'                => $mobileNo,
+                'whatsappNo'              => $whatsappNo,
+                'requirement_details'     => $isCustomer ? '' : (string) ($row['inq_requirement_details'] ?? ''),
+                'followup_status_id'      => $fuStatusId > 0 ? (string) $fuStatusId : '',
+                'followup_status_name'    => (string) ($row['followup_status_name'] ?? ''),
+                'followup_status_color'   => (string) ($row['followup_status_color'] ?? ''),
+                'followup_text_color'     => (string) ($row['followup_text_color'] ?? ''),
+                'inquiry_status_id'       => $inqStatusIdOut,
+                'inquiry_status_name'     => $inqStatusName,
+                'inquiry_status_color'    => $inqStatusColor,
+                'through'                 => (string) ($row['through_name'] ?? ''),
+                'details'                 => (string) ($row['follow_up_details'] ?? ($row['notes'] ?? '')),
+                'date_time'               => $dateTime,
+                'response_details'        => (string) ($row['response'] ?? ''),
+                'response_date_time'      => $respAt,
+                'platform'                => $platform,
+                'created_by'              => $createdById > 0 ? (string) $createdById : '',
+                'created_by_name'         => (string) ($row['created_by_name'] ?? ''),
+                'created_at'              => (string) ($row['created_at'] ?? ''),
+                'updated_by'              => $updatedById > 0 ? (string) $updatedById : '',
+                'updated_at'              => (string) ($row['updated_at'] ?? ''),
             ];
+            // company_name only from inquiry (not company settings / customer)
+            if (!$isCustomer) {
+                $inqCompany = trim((string) ($row['inq_company_name'] ?? ''));
+                if ($inqCompany !== '') {
+                    $item['company_name'] = $inqCompany;
+                }
+            }
+            $items[] = $item;
         }
     }
-    apiJson(true, 'Follow-up list fetched successfully.', [
-        'items' => $items,
-        'pagination' => apiMobilePaginationPayload($total, $page, $limit),
+
+    apiJson(true, 'Follow Up list by company.', [
+        'total'       => (string) $total,
+        'perPage'     => (string) $limit,
+        'currentPage' => (string) $page,
+        'totalPage'   => (string) $totalPage,
+        'items'       => $items,
     ]);
+}
+
+function apiMobileFollowUpIso($dt)
+{
+    $dt = trim((string) $dt);
+    if ($dt === '' || $dt === '0000-00-00' || $dt === '0000-00-00 00:00:00') {
+        return date('Y-m-d\TH:i:s.000000\Z');
+    }
+    $ts = strtotime($dt);
+    if ($ts === false) {
+        return date('Y-m-d\TH:i:s.000000\Z');
+    }
+    return date('Y-m-d\TH:i:s.000000\Z', $ts);
+}
+
+function apiMobileFollowUpResolveThrough(mysqli $conn, $throughRaw)
+{
+    $throughRaw = trim((string) $throughRaw);
+    $throughId = 0;
+    $throughName = $throughRaw;
+    if ($throughRaw === '') {
+        return [0, ''];
+    }
+    if (ctype_digit($throughRaw)) {
+        $throughId = (int) $throughRaw;
+        $res = @$conn->query(
+            'SELECT id, name FROM master_follow_up_through WHERE id = ' . $throughId . " AND status = 'active' LIMIT 1"
+        );
+        if ($res && ($r = $res->fetch_assoc())) {
+            return [(int) $r['id'], (string) ($r['name'] ?? '')];
+        }
+        return [$throughId, $throughName];
+    }
+    $esc = $conn->real_escape_string($throughRaw);
+    $res = @$conn->query(
+        "SELECT id, name FROM master_follow_up_through
+         WHERE status = 'active' AND (name = '{$esc}' OR LOWER(name) = LOWER('{$esc}'))
+         LIMIT 1"
+    );
+    if ($res && ($r = $res->fetch_assoc())) {
+        return [(int) $r['id'], (string) ($r['name'] ?? $throughRaw)];
+    }
+    $opts = function_exists('getFollowUpThroughOptions') ? getFollowUpThroughOptions() : [];
+    if (isset($opts[$throughRaw])) {
+        $throughName = $opts[$throughRaw];
+    }
+    return [0, $throughName];
+}
+
+function apiMobileFollowUpOceanPayload(array $row, array $auth, $platformFallback = 'web')
+{
+    $typeNorm = strtolower(trim((string) ($row['followup_type'] ?? 'inquiry')));
+    $isCustomer = ($typeNorm === 'customer');
+    $inqId = (int) ($row['inquiry_id'] ?? 0);
+    $custId = (int) ($row['customer_id'] ?? 0);
+    $fuDate = trim((string) ($row['follow_up_date'] ?? ''));
+    $fuTime = trim((string) ($row['follow_up_time'] ?? ''));
+    $dateTime = $fuDate;
+    if ($fuDate !== '') {
+        if ($fuTime !== '' && preg_match('/^\d{2}:\d{2}/', $fuTime)) {
+            $dateTime = $fuDate . ' ' . (strlen($fuTime) === 5 ? $fuTime . ':00' : $fuTime);
+        } else {
+            $dateTime = $fuDate . ' 00:00:00';
+        }
+    }
+    $reasonId = (int) ($row['follow_up_reason_id'] ?? 0);
+    $statusId = (int) ($row['follow_up_status_id'] ?? 0);
+    $through = trim((string) ($row['through_name'] ?? ($row['follow_up_through'] ?? '')));
+    $platform = function_exists('normalizeApiPlatform')
+        ? normalizeApiPlatform($row['platform'] ?? $platformFallback)
+        : (string) ($row['platform'] ?? $platformFallback);
+    $createdBy = (int) ($row['created_by'] ?? ($auth['id'] ?? 0));
+    $createdType = (function_exists('isAdmin') && isAdmin()) ? 'Admin' : 'Team';
+
+    return [
+        'customer_id'   => $custId > 0 ? (string) $custId : null,
+        'inquiry_id'    => $inqId > 0 ? (string) $inqId : null,
+        'platform'      => $platform,
+        'date_time'     => $dateTime,
+        'reason_id'     => $reasonId > 0 ? (string) $reasonId : '',
+        'through'       => $through,
+        'details'       => (string) ($row['follow_up_details'] ?? ($row['notes'] ?? '')),
+        'status_id'     => $statusId > 0 ? (string) $statusId : '',
+        'created_by'    => $createdBy,
+        'created_type'  => $createdType,
+        'updated_at'    => apiMobileFollowUpIso($row['updated_at'] ?? ''),
+        'created_at'    => apiMobileFollowUpIso($row['created_at'] ?? ''),
+        'id'            => (int) ($row['id'] ?? 0),
+        'followup_type' => $isCustomer ? 'customers' : 'inquiries',
+    ];
 }
 
 function apiMobileFollowUpAddEdit(array $input)
@@ -1511,57 +1808,249 @@ function apiMobileFollowUpAddEdit(array $input)
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'follow_ups', 'add', 'inquiry', 'edit');
     require_once __DIR__ . '/followup_helper.php';
-    $id = (int) ($input['id'] ?? 0);
-    if (!isset($input['follow_up_details']) && isset($input['remarks'])) {
-        $input['follow_up_details'] = $input['remarks'];
-        $input['notes'] = $input['remarks'];
+    require_once __DIR__ . '/inquiry_helper.php';
+    if (function_exists('ensureInquiryTables')) {
+        ensureInquiryTables();
     }
-    $input['created_by'] = (int) ($auth['id'] ?? 0);
+    if (!function_exists('normalizeApiPlatform')) {
+        require_once __DIR__ . '/dbsync.php';
+    }
+
+    $conn = getDBConnection();
+    $id = (int) ($input['edit_id'] ?? ($input['id'] ?? 0));
+    $inquiryId = (int) ($input['inquiry_id'] ?? 0);
+    $customerId = (int) ($input['customer_id'] ?? 0);
+    $platform = normalizeApiPlatform($input['platform'] ?? 'web');
+    $reasonId = (int) ($input['reason_id'] ?? ($input['follow_up_reason_id'] ?? 0));
+    $statusId = (int) ($input['status_id'] ?? ($input['follow_up_status_id'] ?? 0));
+    $inqStatusId = (int) ($input['inquiry_status_id'] ?? 0);
+    $details = trim((string) ($input['details'] ?? ($input['follow_up_details'] ?? ($input['remarks'] ?? ''))));
+    $throughRaw = trim((string) ($input['through'] ?? ($input['follow_up_through'] ?? '')));
+    list($throughId, $throughName) = apiMobileFollowUpResolveThrough($conn, $throughRaw);
+
+    // Ocean request: date_time → follow_up_date + follow_up_time
+    $dateTime = trim((string) ($input['date_time'] ?? ''));
+    if ($dateTime === '') {
+        $dateTime = trim((string) ($input['next_follow_up_date'] ?? ''));
+    }
+    $fuDate = trim((string) ($input['follow_up_date'] ?? ''));
+    $fuTime = trim((string) ($input['follow_up_time'] ?? ''));
+    if ($dateTime !== '') {
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/', $dateTime, $m)) {
+            $fuDate = $m[1];
+            $fuTime = strlen($m[2]) === 5 ? $m[2] . ':00' : $m[2];
+        } elseif (preg_match('/^(\d{4}-\d{2}-\d{2})$/', $dateTime, $m)) {
+            $fuDate = $m[1];
+            if ($fuTime === '') {
+                $fuTime = '00:00:00';
+            }
+        }
+    }
+    if ($fuDate === '') {
+        apiJson(false, 'date_time is required.', null, 422);
+    }
+
+    $followupType = 'inquiry';
+    if ($inquiryId > 0) {
+        $followupType = 'inquiry';
+    } elseif ($customerId > 0) {
+        $followupType = 'customer';
+    } else {
+        $typeRaw = strtolower(trim((string) ($input['followup_type'] ?? ($input['follow_up_type'] ?? ''))));
+        if (in_array($typeRaw, ['customers', 'customer'], true)) {
+            $followupType = 'customer';
+        }
+    }
+    if ($followupType === 'inquiry' && $inquiryId <= 0) {
+        apiJson(false, 'inquiry_id is required.', null, 422);
+    }
+    if ($followupType === 'customer' && $customerId <= 0) {
+        apiJson(false, 'customer_id is required.', null, 422);
+    }
+
+    $mapped = [
+        'followup_type'        => $followupType,
+        'inquiry_id'           => $inquiryId,
+        'customer_id'          => $customerId,
+        'follow_up_date'       => $fuDate,
+        'follow_up_time'       => $fuTime,
+        'follow_up_status_id'  => $statusId,
+        'follow_up_reason_id'  => $reasonId,
+        'follow_up_through_id' => $throughId,
+        'follow_up_through'    => $throughName !== '' ? $throughName : $throughRaw,
+        'follow_up_details'    => $details,
+        'notes'                => $details,
+        'inquiry_status_id'    => $inqStatusId,
+        'platform'             => $platform,
+        'created_by'           => (int) ($auth['id'] ?? 0),
+    ];
+
+    $fuCols = dbTableColumns($conn, 'inquiry_follow_ups');
+    $hasPlatform = in_array('platform', $fuCols, true);
+
     if ($id > 0) {
-        $conn = getDBConnection();
-        $sets = [];
-        foreach ([
-            'follow_up_date' => 'str',
-            'follow_up_time' => 'str',
-            'follow_up_status_id' => 'int',
-            'follow_up_reason_id' => 'int',
-            'follow_up_details' => 'str',
-            'notes' => 'str',
-            'inquiry_status_id' => 'int',
-        ] as $k => $t) {
-            if (!array_key_exists($k, $input)) {
-                continue;
+        $exists = $conn->query(
+            "SELECT id FROM inquiry_follow_ups WHERE id = {$id} AND status = 'active' LIMIT 1"
+        );
+        if (!$exists || !$exists->fetch_assoc()) {
+            apiJson(false, 'Follow-up not found.', null, 404);
+        }
+        $sets = [
+            "follow_up_date = '" . $conn->real_escape_string($fuDate) . "'",
+            'follow_up_status_id = ' . (int) $statusId,
+            'follow_up_reason_id = ' . (int) $reasonId,
+            'follow_up_through_id = ' . (int) $throughId,
+            "follow_up_through = '" . $conn->real_escape_string($mapped['follow_up_through']) . "'",
+            "follow_up_details = '" . $conn->real_escape_string($details) . "'",
+            "notes = '" . $conn->real_escape_string($details) . "'",
+            'updated_by = ' . (int) ($auth['id'] ?? 0),
+        ];
+        if ($fuTime !== '') {
+            $sets[] = "follow_up_time = '" . $conn->real_escape_string($fuTime) . "'";
+        } else {
+            $sets[] = 'follow_up_time = NULL';
+        }
+        if ($followupType === 'inquiry') {
+            $sets[] = 'inquiry_id = ' . (int) $inquiryId;
+            $sets[] = 'inquiry_status_id = ' . (int) $inqStatusId;
+            if (in_array('followup_type', $fuCols, true)) {
+                $sets[] = "followup_type = 'inquiry'";
             }
-            if ($t === 'int') {
-                $sets[] = "{$k} = " . (int) $input[$k];
-            } else {
-                $sets[] = "{$k} = '" . $conn->real_escape_string(trim((string) $input[$k])) . "'";
+        } else {
+            $sets[] = 'customer_id = ' . (int) $customerId;
+            if (in_array('followup_type', $fuCols, true)) {
+                $sets[] = "followup_type = 'customer'";
             }
         }
-        $sets[] = 'updated_by = ' . (int) ($auth['id'] ?? 0);
-        if ($sets === []) {
-            apiJson(false, 'Nothing to update.', null, 422);
+        if ($hasPlatform) {
+            $sets[] = "platform = '" . $conn->real_escape_string($platform) . "'";
         }
-        $ok = $conn->query('UPDATE inquiry_follow_ups SET ' . implode(', ', $sets) . ' WHERE id = ' . $id . " AND status = 'active'");
-        if (!$ok || $conn->affected_rows < 0) {
+        $ok = $conn->query('UPDATE inquiry_follow_ups SET ' . implode(', ', $sets) . ' WHERE id = ' . $id);
+        if (!$ok) {
             apiJson(false, 'Update failed.', null, 400);
         }
-        apiJson(true, 'Follow-up updated successfully.', ['id' => $id]);
+        if ($followupType === 'inquiry' && $inquiryId > 0) {
+            $inqSets = [
+                "follow_up_date = '" . $conn->real_escape_string($fuDate) . "'",
+                'updated_by = ' . (int) ($auth['id'] ?? 0),
+            ];
+            if ($inqStatusId > 0) {
+                $inqSets[] = 'inquiry_status_id = ' . (int) $inqStatusId;
+            }
+            if ($statusId > 0) {
+                $inqSets[] = 'follow_up_status_id = ' . (int) $statusId;
+            }
+            $conn->query('UPDATE inquiries SET ' . implode(', ', $inqSets) . ' WHERE id = ' . (int) $inquiryId);
+        }
+        $savedId = $id;
+        $msg = 'Update Follow successfully.';
+    } else {
+        $savedId = addFollowUp($mapped);
+        if ($savedId <= 0) {
+            apiJson(false, 'Failed to add follow-up. inquiry_id/customer_id and date_time are required.', null, 400);
+        }
+        $msg = 'Add Follow successfully.';
     }
-    $newId = addFollowUp($input);
-    if ($newId <= 0) {
-        apiJson(false, 'Failed to add follow-up. inquiry_id and follow_up_date are required.', null, 400);
-    }
-    // optional next follow-up date on inquiry
-    $next = trim((string) ($input['next_follow_up_date'] ?? ''));
-    if ($next !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $next)) {
-        $conn = getDBConnection();
-        $inqId = (int) ($input['inquiry_id'] ?? 0);
+
+    // Keep inquiry next follow-up date in sync with stored follow-up date
+    if ($followupType === 'inquiry' && $inquiryId > 0 && $fuDate !== '') {
         $conn->query(
-            "UPDATE inquiries SET follow_up_date = '" . $conn->real_escape_string($next) . "' WHERE id = " . $inqId
+            "UPDATE inquiries SET follow_up_date = '" . $conn->real_escape_string($fuDate) . "'"
+            . ($statusId > 0 ? ', follow_up_status_id = ' . (int) $statusId : '')
+            . ' WHERE id = ' . (int) $inquiryId
         );
     }
-    apiJson(true, 'Follow-up added successfully.', ['id' => $newId]);
+
+    $res = $conn->query(
+        "SELECT f.*,
+                COALESCE(NULLIF(f.follow_up_through, ''), ft.name, '') AS through_name
+         FROM inquiry_follow_ups f
+         LEFT JOIN master_follow_up_through ft ON ft.id = f.follow_up_through_id
+         WHERE f.id = " . (int) $savedId . ' LIMIT 1'
+    );
+    $row = ($res && ($r = $res->fetch_assoc())) ? $r : [];
+    if ($row === []) {
+        $row = [
+            'id' => $savedId,
+            'inquiry_id' => $inquiryId,
+            'customer_id' => $customerId,
+            'followup_type' => $followupType,
+            'follow_up_date' => $fuDate,
+            'follow_up_time' => $fuTime,
+            'follow_up_reason_id' => $reasonId,
+            'follow_up_status_id' => $statusId,
+            'follow_up_through' => $throughName,
+            'follow_up_details' => $details,
+            'platform' => $platform,
+            'created_by' => (int) ($auth['id'] ?? 0),
+            'created_at' => date('Y-m-d H:i:s'),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ];
+    }
+    if (!isset($row['platform']) || trim((string) $row['platform']) === '') {
+        $row['platform'] = $platform;
+    }
+
+    apiJson(true, $msg, apiMobileFollowUpOceanPayload($row, $auth, $platform));
+}
+
+function apiMobileFollowUpResponsePayload(array $row, array $auth, $platformFallback = 'web')
+{
+    $typeNorm = strtolower(trim((string) ($row['followup_type'] ?? 'inquiry')));
+    $isCustomer = ($typeNorm === 'customer');
+    $inqId = (int) ($row['inquiry_id'] ?? 0);
+    $custId = (int) ($row['customer_id'] ?? 0);
+    $fuDate = trim((string) ($row['follow_up_date'] ?? ''));
+    $fuTime = trim((string) ($row['follow_up_time'] ?? ''));
+    $dateTime = $fuDate;
+    if ($fuDate !== '') {
+        if ($fuTime !== '' && preg_match('/^\d{2}:\d{2}/', $fuTime)) {
+            $dateTime = $fuDate . ' ' . (strlen($fuTime) === 5 ? $fuTime . ':00' : $fuTime);
+        } else {
+            $dateTime = $fuDate . ' 00:00:00';
+        }
+    }
+    $reasonId = (int) ($row['follow_up_reason_id'] ?? 0);
+    $statusId = (int) ($row['follow_up_status_id'] ?? 0);
+    $through = trim((string) ($row['through_name'] ?? ($row['follow_up_through'] ?? '')));
+    $platform = function_exists('normalizeApiPlatform')
+        ? normalizeApiPlatform($row['platform'] ?? $platformFallback)
+        : (string) ($row['platform'] ?? $platformFallback);
+    $createdBy = (int) ($row['created_by'] ?? 0);
+    $updatedBy = (int) ($row['updated_by'] ?? ($auth['id'] ?? 0));
+    $deletedBy = (int) ($row['deleted_by'] ?? 0);
+    $createdType = (function_exists('isAdmin') && isAdmin()) ? 'Admin' : 'Team';
+    $respAt = trim((string) ($row['response_at'] ?? ''));
+    $respDetails = (string) ($row['response'] ?? '');
+    $fuAction = (string) ($row['follow_up_action'] ?? '');
+
+    return [
+        'id'                 => (int) ($row['id'] ?? 0),
+        'inquiry_id'         => $inqId > 0 ? (string) $inqId : null,
+        'quotation_id'       => null,
+        'customer_id'        => $custId > 0 ? (string) $custId : null,
+        'assign_to_id'       => null,
+        'date_time'          => $dateTime,
+        'reason_id'          => $reasonId > 0 ? (string) $reasonId : '',
+        'details'            => (string) ($row['follow_up_details'] ?? ($row['notes'] ?? '')),
+        'through'            => $through,
+        'status_id'          => $statusId > 0 ? (string) $statusId : '',
+        'response_details'   => $respDetails,
+        'response_date_time' => $respAt,
+        'followup_action'    => $fuAction,
+        'platform'           => $platform,
+        'notified_at_15'     => 0,
+        'notified_at_10'     => 0,
+        'notified_at_5'      => 0,
+        'created_type'       => $createdType,
+        'created_by'         => $createdBy > 0 ? (string) $createdBy : '',
+        'updated_by'         => $updatedBy > 0 ? $updatedBy : null,
+        'deleted_by'         => $deletedBy > 0 ? $deletedBy : null,
+        'created_at'         => apiMobileFollowUpIso($row['created_at'] ?? ''),
+        'updated_at'         => apiMobileFollowUpIso($row['updated_at'] ?? ''),
+        'deleted_at'         => !empty($row['deleted_at']) ? apiMobileFollowUpIso($row['deleted_at']) : null,
+        'followup_type'      => $isCustomer ? 'customers' : 'inquiries',
+    ];
 }
 
 function apiMobileFollowUpResponseAdd(array $input)
@@ -1569,40 +2058,101 @@ function apiMobileFollowUpResponseAdd(array $input)
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'follow_ups', 'update', 'inquiry', 'edit');
     require_once __DIR__ . '/followup_helper.php';
-    $followUpId = (int) ($input['follow_up_id'] ?? $input['id'] ?? 0);
-    if ($followUpId <= 0) {
-        apiJson(false, 'follow_up_id is required.', null, 422);
+    if (!function_exists('normalizeApiPlatform')) {
+        require_once __DIR__ . '/dbsync.php';
     }
+
+    // Ocean: edit_id = follow-up id
+    $followUpId = (int) ($input['edit_id'] ?? ($input['follow_up_id'] ?? ($input['id'] ?? 0)));
+    if ($followUpId <= 0) {
+        apiJson(false, 'edit_id is required.', null, 422);
+    }
+
     $conn = getDBConnection();
     $res = $conn->query("SELECT * FROM inquiry_follow_ups WHERE id = {$followUpId} AND status = 'active' LIMIT 1");
     $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
     if (!$row) {
         apiJson(false, 'Follow-up not found.', null, 404);
     }
-    $response = trim((string) ($input['response'] ?? $input['remarks'] ?? ''));
-    $statusId = (int) ($input['follow_up_status_id'] ?? 0);
-    $next = trim((string) ($input['next_follow_up_date'] ?? ''));
-    $notes = trim((string) ($row['notes'] ?? ''));
-    if ($response !== '') {
-        $notes = trim($notes . ($notes !== '' ? "\\n" : '') . $response);
+
+    $platform = normalizeApiPlatform($input['platform'] ?? 'web');
+    $responseDetails = trim((string) ($input['response_details'] ?? ($input['response'] ?? ($input['remarks'] ?? ''))));
+    $followupAction = trim((string) ($input['followup_action'] ?? ($input['follow_up_action'] ?? '')));
+    $statusId = (int) ($input['status_id'] ?? ($input['follow_up_status_id'] ?? 0));
+    $responseDateTime = trim((string) ($input['response_date_time'] ?? ''));
+
+    if ($responseDetails === '') {
+        apiJson(false, 'response_details is required.', null, 422);
     }
+    if ($followupAction === 'Next Follow-up' && $statusId <= 0) {
+        apiJson(false, 'status_id is required for Next Follow-up.', null, 422);
+    }
+
+    // Parse response_date_time → DATETIME
+    $respAtSql = 'NOW()';
+    if ($responseDateTime !== '') {
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/', $responseDateTime, $m)) {
+            $t = strlen($m[2]) === 5 ? $m[2] . ':00' : $m[2];
+            $respAtSql = "'" . $conn->real_escape_string($m[1] . ' ' . $t) . "'";
+        } elseif (preg_match('/^(\d{4}-\d{2}-\d{2})$/', $responseDateTime, $m)) {
+            $respAtSql = "'" . $conn->real_escape_string($m[1] . ' ' . date('H:i:s')) . "'";
+        }
+    }
+
+    $fuCols = dbTableColumns($conn, 'inquiry_follow_ups');
+    $hasPlatform = in_array('platform', $fuCols, true);
+    $userId = (int) ($auth['id'] ?? 0);
+
     $sets = [
-        "notes = '" . $conn->real_escape_string($notes) . "'",
-        "follow_up_details = '" . $conn->real_escape_string($response !== '' ? $response : (string) ($row['follow_up_details'] ?? '')) . "'",
-        'updated_by = ' . (int) ($auth['id'] ?? 0),
+        "response = '" . $conn->real_escape_string($responseDetails) . "'",
+        "follow_up_action = '" . $conn->real_escape_string($followupAction) . "'",
+        'response_at = ' . $respAtSql,
+        'response_by = ' . $userId,
+        'updated_by = ' . $userId,
     ];
     if ($statusId > 0) {
         $sets[] = 'follow_up_status_id = ' . $statusId;
     }
-    $conn->query('UPDATE inquiry_follow_ups SET ' . implode(', ', $sets) . ' WHERE id = ' . $followUpId);
-    if ($next !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $next)) {
-        $inqSets = ["follow_up_date = '" . $conn->real_escape_string($next) . "'"];
-        if ($statusId > 0) {
-            $inqSets[] = 'follow_up_status_id = ' . $statusId;
-        }
-        $conn->query('UPDATE inquiries SET ' . implode(', ', $inqSets) . ' WHERE id = ' . (int) $row['inquiry_id']);
+    if ($hasPlatform) {
+        $sets[] = "platform = '" . $conn->real_escape_string($platform) . "'";
     }
-    apiJson(true, 'Follow-up response saved successfully.', ['id' => $followUpId]);
+
+    $ok = $conn->query('UPDATE inquiry_follow_ups SET ' . implode(', ', $sets) . ' WHERE id = ' . $followUpId);
+    if (!$ok) {
+        apiJson(false, 'Update failed.', null, 400);
+    }
+
+    $inqId = (int) ($row['inquiry_id'] ?? 0);
+    if ($inqId > 0 && $statusId > 0) {
+        $conn->query(
+            'UPDATE inquiries SET follow_up_status_id = ' . $statusId
+            . ', updated_by = ' . $userId
+            . ' WHERE id = ' . $inqId
+        );
+    }
+
+    $fresh = $conn->query(
+        "SELECT f.*,
+                COALESCE(NULLIF(f.follow_up_through, ''), ft.name, '') AS through_name
+         FROM inquiry_follow_ups f
+         LEFT JOIN master_follow_up_through ft ON ft.id = f.follow_up_through_id
+         WHERE f.id = " . (int) $followUpId . ' LIMIT 1'
+    );
+    $outRow = ($fresh && ($fr = $fresh->fetch_assoc())) ? $fr : $row;
+    if (!isset($outRow['platform']) || trim((string) $outRow['platform']) === '') {
+        $outRow['platform'] = $platform;
+    }
+    if (empty($outRow['response'])) {
+        $outRow['response'] = $responseDetails;
+    }
+    if (empty($outRow['follow_up_action'])) {
+        $outRow['follow_up_action'] = $followupAction;
+    }
+    if (empty($outRow['response_at']) && $responseDateTime !== '') {
+        $outRow['response_at'] = $responseDateTime;
+    }
+
+    apiJson(true, 'Update Follow successfully.', apiMobileFollowUpResponsePayload($outRow, $auth, $platform));
 }
 
 function apiMobileFollowUpUpdateStatus(array $input)

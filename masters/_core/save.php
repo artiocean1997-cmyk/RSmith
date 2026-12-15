@@ -108,14 +108,19 @@ foreach ($master['fields'] as $field) {
         }
         die(htmlspecialchars($error));
     }
-    $dirRel = function_exists('crmModuleUploadRel') ? crmModuleUploadRel('products') : 'uploads/products';
+    $uploadMod = preg_replace('/[^a-z0-9_]/', '', strtolower((string) ($master['upload_module'] ?? ($master['key'] ?? 'products'))));
+    if ($uploadMod === '') {
+        $uploadMod = 'products';
+    }
+    $dirRel = function_exists('crmModuleUploadRel') ? crmModuleUploadRel($uploadMod) : ('uploads/' . $uploadMod);
     $dirAbs = function_exists('crmModuleUploadDir')
-        ? rtrim(crmModuleUploadDir('products'), '/\\')
+        ? rtrim(crmModuleUploadDir($uploadMod), '/\\')
         : (__DIR__ . '/../../' . $dirRel);
     if (!is_dir($dirAbs)) {
         @mkdir($dirAbs, 0775, true);
     }
-    $baseName = 'prod_' . date('YmdHis') . '_' . bin2hex(random_bytes(4));
+    $prefix = substr($uploadMod, 0, 12);
+    $baseName = $prefix . '_' . date('YmdHis') . '_' . bin2hex(random_bytes(4));
     $savedExt = crmSaveUploadedFileAsWebp((string) $file['tmp_name'], $dirAbs . '/' . $baseName, $ext);
     if ($savedExt === false) {
         $error = 'Could not save attachment.';
@@ -127,9 +132,10 @@ foreach ($master['fields'] as $field) {
     if ($id > 0) {
         $connTmp = function_exists('getDBConnection') ? getDBConnection() : null;
         if ($connTmp) {
-            $oldRes = @$connTmp->query("SELECT attachment FROM `{$master['table']}` WHERE id = " . (int) $id . " LIMIT 1");
+            $oldCol = preg_replace('/[^a-z0-9_]/', '', $fname);
+            $oldRes = @$connTmp->query("SELECT `{$oldCol}` FROM `{$master['table']}` WHERE id = " . (int) $id . " LIMIT 1");
             if ($oldRes && ($oldRow = $oldRes->fetch_assoc())) {
-                $oldRel = ltrim(trim((string) ($oldRow['attachment'] ?? '')), '/');
+                $oldRel = ltrim(trim((string) ($oldRow[$oldCol] ?? '')), '/');
                 if ($oldRel !== '' && $oldRel !== ($dirRel . '/' . $baseName . $savedExt)) {
                     $oldAbs = __DIR__ . '/../../' . $oldRel;
                     if (is_file($oldAbs)) {

@@ -303,7 +303,8 @@ function fuListFormatDt($date, $time = '')
                         <th>Followup Status</th>
                         <th>Team Person</th>
                         <th>Customer</th>
-                        <th>Description</th>
+                        <th>Through</th>
+                        <th>Detail</th>
                         <th class="fu-th-dt">Date &amp; Time</th>
                     </tr>
                 </thead>
@@ -431,13 +432,13 @@ function fuListFormatDt($date, $time = '')
                                 </a>
                             <?php endif; ?>
                         </td>
-                        <td class="fu-desc-cell">
-                            <?php if ($through !== ''): ?>
-                                <div class="fu-desc-by">By: <?php echo htmlspecialchars($through); ?></div>
-                            <?php endif; ?>
+                        <td class="fu-through-cell">
+                            <?php echo htmlspecialchars($through !== '' ? $through : '—'); ?>
+                        </td>
+                        <td class="fu-detail-cell">
                             <?php if ($detShow !== ''): ?>
                                 <div class="fu-desc-note"><?php echo htmlspecialchars(mb_substr($detShow, 0, 160)); ?></div>
-                            <?php elseif ($through === ''): ?>
+                            <?php else: ?>
                                 <span class="crm-cell-empty">—</span>
                             <?php endif; ?>
                         </td>
@@ -640,19 +641,20 @@ jQuery(function ($) {
             order: [],
             columns: [
                 { width: '7%' },
-                { width: '20%' },
-                { width: '10%' },
-                { width: '10%' },
+                { width: '18%' },
                 { width: '9%' },
-                { width: '16%' },
+                { width: '9%' },
+                { width: '9%' },
+                { width: '14%' },
+                { width: '8%' },
                 { width: '12%' },
-                { width: '16%' }
+                { width: '14%' }
             ],
             columnDefs: [
-                { orderable: false, targets: [0, 1, 6] },
+                { orderable: false, targets: [0, 1, 6, 7] },
                 { className: 'fu-td-type', targets: 0 },
                 { className: 'fu-td-inq', targets: 1 },
-                { className: 'fu-td-dt', targets: 7 }
+                { className: 'fu-td-dt', targets: 8 }
             ],
             language: {
                 search: '', searchPlaceholder: 'Search...',

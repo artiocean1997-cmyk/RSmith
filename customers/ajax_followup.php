@@ -82,7 +82,7 @@ if ($action === 'list') {
         $html = '<p class="crm-view-empty">No follow-ups yet.</p>';
     } else {
         $html .= '<div class="table-wrap fu-list-wrap"><table class="data-table fu-list-table">';
-        $html .= '<thead><tr><th>No.</th><th>Response</th><th>Date</th><th>Sales Person</th><th>Through</th><th>Status</th></tr></thead><tbody>';
+        $html .= '<thead><tr><th>No.</th><th>Response</th><th>Date</th><th>Sales Person</th><th>Through</th><th>Detail</th><th>Status</th></tr></thead><tbody>';
         $sr = 0;
         foreach ($rows as $r) {
             $sr++;
@@ -93,6 +93,10 @@ if ($action === 'list') {
             $dateDetails = $fDate . ($fTimeDisplay !== '' ? ' ' . $fTimeDisplay : '');
             $person = trim((string) ($r['created_by_name'] ?? ''));
             $through = trim((string) ($r['through_name'] ?? ''));
+            $detailRaw = trim((string) ($r['follow_up_details'] ?? ''));
+            if ($detailRaw === '') {
+                $detailRaw = trim((string) ($r['notes'] ?? ''));
+            }
             $stId = (int) ($r['follow_up_status_id'] ?? 0);
             $stName = $fuStatuses[$stId] ?? (string) ($r['fu_status_name'] ?? '—');
             $response = trim((string) ($r['response'] ?? ''));
@@ -114,6 +118,7 @@ if ($action === 'list') {
                 . '<td>' . htmlspecialchars($dateDetails) . '</td>'
                 . '<td>' . htmlspecialchars($person !== '' ? $person : '—') . '</td>'
                 . '<td>' . htmlspecialchars($through !== '' ? $through : '—') . '</td>'
+                . '<td>' . ($detailRaw !== '' ? htmlspecialchars($detailRaw) : '<span class="crm-cell-empty">—</span>') . '</td>'
                 . '<td>' . htmlspecialchars($stName !== '' ? $stName : '—') . '</td>'
                 . '</tr>';
         }

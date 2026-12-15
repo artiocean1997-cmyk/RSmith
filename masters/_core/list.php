@@ -88,8 +88,8 @@ foreach (getActiveMasterRows('products', 'name ASC') as $r) {
 ?>
 <main class="dashboard-main">
     <div class="page-toolbar flex-between">
-        <a href="<?php echo htmlspecialchars($mastersHubUrl); ?>" class="back-link">
-            <i class="fa-solid fa-arrow-left"></i> Back to Masters
+        <a href="<?php echo htmlspecialchars($masterBackUrl); ?>" class="back-link">
+            <i class="fa-solid fa-arrow-left"></i> <?php echo htmlspecialchars($masterBackLabel); ?>
         </a>
         <div class="toolbar-actions crm-list-tools">
             <button type="button" class="crm-tool-btn" id="masterFilterToggle" title="Filters" aria-expanded="false" aria-controls="masterFilterCard">
@@ -231,6 +231,7 @@ foreach (getActiveMasterRows('products', 'name ASC') as $r) {
     window.MASTER_CAN_DELETE = <?php echo !empty($canMasterDelete) ? 'true' : 'false'; ?>;
     window.MASTER_KEY = <?php echo json_encode((string) ($master['key'] ?? '')); ?>;
     window.MASTER_SORTABLE = <?php echo !empty($master['sortable']) && !empty($canMasterEdit) ? 'true' : 'false'; ?>;
+    window.MASTER_SORTABLE_CLIENT = <?php echo !empty($master['sortable']) && !empty($master['sortable_client']) ? 'true' : 'false'; ?>;
     window.MASTER_REORDER_URL = <?php echo json_encode(app_url('masters/ajax_reorder.php')); ?>;
     window.MASTER_STATUS_URL = <?php echo json_encode(app_url('masters/ajax_status.php?key=' . rawurlencode((string) ($master['key'] ?? '')))); ?>;
 </script>

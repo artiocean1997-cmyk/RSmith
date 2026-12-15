@@ -149,10 +149,11 @@
     });
 
     var isSortable = !!window.MASTER_SORTABLE;
+    var sortableClient = isSortable && !!window.MASTER_SORTABLE_CLIENT;
     var masterSortable = null;
     var reorderBusy = false;
-    // All masters use server-side paging (large city/area tables + consistent UX)
-    var useServerSide = true;
+    // Large masters: server-side paging. Small sortable masters (expo category/slider): client-side for drag-reorder.
+    var useServerSide = !sortableClient;
     readFilters();
 
     var $table = jQuery('#mastersTable');
@@ -163,7 +164,7 @@
 
     var table = $table.DataTable({
         processing: true,
-        serverSide: true,
+        serverSide: useServerSide,
         autoWidth: true,
         scrollX: false,
         pageLength: isSortable ? 50 : 10,
@@ -187,6 +188,9 @@
                 d.product_id = filterState.product_id || '';
                 d.record_status = filterState.record_status || 'active';
                 d.q = filterState.q || '';
+                if (sortableClient) {
+                    d.client_side = '1';
+                }
             },
             dataSrc: 'data',
             error: function () {
@@ -259,12 +263,14 @@
         // Avoid partial-list reorder corrupting global sort_order
         var blocked = [
             'country_id', 'state_id', 'city_id', 'department_id',
-            'product_category_id', 'product_subcategory_id', 'product_id'
+            'product_category_id', 'product_subcategory_id', 'product_id',
+            'expo_category_id', 'expo_id'
         ];
         for (var i = 0; i < blocked.length; i++) {
             if ((filterState[blocked[i]] || '') !== '') return false;
         }
         if ((jQuery('#flt_category_id').val() || '') !== '') return false;
+        if ((jQuery('#flt_expo_category_id').val() || '') !== '') return false;
         return true;
     }
 

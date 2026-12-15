@@ -1,6 +1,6 @@
 <?php
 /**
- * Third Party Integrations hub — IndiaMart / TradeIndia / Facebook
+ * Third Party Integrations hub — IndiaMart / TradeIndia
  */
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../includes/auth.php';
@@ -42,7 +42,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div>
                     <h1>Third Party Integrations</h1>
-                    <p>Connect IndiaMart, TradeIndia and Facebook — leads become inquiries with source tag</p>
+                    <p>Connect IndiaMart and TradeIndia — leads become inquiries with source tag</p>
                 </div>
             </div>
         </div>
@@ -62,23 +62,17 @@ require_once __DIR__ . '/../includes/header.php';
                         <h3><?php echo htmlspecialchars($meta['label']); ?></h3>
                         <p><?php echo htmlspecialchars($meta['blurb']); ?></p>
                         <div class="tp-meta">
-                            <?php if (!empty($meta['coming_soon'])): ?>
-                                <span class="tp-badge is-soon">Coming Soon</span>
-                            <?php else: ?>
-                                <span class="tp-badge <?php echo $on ? 'is-on' : 'is-off'; ?>">
-                                    <?php echo $on ? 'Enabled' : 'Disabled'; ?>
-                                </span>
-                                <span class="tp-badge <?php echo $auto ? 'is-on' : 'is-off'; ?>">
-                                    Auto <?php echo $auto ? 'ON' : 'OFF'; ?>
-                                </span>
-                                <span class="tp-mode"><?php echo strtoupper($meta['mode']); ?></span>
-                            <?php endif; ?>
+                            <span class="tp-badge <?php echo $on ? 'is-on' : 'is-off'; ?>">
+                                <?php echo $on ? 'Enabled' : 'Disabled'; ?>
+                            </span>
+                            <span class="tp-badge <?php echo $auto ? 'is-on' : 'is-off'; ?>">
+                                Auto <?php echo $auto ? 'ON' : 'OFF'; ?>
+                            </span>
+                            <span class="tp-mode"><?php echo strtoupper($meta['mode']); ?></span>
                         </div>
-                        <?php if (empty($meta['coming_soon'])): ?>
                         <div class="tp-last">
                             Last sync: <?php echo $last !== '' ? htmlspecialchars($last) : 'Never'; ?>
                         </div>
-                        <?php endif; ?>
                     </div>
                     <i class="fa-solid fa-chevron-right tp-arrow"></i>
                 </a>

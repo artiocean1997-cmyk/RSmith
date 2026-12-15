@@ -886,6 +886,12 @@ function apiLoginDataPayload(array $user, $apiRole, $roleName, $token, array $in
  */
 function apiNormalizeInquiryInput(array $input)
 {
+    if (!isset($input['phone']) && isset($input['mobileNo'])) {
+        $input['phone'] = $input['mobileNo'];
+    }
+    if (!isset($input['whatsapp']) && isset($input['whatsappNo'])) {
+        $input['whatsapp'] = $input['whatsappNo'];
+    }
     if (isset($input['products']) && is_string($input['products'])) {
         $decodedProducts = json_decode($input['products'], true);
         if (is_array($decodedProducts)) {
@@ -933,7 +939,9 @@ function apiInquiryPayload($inquiryId)
         'email'               => (string) ($row['email'] ?? ''),
         'website'             => (string) ($row['website'] ?? ''),
         'phone'               => (string) ($row['phone'] ?? ''),
+        'mobileNo'            => (string) ($row['phone'] ?? ''),
         'whatsapp'            => (string) ($row['whatsapp'] ?? ''),
+        'whatsappNo'          => (string) ($row['whatsapp'] ?? ''),
         'country_id'          => (int) ($row['country_id'] ?? 0),
         'state_id'            => (int) ($row['state_id'] ?? 0),
         'city_id'             => (int) ($row['city_id'] ?? 0),

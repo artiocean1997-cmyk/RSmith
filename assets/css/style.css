@@ -18052,6 +18052,21 @@ body.quo-print-page .quo-footer { display: none; }
     min-width: 120px;
 }
 .tp-submit-btn:hover { background: #16a34a; }
+.tp-sync-btn {
+    appearance: none;
+    border: 1px solid #0e7490;
+    background: #ecfeff;
+    color: #0e7490;
+    font-weight: 700;
+    font-size: 14px;
+    padding: 10px 22px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.tp-sync-btn:hover { background: #cffafe; }
 .tp-coming-soon {
     text-align: center;
     padding: 36px 20px 28px;
@@ -18225,7 +18240,10 @@ body.quo-print-page .quo-footer { display: none; }
 .fu-board-table .fu-col-badge { width: 10% !important; min-width: 100px; max-width: 130px; white-space: nowrap !important; }
 .fu-board-table .fu-col-team { width: 9% !important; min-width: 90px; max-width: 120px; font-weight: 600; color: #334155; word-break: break-word; }
 .fu-board-table .fu-cust-cell { width: 18% !important; min-width: 160px; }
-.fu-board-table .fu-desc-cell { width: 14% !important; min-width: 130px; }
+.fu-board-table .fu-through-cell { width: 8% !important; min-width: 72px; max-width: 100px; white-space: nowrap; font-weight: 600; color: #334155; }
+.fu-board-table .fu-detail-cell,
+.fu-board-table .fu-desc-cell { width: 12% !important; min-width: 120px; }
+.fu-list-table .fu-col-detail { max-width: 240px; word-break: break-word; }
 .fu-board-table .fu-th-dt,
 .fu-board-table .fu-td-dt,
 .fu-board-table .fu-dt-cell { width: 17% !important; min-width: 175px; }

@@ -271,8 +271,9 @@ if (!function_exists('masterFieldValue')) {
                                 <input type="<?php echo htmlspecialchars($field['type']); ?>"
                                        id="fld_<?php echo htmlspecialchars($field['name']); ?>"
                                        name="<?php echo htmlspecialchars($field['name']); ?>"
-                                       class="form-control"
+                                       class="form-control<?php echo (($field['validate'] ?? '') === 'url') ? ' js-master-url' : ''; ?>"
                                        <?php echo $req; ?>
+                                       <?php if (($field['validate'] ?? '') === 'url'): ?>data-validate="url" data-url-label="<?php echo htmlspecialchars((string) ($field['label'] ?? 'URL')); ?>"<?php endif; ?>
                                        <?php if (!empty($field['placeholder'])): ?>placeholder="<?php echo htmlspecialchars($field['placeholder']); ?>"<?php endif; ?>
                                        <?php if (!empty($field['step'])): ?>step="<?php echo htmlspecialchars($field['step']); ?>"<?php endif; ?>
                                        value="<?php echo htmlspecialchars((string) $val); ?>">

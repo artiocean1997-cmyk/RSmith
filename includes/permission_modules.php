@@ -28,6 +28,12 @@ function getPermissionModules()
         'inquiry_sources' => permModDef('inquiry_sources', 'Source of Inquiry', 'fa-bullhorn', 'Inquiry source master', ['legacy_masters' => true]),
         'follow_up_reasons' => permModDef('follow_up_reasons', 'Follow Up Reason', 'fa-comment-dots', 'Follow-up reason master', ['legacy_masters' => true]),
 
+        // Visitor Book
+        'expo_categories' => permModDef('expo_categories', 'Expo Category', 'fa-tags', 'Expo category master for Visitor Book'),
+        'expo_management' => permModDef('expo_management', 'Expo Management', 'fa-building', 'Expo / event management'),
+        'expo_visitors' => permModDef('expo_visitors', 'Expo Visitor', 'fa-address-book', 'Expo visitor book entries'),
+        'expo_marketing_slider' => permModDef('expo_marketing_slider', 'Expo Marketing Slider', 'fa-images', 'Expo marketing slider banners'),
+
         // Customers
         'customers' => permModDef('customers', 'Customers', 'fa-user', 'Customer directory & contact details'),
         'visits' => permModDef('visits', 'Visits', 'fa-location-dot', 'Customer visits & field activity'),
@@ -91,7 +97,7 @@ function getPermissionModules()
         'branches' => permModDef('branches', 'Branch', 'fa-code-branch', 'Branch master', ['legacy_masters' => true]),
 
         // Integrations
-        'integrations' => permModDef('integrations', 'Integrations', 'fa-plug', 'IndiaMart, TradeIndia, Facebook'),
+        'integrations' => permModDef('integrations', 'Integrations', 'fa-plug', 'IndiaMart, TradeIndia'),
 
         // Administration — Admin login only (not assignable via role matrix)
         'roles' => permModDef('roles', 'Roles & Access', 'fa-user-shield', 'Roles & access matrix', ['admin_only' => true]),
@@ -127,6 +133,14 @@ function getPermissionMenuGroups()
             'modules' => [
                 'inquiry', 'followups',
                 'inquiry_statuses', 'follow_up_statuses', 'inquiry_sources', 'follow_up_reasons',
+            ],
+        ],
+        [
+            'key'     => 'visitor_book',
+            'label'   => 'Visitor Book',
+            'icon'    => 'fa-book-open',
+            'modules' => [
+                'expo_categories', 'expo_management', 'expo_visitors', 'expo_marketing_slider',
             ],
         ],
         [

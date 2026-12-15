@@ -1,6 +1,6 @@
 <?php
 /**
- * Third-party lead integrations — IndiaMart, TradeIndia, Facebook.
+ * Third-party lead integrations — IndiaMart, TradeIndia.
  */
 
 require_once __DIR__ . '/../config/app.php';
@@ -32,17 +32,6 @@ function thirdPartyCatalog(): array
             'source_name' => 'TradeIndia',
             'source_code' => 'tradeindia',
             'blurb' => 'Pull buyer inquiries via TradeIndia My Inquiry API.',
-        ],
-        'facebook' => [
-            'key' => 'facebook',
-            'label' => 'Facebook',
-            'icon' => 'fa-facebook',
-            'color' => '#2563eb',
-            'mode' => 'push',
-            'source_name' => 'Facebook',
-            'source_code' => 'facebook',
-            'blurb' => 'Coming soon — Facebook Lead Ads API integration.',
-            'coming_soon' => true,
         ],
     ];
 }
@@ -482,10 +471,28 @@ function thirdPartyFetchTradeIndia(array $settings, ?int $startTs, ?int $endTs):
         'to_date' => $to,
     ]);
     $resp = thirdPartyHttpGet($url);
+    $httpCode = (int) ($resp['http_code'] ?? 0);
+    $json = is_array($resp['json'] ?? null) ? $resp['json'] : null;
+
+    // Explicit API failure payloads (maintenance / auth / quota)
+    if (is_array($json)) {
+        $apiSuccess = $json['success'] ?? ($json['STATUS'] ?? ($json['status'] ?? null));
+        $apiMsg = trim((string) ($json['message'] ?? ($json['MESSAGE'] ?? ($json['error'] ?? ''))));
+        $failedFlag = ($apiSuccess === false || $apiSuccess === 0 || $apiSuccess === '0'
+            || (is_string($apiSuccess) && strtoupper($apiSuccess) === 'FALSE')
+            || (is_string($apiSuccess) && strtoupper($apiSuccess) === 'ERROR'));
+        if ($failedFlag) {
+            return [
+                'ok' => false,
+                'message' => $apiMsg !== '' ? $apiMsg : 'TradeIndia API returned an error.',
+                'leads' => [],
+            ];
+        }
+    }
+
     $rows = [];
-    if (is_array($resp['json'])) {
+    if (is_array($json)) {
         // Possible shapes: list, {inquiries:[]}, {RESPONSE:[]}
-        $json = $resp['json'];
         if (isset($json[0]) && is_array($json[0])) {
             $rows = $json;
         } elseif (isset($json['inquiries']) && is_array($json['inquiries'])) {
@@ -500,17 +507,26 @@ function thirdPartyFetchTradeIndia(array $settings, ?int $startTs, ?int $endTs):
         if ($raw !== '' && $raw[0] === '<') {
             $xml = @simplexml_load_string($raw);
             if ($xml !== false) {
-                $json = json_decode(json_encode($xml), true);
-                if (isset($json['inquiry']) && is_array($json['inquiry'])) {
-                    $rows = isset($json['inquiry'][0]) ? $json['inquiry'] : [$json['inquiry']];
-                } elseif (is_array($json)) {
-                    $rows = isset($json[0]) ? $json : [$json];
+                $decoded = json_decode(json_encode($xml), true);
+                if (isset($decoded['inquiry']) && is_array($decoded['inquiry'])) {
+                    $rows = isset($decoded['inquiry'][0]) ? $decoded['inquiry'] : [$decoded['inquiry']];
+                } elseif (is_array($decoded)) {
+                    $rows = isset($decoded[0]) ? $decoded : [$decoded];
                 }
             }
         }
     }
-    if ($resp['error'] !== '' && empty($rows)) {
-        return ['ok' => false, 'message' => $resp['error'], 'leads' => []];
+    if (empty($rows)) {
+        if ($resp['error'] !== '') {
+            return ['ok' => false, 'message' => $resp['error'], 'leads' => []];
+        }
+        if ($httpCode >= 400) {
+            $msg = is_array($json) ? trim((string) ($json['message'] ?? ($json['MESSAGE'] ?? ''))) : '';
+            if ($msg === '') {
+                $msg = 'TradeIndia API HTTP ' . $httpCode;
+            }
+            return ['ok' => false, 'message' => $msg, 'leads' => []];
+        }
     }
     $leads = [];
     foreach ($rows as $row) {
@@ -559,81 +575,15 @@ function thirdPartyFetchTradeIndia(array $settings, ?int $startTs, ?int $endTs):
     return ['ok' => true, 'message' => 'OK', 'leads' => $leads];
 }
 
-function thirdPartyFetchFacebookLeads(array $settings): array
-{
-    // Facebook is primarily webhook/push. Optional Graph pull if page token + form ids configured.
-    $extra = thirdPartyParseExtra($settings['extra_config'] ?? '');
-    $token = trim((string) ($settings['access_token'] ?? $extra['page_access_token'] ?? ''));
-    $formIds = trim((string) ($extra['lead_form_ids'] ?? ''));
-    if ($token === '' || $formIds === '') {
-        return [
-            'ok' => true,
-            'message' => 'Facebook uses webhook push. Configure webhook for real-time leads. Optional pull needs page token + lead form ids.',
-            'leads' => [],
-        ];
-    }
-    $leads = [];
-    foreach (preg_split('/[\s,]+/', $formIds) as $formId) {
-        $formId = trim($formId);
-        if ($formId === '') {
-            continue;
-        }
-        $url = 'https://graph.facebook.com/v19.0/' . rawurlencode($formId)
-            . '/leads?limit=50&access_token=' . rawurlencode($token);
-        $resp = thirdPartyHttpGet($url);
-        $data = is_array($resp['json']['data'] ?? null) ? $resp['json']['data'] : [];
-        foreach ($data as $row) {
-            if (!is_array($row)) {
-                continue;
-            }
-            $ext = trim((string) ($row['id'] ?? ''));
-            if ($ext === '') {
-                continue;
-            }
-            $fields = [];
-            foreach (($row['field_data'] ?? []) as $f) {
-                if (!is_array($f)) {
-                    continue;
-                }
-                $n = strtolower((string) ($f['name'] ?? ''));
-                $v = '';
-                if (isset($f['values'][0])) {
-                    $v = (string) $f['values'][0];
-                }
-                $fields[$n] = $v;
-            }
-            $name = $fields['full_name'] ?? $fields['name'] ?? trim(($fields['first_name'] ?? '') . ' ' . ($fields['last_name'] ?? ''));
-            $phone = $fields['phone_number'] ?? $fields['phone'] ?? $fields['mobile'] ?? '';
-            $email = $fields['email'] ?? '';
-            $created = trim((string) ($row['created_time'] ?? ''));
-            $qTs = $created !== '' ? strtotime($created) : false;
-            $leads[] = [
-                'external_id' => $ext,
-                'customer_name' => trim((string) $name) ?: 'Facebook Lead',
-                'company_name' => (string) ($fields['company_name'] ?? $fields['company'] ?? ''),
-                'email' => trim((string) $email),
-                'phone' => (string) $phone,
-                'address' => (string) ($fields['city'] ?? ''),
-                'requirement_details' => "Imported from Facebook Lead Ads (ID: {$ext})",
-                'inquiry_date' => $qTs ? date('Y-m-d', $qTs) : date('Y-m-d'),
-                'query_time' => $qTs ? date('Y-m-d H:i:s', $qTs) : '',
-                'query_type' => 'lead_ad',
-                'raw' => $row,
-            ];
-        }
-    }
-    return ['ok' => true, 'message' => 'OK', 'leads' => $leads];
-}
-
 /**
- * @param array $opts force?, from_webhook?
+ * @param array $opts force?
  */
 function thirdPartyRunImport(string $platform, array $opts = []): array
 {
     $conn = getDBConnection();
     syncDatabase($conn, false);
     $runId = thirdPartyNewRunId();
-    $trigger = !empty($opts['force']) ? 'manual' : (!empty($opts['from_webhook']) ? 'webhook' : 'cron');
+    $trigger = !empty($opts['force']) ? 'manual' : 'cron';
 
     if (!thirdPartyIsValid($platform)) {
         thirdPartyLog($platform, 'validate', 'Unknown platform.', 'error', [], $runId, $conn);
@@ -671,14 +621,14 @@ function thirdPartyRunImport(string $platform, array $opts = []): array
         thirdPartyLog($platform, 'validate', $msg, 'warning', [], $runId, $conn);
         return ['ok' => false, 'message' => $msg, 'imported' => 0, 'skipped' => 0, 'run_id' => $runId];
     }
-    if (!$force && !$autoImport && ($platform !== 'facebook' || empty($opts['from_webhook']))) {
+    if (!$force && !$autoImport) {
         $msg = 'Auto import is off.';
         thirdPartyLog($platform, 'validate', $msg, 'warning', [], $runId, $conn);
         return ['ok' => false, 'message' => $msg, 'imported' => 0, 'skipped' => 0, 'run_id' => $runId];
     }
 
     $lastAt = trim((string) ($settings['last_imported_at'] ?? ''));
-    if (!$force && empty($opts['from_webhook']) && $lastAt !== '') {
+    if (!$force && $lastAt !== '') {
         $lastTs = strtotime($lastAt);
         if ($lastTs !== false && ((time() - $lastTs) / 60) < $interval) {
             $wait = max(1, (int) ceil($interval - ((time() - $lastTs) / 60)));
@@ -723,7 +673,7 @@ function thirdPartyRunImport(string $platform, array $opts = []): array
     } elseif ($platform === 'tradeindia') {
         $fetch = thirdPartyFetchTradeIndia($settings, $startTs, $endTs);
     } else {
-        $fetch = thirdPartyFetchFacebookLeads($settings);
+        return ['ok' => false, 'message' => 'Unknown platform.', 'imported' => 0, 'skipped' => 0, 'run_id' => $runId];
     }
 
     if (empty($fetch['ok'])) {
@@ -824,102 +774,4 @@ function thirdPartyRunAllEnabled(array $opts = []): array
         'results' => $results,
         'run_id' => $batchId,
     ];
-}
-
-/**
- * Import a single Facebook leadgen id via Graph API (webhook).
- */
-function thirdPartyImportFacebookLeadgen(string $leadgenId, mysqli $conn = null, string $runId = ''): array
-{
-    if ($conn === null) {
-        $conn = getDBConnection();
-    }
-    if ($runId === '') {
-        $runId = thirdPartyNewRunId();
-    }
-    $settings = thirdPartyGetSettings('facebook', $conn);
-    if (empty($settings['is_enabled'])) {
-        thirdPartyLog('facebook', 'webhook_validate', 'Facebook integration disabled.', 'warning', [], $runId, $conn);
-        return ['ok' => false, 'message' => 'Facebook integration disabled.', 'run_id' => $runId];
-    }
-    $extra = thirdPartyParseExtra($settings['extra_config'] ?? '');
-    $token = trim((string) ($settings['access_token'] ?? $extra['page_access_token'] ?? ''));
-    if ($token === '') {
-        thirdPartyLog('facebook', 'webhook_validate', 'Page access token missing.', 'error', [], $runId, $conn);
-        return ['ok' => false, 'message' => 'Facebook page access token missing.', 'run_id' => $runId];
-    }
-    $leadgenId = trim($leadgenId);
-    if ($leadgenId === '') {
-        thirdPartyLog('facebook', 'webhook_validate', 'Empty leadgen id.', 'error', [], $runId, $conn);
-        return ['ok' => false, 'message' => 'Empty leadgen id.', 'run_id' => $runId];
-    }
-    if (thirdPartyAlreadyImported($conn, 'facebook', $leadgenId)) {
-        thirdPartyLog('facebook', 'webhook_skip', 'Duplicate Facebook lead.', 'info', [
-            'external_id' => $leadgenId,
-        ], $runId, $conn);
-        return ['ok' => true, 'skipped' => true, 'message' => 'Duplicate lead.', 'run_id' => $runId];
-    }
-
-    thirdPartyLog('facebook', 'webhook_fetch', 'Fetching lead from Graph API.', 'info', [
-        'external_id' => $leadgenId,
-    ], $runId, $conn);
-
-    $url = 'https://graph.facebook.com/v19.0/' . rawurlencode($leadgenId)
-        . '?access_token=' . rawurlencode($token);
-    $resp = thirdPartyHttpGet($url);
-    $row = $resp['json'];
-    if (!is_array($row) || empty($row['id'])) {
-        $msg = $resp['error'] ?: 'Could not fetch Facebook lead.';
-        thirdPartyLog('facebook', 'webhook_fetch_fail', $msg, 'error', [
-            'external_id' => $leadgenId,
-        ], $runId, $conn);
-        return ['ok' => false, 'message' => $msg, 'run_id' => $runId];
-    }
-    $fields = [];
-    foreach (($row['field_data'] ?? []) as $f) {
-        if (!is_array($f)) {
-            continue;
-        }
-        $n = strtolower((string) ($f['name'] ?? ''));
-        $v = isset($f['values'][0]) ? (string) $f['values'][0] : '';
-        $fields[$n] = $v;
-    }
-    $name = $fields['full_name'] ?? $fields['name'] ?? trim(($fields['first_name'] ?? '') . ' ' . ($fields['last_name'] ?? ''));
-    $phone = $fields['phone_number'] ?? $fields['phone'] ?? $fields['mobile'] ?? '';
-    $email = $fields['email'] ?? '';
-    $created = trim((string) ($row['created_time'] ?? ''));
-    $qTs = $created !== '' ? strtotime($created) : false;
-    $lead = [
-        'external_id' => (string) $row['id'],
-        'customer_name' => trim((string) $name) ?: 'Facebook Lead',
-        'company_name' => (string) ($fields['company_name'] ?? $fields['company'] ?? ''),
-        'email' => trim((string) $email),
-        'phone' => (string) $phone,
-        'address' => (string) ($fields['city'] ?? ''),
-        'requirement_details' => 'Imported from Facebook Lead Ads (ID: ' . $row['id'] . ')',
-        'inquiry_date' => $qTs ? date('Y-m-d', $qTs) : date('Y-m-d'),
-        'query_time' => $qTs ? date('Y-m-d H:i:s', $qTs) : '',
-        'query_type' => 'lead_ad',
-        'raw' => $row,
-    ];
-    $r = thirdPartyCreateInquiryFromLead('facebook', $lead, $conn);
-    if (!empty($r['ok']) && empty($r['skipped'])) {
-        thirdPartySetLastImport($conn, 'facebook', null);
-        thirdPartyLog('facebook', 'webhook_import', 'Inquiry created from webhook.', 'success', [
-            'external_id' => $leadgenId,
-            'inquiry_id' => (int) ($r['inquiry_id'] ?? 0),
-            'inquiry_no' => (string) ($r['inquiry_no'] ?? ''),
-        ], $runId, $conn);
-    } elseif (!empty($r['skipped'])) {
-        thirdPartyLog('facebook', 'webhook_skip', 'Lead skipped after fetch.', 'info', [
-            'external_id' => $leadgenId,
-            'reason' => (string) ($r['reason'] ?? ''),
-        ], $runId, $conn);
-    } else {
-        thirdPartyLog('facebook', 'webhook_import_fail', (string) ($r['reason'] ?? $r['message'] ?? 'Import failed'), 'error', [
-            'external_id' => $leadgenId,
-        ], $runId, $conn);
-    }
-    $r['run_id'] = $runId;
-    return $r;
 }

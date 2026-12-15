@@ -27,6 +27,25 @@ $canEdit = isAdmin() || canAccess('integrations', 'edit');
 $toastMsg = '';
 $toastType = 'success';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['sync_now'])) {
+    if (!$canEdit) {
+        $toastMsg = 'You do not have permission to sync integrations.';
+        $toastType = 'error';
+    } else {
+        $sync = thirdPartyRunImport($platform, ['force' => true, 'trigger' => 'ui']);
+        $imported = (int) ($sync['imported'] ?? 0);
+        $skipped = (int) ($sync['skipped'] ?? 0);
+        $fetched = (int) ($sync['fetched'] ?? 0);
+        if (!empty($sync['ok'])) {
+            $toastMsg = $meta['label'] . " sync done — fetched {$fetched}, imported {$imported}, skipped {$skipped}.";
+            $toastType = 'success';
+        } else {
+            $toastMsg = (string) ($sync['message'] ?? ($meta['label'] . ' sync failed.'));
+            $toastType = 'error';
+        }
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['save_integration'])) {
     if (!$canEdit) {
         $toastMsg = 'You do not have permission to edit integrations.';
@@ -51,18 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['save_integration']))
             $extra['profile_id'] = trim((string) ($_POST['profile_id'] ?? ''));
         }
 
-        if ($platform === 'facebook') {
-            // Keep existing tokens; Submit enables sync. OAuth button only marks connect intent.
-            if (trim((string) ($extra['verify_token'] ?? '')) === '') {
-                $extra['verify_token'] = thirdPartyRandomToken();
-            }
-            if (!empty($_POST['page_access_token'])) {
-                $extra['page_access_token'] = trim((string) $_POST['page_access_token']);
-            }
-            $accessToken = $conn->real_escape_string((string) ($extra['page_access_token'] ?? ''));
-        }
-
-        // Mockup has no checkboxes — Submit turns integration ON
+        // Submit turns integration ON
         $isEnabled = 1;
         $autoImport = 1;
 
@@ -112,9 +120,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div>
                     <h1><?php echo htmlspecialchars($meta['label']); ?> Integration</h1>
-                    <p><?php echo !empty($meta['coming_soon'])
-                        ? 'Facebook API integration is coming soon.'
-                        : ('Configure API details — leads import into Inquiry with source = ' . htmlspecialchars($meta['label'])); ?></p>
+                    <p>Configure API details — leads import into Inquiry with source = <?php echo htmlspecialchars($meta['label']); ?></p>
                 </div>
             </div>
         </div>
@@ -190,43 +196,44 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
                     </div>
                 </div>
-
-            <?php else: ?>
-                <div class="tp-coming-soon">
-                    <div class="tp-coming-icon">
-                        <i class="fa-brands fa-facebook-f"></i>
-                    </div>
-                    <h2>Coming Soon</h2>
-                    <p>Facebook Lead Ads API integration will be available soon. Please check back later.</p>
-                    <a href="<?php echo app_url('integrations/index.php'); ?>" class="btn-secondary">
-                        <i class="fa-solid fa-arrow-left"></i> Back to Integrations
-                    </a>
-                </div>
             <?php endif; ?>
 
-            <?php if ($platform !== 'facebook' && $canEdit): ?>
+            <?php if ($canEdit): ?>
             <div class="tp-submit-wrap">
                 <button type="submit" class="tp-submit-btn">Submit</button>
             </div>
             <?php endif; ?>
+        </form>
 
-            <?php if ($platform !== 'facebook' && (!empty($settings['last_imported_at']) || !empty($settings['last_error']))): ?>
-            <div class="form-group mt-12">
-                <?php if (!empty($settings['last_imported_at'])): ?>
-                <div class="tp-info">
-                    <i class="fa-solid fa-clock"></i>
-                    Last sync: <strong><?php echo htmlspecialchars((string) $settings['last_imported_at']); ?></strong>
-                </div>
-                <?php endif; ?>
-                <?php if (!empty($settings['last_error'])): ?>
-                <div class="tp-err mt-8">
-                    <i class="fa-solid fa-triangle-exclamation"></i>
-                    <?php echo htmlspecialchars((string) $settings['last_error']); ?>
-                </div>
-                <?php endif; ?>
+        <?php if ($canEdit): ?>
+        <form method="POST" class="tp-sync-form" style="margin-top:14px;"
+              onsubmit="return confirm('Fetch latest <?php echo htmlspecialchars($meta['label']); ?> inquiries into CRM now?');">
+            <input type="hidden" name="sync_now" value="1">
+            <input type="hidden" name="platform" value="<?php echo htmlspecialchars($platform); ?>">
+            <div class="tp-submit-wrap">
+                <button type="submit" class="tp-sync-btn">
+                    <i class="fa-solid fa-rotate"></i> Sync Now
+                </button>
+            </div>
+        </form>
+        <?php endif; ?>
+
+        <?php if (!empty($settings['last_imported_at']) || !empty($settings['last_error'])): ?>
+        <div class="form-group mt-12">
+            <?php if (!empty($settings['last_imported_at'])): ?>
+            <div class="tp-info">
+                <i class="fa-solid fa-clock"></i>
+                Last sync: <strong><?php echo htmlspecialchars((string) $settings['last_imported_at']); ?></strong>
             </div>
             <?php endif; ?>
-        </form>
+            <?php if (!empty($settings['last_error'])): ?>
+            <div class="tp-err mt-8">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <?php echo htmlspecialchars((string) $settings['last_error']); ?>
+            </div>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
     </div>
 </main>
 <?php if ($toastMsg !== ''): ?>

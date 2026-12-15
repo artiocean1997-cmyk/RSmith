@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 91; // attendance multiple punch sessions
+    return 93; // expo management image + url
 }
 
 /**
@@ -1381,6 +1381,66 @@ function getDbSchemaSql()
                 INDEX idx_complain_types_sort (sort_order)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
+        'master_expo_categories' =>
+            "CREATE TABLE IF NOT EXISTS master_expo_categories (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(150) NOT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_expo_categories_status (status),
+                INDEX idx_expo_categories_sort (sort_order)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'master_expo_management' =>
+            "CREATE TABLE IF NOT EXISTS master_expo_management (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(200) NOT NULL,
+                expo_category_id INT NOT NULL DEFAULT 0,
+                start_date DATE DEFAULT NULL,
+                end_date DATE DEFAULT NULL,
+                venue VARCHAR(255) DEFAULT NULL,
+                expo_url VARCHAR(500) DEFAULT NULL,
+                image VARCHAR(255) DEFAULT NULL,
+                description TEXT DEFAULT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_expo_management_status (status),
+                INDEX idx_expo_management_category (expo_category_id),
+                INDEX idx_expo_management_sort (sort_order)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'master_expo_marketing_sliders' =>
+            "CREATE TABLE IF NOT EXISTS master_expo_marketing_sliders (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                title VARCHAR(200) NOT NULL,
+                image VARCHAR(255) DEFAULT NULL,
+                link_url VARCHAR(500) DEFAULT NULL,
+                expo_id INT NOT NULL DEFAULT 0,
+                sort_order INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_expo_sliders_status (status),
+                INDEX idx_expo_sliders_expo (expo_id),
+                INDEX idx_expo_sliders_sort (sort_order)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
         'master_product_combos' =>
             "CREATE TABLE IF NOT EXISTS master_product_combos (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -1998,7 +2058,7 @@ function getDbSchemaSql()
         'third_party_integrations' =>
             "CREATE TABLE IF NOT EXISTS third_party_integrations (
                 id INT AUTO_INCREMENT PRIMARY KEY,
-                platform VARCHAR(50) NOT NULL COMMENT 'indiamart, tradeindia, facebook, _cron',
+                platform VARCHAR(50) NOT NULL COMMENT 'indiamart, tradeindia, _cron',
                 api_key VARCHAR(255) DEFAULT NULL,
                 api_secret VARCHAR(255) DEFAULT NULL,
                 access_token TEXT DEFAULT NULL,
@@ -2753,7 +2813,8 @@ function syncDatabase($conn = null, $withSeed = true)
     $softDeleteTables = [
         'users', 'roles', 'inquiries', 'inquiry_follow_ups', 'customers', 'quotation',
         'master_sales_statuses', 'master_packing_types', 'master_units', 'master_order_units',
-        'master_complain_types', 'master_product_combos', 'master_warehouses',
+        'master_complain_types', 'master_expo_categories', 'master_expo_management',
+        'master_expo_marketing_sliders', 'master_product_combos', 'master_warehouses',
         'vendors', 'purchase_orders', 'inwards', 'stock_transfers', 'share_product_stock',
         'attendance', 'attendance_punches', 'expenses', 'leave_applications',
         'sales_orders', 'price_list', 'dispatch', 'packing_slips', 'visits', 'complains',
@@ -2798,6 +2859,18 @@ function syncDatabase($conn = null, $withSeed = true)
     // inquiries: address + requirement_details + status columns
     if (dbTableExists($conn, 'third_party_integrations')) {
         dbAddColumnIfMissing($conn, 'third_party_integrations', 'last_error', 'TEXT DEFAULT NULL AFTER last_imported_at', $log);
+        // Facebook integration removed — drop leftover settings row
+        if ($conn->query("DELETE FROM third_party_integrations WHERE platform = 'facebook'")) {
+            if ($conn->affected_rows > 0) {
+                $log[] = ['type' => 'ok', 'msg' => 'Removed third_party_integrations.facebook row'];
+            }
+        }
+    }
+
+    // Expo Management — image + URL (no company field)
+    if (dbTableExists($conn, 'master_expo_management')) {
+        dbAddColumnIfMissing($conn, 'master_expo_management', 'expo_url', 'VARCHAR(500) DEFAULT NULL AFTER venue', $log);
+        dbAddColumnIfMissing($conn, 'master_expo_management', 'image', 'VARCHAR(255) DEFAULT NULL AFTER expo_url', $log);
     }
 
     dbAddColumnIfMissing($conn, 'inquiries', 'integration_uid', 'VARCHAR(160) DEFAULT NULL AFTER platform', $log);
@@ -3061,6 +3134,7 @@ function syncDatabase($conn = null, $withSeed = true)
     // Customer + Inquiry follow-ups share table via followup_type
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'followup_type', "VARCHAR(20) NOT NULL DEFAULT 'inquiry' AFTER id", $log);
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'customer_id', 'INT NOT NULL DEFAULT 0 AFTER inquiry_id', $log);
+    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'platform', "VARCHAR(20) NOT NULL DEFAULT 'web' AFTER status", $log);
     if (dbTableExists($conn, 'inquiry_follow_ups')) {
         $conn->query("ALTER TABLE `inquiry_follow_ups` MODIFY COLUMN `inquiry_id` INT NOT NULL DEFAULT 0");
         $conn->query(

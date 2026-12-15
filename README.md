@@ -42,7 +42,7 @@ Live Laravel UI is a **feature reference only** — modules are re-implemented i
 - Dept / Designation, Transport masters, Terms
 - Users (DataTable), Roles & Access, App permissions
 - Company Settings, DB Sync
-- Integrations: IndiaMart, TradeIndia, Facebook
+- Integrations: IndiaMart, TradeIndia
 - Mobile API (`api.php`)
 
 ## Roadmap (missing vs full single-company CRM)

@@ -35,6 +35,17 @@ $masterAddUrl  = app_url($masterBase . '/edit.php');
 $masterSaveUrl = app_url($masterBase . '/save.php');
 $masterAjaxUrl = app_url($masterBase . '/ajax_list.php');
 $mastersHubUrl = app_url('masters/index.php');
+$masterBackUrl = $mastersHubUrl;
+$masterBackLabel = 'Back to Masters';
+if (!empty($master['back_url'])) {
+    $backRaw = trim((string) $master['back_url']);
+    $masterBackUrl = (strpos($backRaw, 'http') === 0 || strpos($backRaw, '/') === 0)
+        ? $backRaw
+        : app_url(ltrim($backRaw, '/'));
+}
+if (!empty($master['back_label'])) {
+    $masterBackLabel = (string) $master['back_label'];
+}
 
 $canMasterAdd    = canAccessMaster($masterKey, 'add');
 $canMasterEdit   = canAccessMaster($masterKey, 'edit');

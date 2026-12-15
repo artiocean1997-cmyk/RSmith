@@ -62,7 +62,7 @@ Do **not** commit live Laravel / production passwords into this file.
 | Logistics masters | Transport By, Transporter Details, Terms & Conditions |
 | Users / Roles | Staff Users (DataTable), Roles & permissions, App permissions |
 | Settings | Company Settings, DB Sync |
-| Integrations | IndiaMart, TradeIndia, Facebook |
+| Integrations | IndiaMart, TradeIndia |
 | Mobile API | `api.php` + docs |
 
 **Stack:** Core PHP + MySQL (XAMPP), folder `htdocs/RSmith`, theme `assets/css/style.css` (`crm-*`, DataTables on many lists).
@@ -89,7 +89,7 @@ Legend: **OK** = exists | **Partial** = exists but thinner | **Missing** = not i
 | Team Role ≈ Roles | OK | OK |
 | Team Person / Admin User ≈ Users | OK | Phase A done — DataTable + email/phone |
 | Company Setting | OK | OK |
-| IndiaMart / TradeIndia / Facebook | OK | OK |
+| IndiaMart / TradeIndia | OK | OK |
 | Website integration | Partial | Settings stub vs full website lead pipeline |
 | Notification | Partial | Header bell exists; not full notification center |
 

@@ -44,6 +44,9 @@ $marketingOpen = in_array($sidebarActive, [
     'inquiry', 'followups',
     'inquiry_statuses', 'follow_up_statuses', 'inquiry_sources', 'follow_up_reasons',
 ], true);
+$visitorBookOpen = in_array($sidebarActive, [
+    'expo_categories', 'expo_management', 'expo_visitors', 'expo_marketing_slider',
+], true);
 $customersOpen = in_array($sidebarActive, [
     'customers', 'visits', 'complains',
     'customer_types', 'complain_types',
@@ -65,7 +68,7 @@ $teamHrOpen = in_array($sidebarActive, [
     'staff_users', 'attendance', 'expenses', 'leave_applications',
     'expense_categories', 'expense_subcategories', 'leave_types',
 ], true);
-$integrationsOpen = in_array($sidebarActive, ['integrations_indiamart', 'integrations_tradeindia', 'integrations_facebook'], true);
+$integrationsOpen = in_array($sidebarActive, ['integrations_indiamart', 'integrations_tradeindia'], true);
 $adminOpen = in_array($sidebarActive, ['roles', 'settings', 'dbsync', 'app_configuration'], true);
 
 // Parent main menu shows when ANY submenu module has View
@@ -73,6 +76,7 @@ if (!function_exists('canShowMenuGroup')) {
     require_once __DIR__ . '/permission_modules.php';
 }
 $showMarketing = canShowMenuGroup('marketing');
+$showVisitorBook = canShowMenuGroup('visitor_book');
 $showCustomers = canShowMenuGroup('customers');
 $showSalesMgmt = canShowMenuGroup('sales');
 $showPurchase = canShowMenuGroup('purchase');
@@ -90,6 +94,10 @@ $canViewInquiryStatuses = canAccessMenu('inquiry_statuses', 'view');
 $canViewFollowUpStatuses = canAccessMenu('follow_up_statuses', 'view');
 $canViewInquirySources = canAccessMenu('inquiry_sources', 'view');
 $canViewFollowUpReasons = canAccessMenu('follow_up_reasons', 'view');
+$canViewExpoCategories = canAccessMenu('expo_categories', 'view');
+$canViewExpoManagement = canAccessMenu('expo_management', 'view');
+$canViewExpoVisitors = canAccessMenu('expo_visitors', 'view');
+$canViewExpoMarketingSlider = canAccessMenu('expo_marketing_slider', 'view');
 $canViewCustomers = canAccessMenu('customers', 'view');
 $canViewVisits = canAccessMenu('visits', 'view');
 $canViewComplains = canAccessMenu('complains', 'view');
@@ -216,6 +224,48 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
                         <a href="<?php echo app_url('masters/follow_up_reasons/index.php'); ?>"
                            class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'follow_up_reasons' ? 'active' : ''; ?>">
                             <i class="fa-solid fa-comment-dots"></i><span>Follow Up Reason</span>
+                        </a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+                <?php endif; ?>
+
+                <?php if ($showVisitorBook): ?>
+                <div class="sidebar-accordion<?php echo $visitorBookOpen ? ' is-open' : ''; ?>"
+                     data-accordion="visitor_book"
+                     <?php echo $visitorBookOpen ? 'data-default-open="1"' : ''; ?>>
+                    <button type="button" class="sidebar-acc-btn<?php echo $visitorBookOpen ? ' is-active' : ''; ?>"
+                            title="Visitor Book"
+                            aria-expanded="<?php echo $visitorBookOpen ? 'true' : 'false'; ?>">
+                        <span class="sidebar-acc-left">
+                            <i class="fa-solid fa-book-open"></i>
+                            <span>Visitor Book</span>
+                        </span>
+                        <i class="fa-solid fa-chevron-down sidebar-acc-caret" aria-hidden="true"></i>
+                    </button>
+                    <div class="sidebar-submenu sidebar-submenu-scroll">
+                        <?php if ($canViewExpoCategories): ?>
+                        <a href="<?php echo app_url('masters/expo_categories/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'expo_categories' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-circle"></i><span>Expo Category</span>
+                        </a>
+                        <?php endif; ?>
+                        <?php if ($canViewExpoManagement): ?>
+                        <a href="<?php echo app_url('masters/expo_management/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'expo_management' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-circle"></i><span>Expo Management</span>
+                        </a>
+                        <?php endif; ?>
+                        <?php if ($canViewExpoVisitors): ?>
+                        <a href="<?php echo app_url('visitor_book/expo_visitors/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'expo_visitors' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-circle"></i><span>Expo Visitor</span>
+                        </a>
+                        <?php endif; ?>
+                        <?php if ($canViewExpoMarketingSlider): ?>
+                        <a href="<?php echo app_url('masters/expo_marketing_slider/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'expo_marketing_slider' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-circle"></i><span>Expo Marketing Slider</span>
                         </a>
                         <?php endif; ?>
                     </div>
@@ -624,10 +674,6 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
                         <a href="<?php echo app_url('integrations/settings.php?platform=tradeindia'); ?>"
                            class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'integrations_tradeindia' ? 'active' : ''; ?>">
                             <i class="fa-solid fa-globe"></i><span>TradeIndia</span>
-                        </a>
-                        <a href="<?php echo app_url('integrations/settings.php?platform=facebook'); ?>"
-                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'integrations_facebook' ? 'active' : ''; ?>">
-                            <i class="fa-brands fa-facebook-f"></i><span>Facebook</span>
                         </a>
                     </div>
                 </div>
