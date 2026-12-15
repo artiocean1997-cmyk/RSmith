@@ -6,7 +6,8 @@
  * {
  *   "status": true,
  *   "message": "Inquiry added.",
- *   "data": { ... }
+ *   "data": { ... },
+ *   "extraData": { ... }   // only when present / non-empty
  * }
  *
  * Fail (status false):
@@ -18,6 +19,23 @@
  */
 class ApiResponse
 {
+    /**
+     * Whether extraData should be included in the JSON response.
+     *
+     * @param mixed $value
+     * @return bool
+     */
+    public static function hasExtraDataContent($value)
+    {
+        if ($value === null || $value === false || $value === '') {
+            return false;
+        }
+        if (is_array($value)) {
+            return $value !== [];
+        }
+        return true;
+    }
+
     /**
      * Recursively cast id / *_id fields to strings for mobile clients.
      * Pagination counters stay integers (and bool flags untouched).
@@ -84,6 +102,17 @@ class ApiResponse
             'message' => (string) $message,
         ];
 
+        // Lift extraData from data{} or $extra — top-level only when it has content
+        $extraData = null;
+        if (is_array($data) && array_key_exists('extraData', $data)) {
+            $extraData = $data['extraData'];
+            unset($data['extraData']);
+        }
+        if (array_key_exists('extraData', $extra)) {
+            $extraData = $extra['extraData'];
+            unset($extra['extraData']);
+        }
+
         if ($extra !== []) {
             $extra = self::stringifyIdFields($extra);
         }
@@ -92,7 +121,7 @@ class ApiResponse
         }
 
         foreach ($extra as $k => $v) {
-            if ($k === 'status' || $k === 'ok' || $k === 'message' || $k === 'data') {
+            if ($k === 'status' || $k === 'ok' || $k === 'message' || $k === 'data' || $k === 'extraData') {
                 continue;
             }
             $out[$k] = $v;
@@ -100,6 +129,12 @@ class ApiResponse
 
         if ($data !== null || $ok) {
             $out['data'] = $data;
+        }
+
+        if (self::hasExtraDataContent($extraData)) {
+            $out['extraData'] = is_array($extraData)
+                ? self::stringifyIdFields($extraData)
+                : $extraData;
         }
 
         return $out;

@@ -489,6 +489,90 @@ function apiMobilePunchRowPayload(array $row)
     ];
 }
 
+/**
+ * Ocean-style punch session payload (history / activePunchInRecords). No company_id.
+ */
+function apiMobilePunchSessionPayload(array $row)
+{
+    $date = trim((string) ($row['attendance_date'] ?? ''));
+    $checkIn = trim((string) ($row['check_in'] ?? ''));
+    $checkOut = trim((string) ($row['check_out'] ?? ''));
+    if ($checkIn !== '' && preg_match('/^\d{2}:\d{2}$/', $checkIn)) {
+        $checkIn .= ':00';
+    }
+    if ($checkOut !== '' && preg_match('/^\d{2}:\d{2}$/', $checkOut)) {
+        $checkOut .= ':00';
+    }
+    $inImg = trim((string) ($row['check_in_image'] ?? ''));
+    $outImg = trim((string) ($row['check_out_image'] ?? ''));
+    $workingTime = trim((string) ($row['working_time'] ?? ''));
+    if ($workingTime === '' && $checkIn !== '' && $checkOut !== '' && function_exists('attendanceWorkingTimeDiff')) {
+        $workingTime = attendanceWorkingTimeDiff($checkIn, $checkOut);
+    }
+
+    $inPath = '';
+    $outPath = '';
+    if ($inImg !== '' && function_exists('attendancePunchImagePublicPath')) {
+        $inPath = attendancePunchImagePublicPath($inImg);
+    } elseif ($inImg !== '') {
+        $inPath = $inImg;
+    }
+    if ($outImg !== '' && function_exists('attendancePunchImagePublicPath')) {
+        $outPath = attendancePunchImagePublicPath($outImg);
+    } elseif ($outImg !== '') {
+        $outPath = $outImg;
+    }
+    $inPath = $inPath !== '' ? ('/' . ltrim(str_replace('\\', '/', $inPath), '/')) : null;
+    $outPath = $outPath !== '' ? ('/' . ltrim(str_replace('\\', '/', $outPath), '/')) : null;
+
+    $inUrl = ($inImg !== '' && function_exists('attendancePunchImageUrl')) ? attendancePunchImageUrl($inImg) : null;
+    $outUrl = ($outImg !== '' && function_exists('attendancePunchImageUrl')) ? attendancePunchImageUrl($outImg) : null;
+    if ($outUrl === null || $outUrl === '') {
+        $outUrl = 'https://placehold.co/125x125?text=M';
+    }
+
+    $punchInTime = ($date !== '' && $checkIn !== '') ? ($date . ' ' . $checkIn) : null;
+    $punchOutTime = ($date !== '' && $checkOut !== '') ? ($date . ' ' . $checkOut) : null;
+
+    $latIn = trim((string) ($row['check_in_latitude'] ?? ''));
+    $lngIn = trim((string) ($row['check_in_longitude'] ?? ''));
+    $addrIn = trim((string) ($row['check_in_address'] ?? ''));
+    $latOut = trim((string) ($row['check_out_latitude'] ?? ''));
+    $lngOut = trim((string) ($row['check_out_longitude'] ?? ''));
+    $addrOut = trim((string) ($row['check_out_address'] ?? ''));
+
+    return [
+        'team_person_id'       => (string) ((int) ($row['user_id'] ?? 0)),
+        'punch_in_time'        => $punchInTime,
+        'punch_in_image_path'  => $inPath,
+        'punch_in_latitude'    => $latIn !== '' ? $latIn : null,
+        'punch_in_longitude'   => $lngIn !== '' ? $lngIn : null,
+        'punch_in_address'     => $addrIn !== '' ? $addrIn : null,
+        'punch_out_time'       => $punchOutTime,
+        'punch_out_image_path' => $outPath,
+        'punch_out_latitude'   => $latOut !== '' ? $latOut : null,
+        'punch_out_longitude'  => $lngOut !== '' ? $lngOut : null,
+        'punch_out_address'    => $addrOut !== '' ? $addrOut : null,
+        'working_time'         => $workingTime !== '' ? $workingTime : null,
+        'punch_in_image_url'   => ($inUrl !== null && $inUrl !== '') ? $inUrl : null,
+        'punch_out_image_url'  => $outUrl,
+    ];
+}
+
+/** Combine date + time into sortable "Y-m-d H:i:s" (empty if incomplete). */
+function apiMobilePunchDateTimeValue($date, $time)
+{
+    $date = trim((string) $date);
+    $time = trim((string) $time);
+    if ($date === '' || $time === '') {
+        return '';
+    }
+    if (preg_match('/^\d{2}:\d{2}$/', $time)) {
+        $time .= ':00';
+    }
+    return $date . ' ' . $time;
+}
+
 function apiMobilePunchInOut(array $input)
 {
     $auth = apiMobileAuth(true);
@@ -702,20 +786,23 @@ function apiMobilePunchHistory(array $input)
     $conn = getDBConnection();
     $from = trim((string) ($input['from_date'] ?? $input['date_from'] ?? ''));
     $to = trim((string) ($input['to_date'] ?? $input['date_to'] ?? ''));
-    $where = ["status = 'active'"];
-    if (!isAdmin() && !canAccess('attendance', 'all_data')) {
-        if (!function_exists('teamScopeSql')) {
-            require_once __DIR__ . '/permission_helper.php';
-        }
-        $where[] = teamScopeSql('user_id');
-    } else {
-        // Default history to self unless team/all_data (keep prior behaviour: scoped list)
-        // When all_data/admin, still allow filter by user_id
-        $filterUser = (int) ($input['user_id'] ?? 0);
-        if ($filterUser > 0) {
-            $where[] = 'user_id = ' . $filterUser;
+
+    // Personal history by default; optional user_id when all_data/admin
+    $targetUser = $uid;
+    $filterUser = (int) ($input['user_id'] ?? 0);
+    if ($filterUser > 0) {
+        $canOther = (function_exists('isAdmin') && isAdmin())
+            || (function_exists('canAccess') && canAccess('attendance', 'all_data'))
+            || $filterUser === $uid;
+        if ($canOther) {
+            $targetUser = $filterUser;
         }
     }
+
+    $where = [
+        "status = 'active'",
+        'user_id = ' . (int) $targetUser,
+    ];
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
         $where[] = "attendance_date >= '" . $conn->real_escape_string($from) . "'";
     }
@@ -723,28 +810,118 @@ function apiMobilePunchHistory(array $input)
         $where[] = "attendance_date <= '" . $conn->real_escape_string($to) . "'";
     }
     $whereSql = implode(' AND ', $where);
-    $total = 0;
-    $tres = $conn->query("SELECT COUNT(*) AS c FROM attendance_punches WHERE {$whereSql}");
-    if ($tres && ($t = $tres->fetch_assoc())) {
-        $total = (int) $t['c'];
-    }
-    $items = [];
-    $res = $conn->query(
-        "SELECT * FROM attendance_punches WHERE {$whereSql}
-         ORDER BY attendance_date DESC, id DESC
+
+    // Paginate by punch_date (day groups)
+    $dates = [];
+    $dres = $conn->query(
+        "SELECT DISTINCT attendance_date
+         FROM attendance_punches
+         WHERE {$whereSql}
+         ORDER BY attendance_date DESC
          LIMIT {$limit} OFFSET {$offset}"
     );
-    if ($res) {
-        while ($row = $res->fetch_assoc()) {
-            $items[] = apiMobilePunchRowPayload($row);
+    if ($dres) {
+        while ($d = $dres->fetch_assoc()) {
+            $dates[] = (string) ($d['attendance_date'] ?? '');
         }
     }
-    $activePunch = getActiveAttendancePunch($uid, date('Y-m-d'));
-    apiJson(true, 'Punch history fetched successfully.', [
-        'items' => $items,
-        'pagination' => apiMobilePaginationPayload($total, $page, $limit),
-        'extraData' => $activePunch ? apiMobilePunchRowPayload($activePunch) : null,
-    ]);
+    $dates = array_values(array_filter($dates));
+
+    $dayMap = [];
+    foreach ($dates as $d) {
+        $dayMap[$d] = [
+            'punch_date' => $d,
+            'total_working_time' => '00:00:00',
+            'punch_history' => [],
+            '_work' => [],
+        ];
+    }
+
+    if ($dates !== []) {
+        $inList = [];
+        foreach ($dates as $d) {
+            $inList[] = "'" . $conn->real_escape_string($d) . "'";
+        }
+        $pres = $conn->query(
+            "SELECT * FROM attendance_punches
+             WHERE {$whereSql}
+               AND attendance_date IN (" . implode(',', $inList) . ")
+             ORDER BY attendance_date DESC, id DESC"
+        );
+        if ($pres) {
+            while ($row = $pres->fetch_assoc()) {
+                $d = (string) ($row['attendance_date'] ?? '');
+                if (!isset($dayMap[$d])) {
+                    continue;
+                }
+                // Open (active) punch stays out of day history — goes to extraData only
+                $co = trim((string) ($row['check_out'] ?? ''));
+                if ($co === '') {
+                    continue;
+                }
+                $session = apiMobilePunchSessionPayload($row);
+                $dayMap[$d]['punch_history'][] = $session;
+                $wt = trim((string) ($session['working_time'] ?? ''));
+                if ($wt !== '') {
+                    $dayMap[$d]['_work'][] = $wt;
+                }
+            }
+        }
+    }
+
+    $data = [];
+    foreach ($dates as $d) {
+        $block = $dayMap[$d];
+        // Day with only an open punch (no completed session) — skip empty history group
+        if ($block['punch_history'] === []) {
+            continue;
+        }
+        $totalWork = function_exists('attendanceSumWorkingTimes')
+            ? attendanceSumWorkingTimes($block['_work'])
+            : '';
+        $data[] = [
+            'punch_date' => $block['punch_date'],
+            'total_working_time' => $totalWork !== '' ? $totalWork : '00:00:00',
+            'punch_history' => $block['punch_history'],
+        ];
+    }
+
+    // Last punch row — if still open (no punch-out), put it in extraData.activePunchInRecords
+    $extraData = [];
+    $lastRow = null;
+    $lres = $conn->query(
+        "SELECT * FROM attendance_punches
+         WHERE user_id = " . (int) $targetUser . " AND status = 'active'
+         ORDER BY attendance_date DESC, id DESC
+         LIMIT 1"
+    );
+    if ($lres) {
+        $lastRow = $lres->fetch_assoc() ?: null;
+    }
+    if ($lastRow) {
+        $lastOut = trim((string) ($lastRow['check_out'] ?? ''));
+        $lastInDt = apiMobilePunchDateTimeValue($lastRow['attendance_date'] ?? '', $lastRow['check_in'] ?? '');
+        $lastOutDt = apiMobilePunchDateTimeValue($lastRow['attendance_date'] ?? '', $lastRow['check_out'] ?? '');
+        $lastPunchDt = $lastOutDt !== '' ? $lastOutDt : $lastInDt;
+        if ($lastPunchDt !== '') {
+            $extraData['last_punch_date_time'] = $lastPunchDt;
+        }
+        // Last punch is active (punched in, not out) → set session in extraData
+        if ($lastOut === '') {
+            $extraData['activePunchInRecords'] = apiMobilePunchSessionPayload($lastRow);
+            if ($lastInDt !== '') {
+                $extraData['last_punch_date_time'] = $lastInDt;
+            }
+        }
+    }
+
+    apiJson(
+        true,
+        'Attendance History.',
+        $data,
+        200,
+        $extraData !== [] ? ['extraData' => $extraData] : []
+    );
 }
 /* ===== Leave ===== */
 
