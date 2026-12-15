@@ -79,24 +79,30 @@ if (!isset($countries) || !is_array($countries)) {
         <div class="col-md-4">
             <div class="form-group">
                 <label for="customer_name">Customer Name <span class="req">*</span></label>
-                <input type="text" id="customer_name" name="customer_name" class="form-control" required maxlength="150"
+                <input type="text" id="customer_name" name="customer_name" class="form-control js-name-text" required maxlength="150"
+                       data-name-label="Customer Name"
                        value="<?php echo htmlspecialchars((string) ($row['customer_name'] ?? '')); ?>">
+                <small class="form-help">Text only — numbers not allowed.</small>
             </div>
         </div>
 
         <div class="col-md-4">
             <div class="form-group">
                 <label for="company_name">Company <span class="req">*</span></label>
-                <input type="text" id="company_name" name="company_name" class="form-control" required maxlength="150"
+                <input type="text" id="company_name" name="company_name" class="form-control js-name-text" required maxlength="150"
+                       data-name-label="Company"
                        value="<?php echo htmlspecialchars((string) ($row['company_name'] ?? '')); ?>">
+                <small class="form-help">Text only — numbers not allowed.</small>
             </div>
         </div>
 
         <div class="col-md-4">
             <div class="form-group">
                 <label for="contact_person">Contact Person <span class="req">*</span></label>
-                <input type="text" id="contact_person" name="contact_person" class="form-control" required maxlength="150"
+                <input type="text" id="contact_person" name="contact_person" class="form-control js-name-text" required maxlength="150"
+                       data-name-label="Contact Person"
                        value="<?php echo htmlspecialchars((string) ($row['contact_person'] ?? '')); ?>">
+                <small class="form-help">Text only — numbers not allowed.</small>
             </div>
         </div>
 

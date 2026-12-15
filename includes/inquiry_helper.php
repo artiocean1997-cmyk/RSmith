@@ -1039,6 +1039,18 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         return ['ok' => false, 'error' => 'Customer Name is required.', 'id' => 0];
     }
 
+    if (!function_exists('validateCrmNameTextFields')) {
+        require_once __DIR__ . '/name_validation_helper.php';
+    }
+    $nameCheck = validateCrmNameTextFields([
+        'customer_name'       => $customerName,
+        'contact_person_name' => $contactPersonName,
+        'company_name'        => $companyName,
+    ], ['customer_name', 'contact_person_name', 'company_name']);
+    if (empty($nameCheck['ok'])) {
+        return ['ok' => false, 'error' => (string) ($nameCheck['error'] ?? 'Invalid name.'), 'id' => $id];
+    }
+
     // Web inquiry form only (API / 3rd-party imports skip this)
     $strictWebRequired = !empty($data['_require_form_fields']);
     if ($strictWebRequired) {
@@ -2834,6 +2846,7 @@ function inquiryApiList(array $input = [])
                 'inquiry_to_customer_id'  => $custId > 0 ? (string) $custId : null,
                 'customer_name'           => (string) ($row['customer_name'] ?? ''),
                 'contact_person_name'     => (string) ($row['contact_person_name'] ?? ''),
+                'company_name'            => (string) ($row['company_name'] ?? ''),
                 'mobile_no'               => (string) ($row['phone'] ?? ''),
                 'whatsapp_no'             => (string) ($row['whatsapp'] ?? ''),
                 'email'                   => (string) ($row['email'] ?? ''),

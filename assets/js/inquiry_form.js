@@ -134,6 +134,42 @@
 
         syncWhatsappFromPhone();
 
+        // Name / company fields: text only (no digits) — field-name aware
+        var nameDigitRe = /\d/g;
+        function nameFieldLabel(el) {
+            var custom = el.getAttribute('data-name-label');
+            if (custom) return custom;
+            var name = String(el.getAttribute('name') || el.id || 'Field').replace(/_/g, ' ');
+            return name.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        }
+        function scrubNameText(el) {
+            var cleaned = String(el.value || '').replace(nameDigitRe, '');
+            if (el.value !== cleaned) {
+                el.value = cleaned;
+            }
+        }
+        function isValidNameText(v) {
+            v = String(v || '').trim();
+            if (!v) return true;
+            if (/\d/.test(v)) return false;
+            return /[A-Za-z\u00C0-\u024F\u0900-\u097F]/.test(v);
+        }
+        $(document).on('input', '#inquiryForm .js-name-text', function () {
+            scrubNameText(this);
+            $(this).removeClass('is-invalid');
+        });
+        $(document).on('keypress', '#inquiryForm .js-name-text', function (e) {
+            var ch = String.fromCharCode(e.which || e.keyCode || 0);
+            if (!ch || e.ctrlKey || e.metaKey) return;
+            if (/\d/.test(ch)) {
+                e.preventDefault();
+            }
+        });
+        $(document).on('paste', '#inquiryForm .js-name-text', function () {
+            var el = this;
+            setTimeout(function () { scrubNameText(el); }, 0);
+        });
+
         function normalizeWebsiteUrl(raw) {
             var v = String(raw || '').trim();
             if (!v) return '';
@@ -189,6 +225,23 @@
         });
 
         $('#inquiryForm').on('submit', function (e) {
+            var nameInvalid = null;
+            $('#inquiryForm .js-name-text').each(function () {
+                scrubNameText(this);
+                var v = String(this.value || '').trim();
+                if (v && !isValidNameText(v)) {
+                    nameInvalid = this;
+                    return false;
+                }
+            });
+            if (nameInvalid) {
+                e.preventDefault();
+                var msg = nameFieldLabel(nameInvalid) + ' must be text only (numbers are not allowed).';
+                $(nameInvalid).addClass('is-invalid').trigger('focus');
+                if (window.toastr) toastr.error(msg);
+                return false;
+            }
+
             var $el = $('#website');
             if (!$el.length) return;
             var raw = String($el.val() || '').trim();

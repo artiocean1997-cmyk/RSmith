@@ -177,6 +177,17 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
     if ($customerName === '') {
         return ['ok' => false, 'error' => 'Customer Name is required.', 'id' => $id];
     }
+    if (!function_exists('validateCrmNameTextFields')) {
+        require_once __DIR__ . '/name_validation_helper.php';
+    }
+    $nameCheck = validateCrmNameTextFields([
+        'customer_name'  => $customerName,
+        'company_name'   => $companyName,
+        'contact_person' => $contactPerson,
+    ], ['customer_name', 'company_name', 'contact_person']);
+    if (empty($nameCheck['ok'])) {
+        return ['ok' => false, 'error' => (string) ($nameCheck['error'] ?? 'Invalid name.'), 'id' => $id];
+    }
     if ($companyName === '') {
         return ['ok' => false, 'error' => 'Company is required.', 'id' => $id];
     }
