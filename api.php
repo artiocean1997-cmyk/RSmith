@@ -1148,6 +1148,9 @@ function apiHandleInquiryMasterList(array $routeCfg, array $input)
     ensureInquiryTables();
 
     $input['_api_role'] = (string) ($authUser['_effective_role'] ?? 'sales_person');
+    // Mobile master lists: only active rows
+    $input['status'] = 'active';
+    $input['record_status'] = 'active';
     $result = inquiryApiMasterList($routeCfg['type'], $input);
     if (empty($result['ok'])) {
         apiJson(false, (string) ($result['error'] ?? 'Failed to fetch list.'), null, (int) ($result['http'] ?? 400));
@@ -1155,7 +1158,7 @@ function apiHandleInquiryMasterList(array $routeCfg, array $input)
     apiJson(true, $routeCfg['msg'], $result['items'] ?? []);
 }
 
-/** GET|POST /api/inquiry/list — Paginated inquiries with status/source counts. */
+/** GET|POST /api/inquiry/list — Paginated inquiries (Ocean-style data + optional extraData). */
 function apiHandleInquiryList(array $input)
 {
     $authUser = apiAuthUser(true);
@@ -1171,14 +1174,35 @@ function apiHandleInquiryList(array $input)
         apiJson(false, (string) ($result['error'] ?? 'List failed.'), null, (int) ($result['http'] ?? 403));
     }
 
-    apiJson(true, 'Inquiry list fetched successfully.', [
-        'total_count'        => (int) ($result['total_count'] ?? 0),
-        'pagination'         => $result['pagination'] ?? [],
-        'inquiry_statuses'   => $result['inquiry_statuses'] ?? [],
-        'follow_up_statuses' => $result['follow_up_statuses'] ?? [],
-        'source_of_inquiry'  => $result['source_of_inquiry'] ?? [],
-        'items'              => $result['items'] ?? [],
-    ]);
+    $pag = is_array($result['pagination'] ?? null) ? $result['pagination'] : [];
+    $total = (int) ($pag['total_records'] ?? 0);
+    $perPage = (int) ($pag['per_page'] ?? 10);
+    $currentPage = (int) ($pag['current_page'] ?? 1);
+    $totalPage = (int) ($pag['total_pages'] ?? 0);
+
+    $data = [
+        'total'       => (string) $total,
+        'perPage'     => (string) $perPage,
+        'currentPage' => (string) $currentPage,
+        'totalPage'   => (string) $totalPage,
+        'items'       => $result['items'] ?? [],
+    ];
+
+    $extraData = [];
+    if (empty($result['skip_followup_count'])) {
+        $extraData['total_followup'] = (string) ((int) ($result['total_followup'] ?? 0));
+    }
+    if (!empty($result['want_inquiry_status'])) {
+        $extraData['get_inquiry_status'] = $result['get_inquiry_status'] ?? [];
+    }
+
+    apiJson(
+        true,
+        'Your Inquiry List.',
+        $data,
+        200,
+        $extraData !== [] ? ['extraData' => $extraData] : []
+    );
 }
 
 /** POST /api/inquiry/add_edit — Create or update inquiry + optional attachment. */

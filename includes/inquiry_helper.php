@@ -2529,19 +2529,20 @@ function inquiryApiList(array $input = [])
         ];
     }
 
-    $search = trim((string) ($input['search'] ?? ($input['q'] ?? '')));
+    // Flutter / Ocean aliases
+    $search = trim((string) ($input['filter_by_search'] ?? ($input['search'] ?? ($input['q'] ?? ''))));
     $inquiryStatusId = (int) ($input['inquiry_status_id'] ?? 0);
-    $followUpStatusId = (int) ($input['follow_up_status_id'] ?? 0);
-    $inquirySourceId = (int) ($input['inquiry_source_id'] ?? 0);
-    $assignTo = (int) ($input['assign_to'] ?? 0);
-    $createdByFilter = (int) ($input['created_by'] ?? 0);
+    $followUpStatusId = (int) ($input['followup_status_id'] ?? ($input['follow_up_status_id'] ?? 0));
+    $inquirySourceId = (int) ($input['source_of_inquiry_id'] ?? ($input['inquiry_source_id'] ?? 0));
+    $assignTo = (int) ($input['assign_to'] ?? ($input['inquiry_assigned_to'] ?? 0));
+    $createdByFilter = (int) ($input['created_by'] ?? ($input['inquiry_created_by'] ?? 0));
     $countryId = (int) ($input['country_id'] ?? 0);
     $stateId = (int) ($input['state_id'] ?? 0);
     $cityId = (int) ($input['city_id'] ?? 0);
     $areaId = (int) ($input['area_id'] ?? 0);
     $quickFilter = strtolower(trim((string) ($input['filter'] ?? '')));
-    $dateFrom = trim((string) ($input['date_from'] ?? ''));
-    $dateTo = trim((string) ($input['date_to'] ?? ''));
+    $dateFrom = trim((string) ($input['from_date'] ?? ($input['date_from'] ?? '')));
+    $dateTo = trim((string) ($input['to_date'] ?? ($input['date_to'] ?? '')));
     $currentPage = (int) ($input['page'] ?? ($input['current_page'] ?? 1));
     if ($currentPage < 1) {
         $currentPage = 1;
@@ -2552,6 +2553,31 @@ function inquiryApiList(array $input = [])
     } elseif ($perPage > 100) {
         $perPage = 100;
     }
+
+    $skipFollowupCount = in_array(
+        strtolower(trim((string) ($input['skip_followup_count'] ?? 'false'))),
+        ['1', 'true', 'yes', 'on'],
+        true
+    );
+    $getInquiryCount = in_array(
+        strtolower(trim((string) ($input['get_inquiry_count'] ?? ''))),
+        ['1', 'true', 'yes', 'on'],
+        true
+    );
+    $addonsRaw = $input['addon'] ?? ($input['addon[]'] ?? []);
+    if (is_string($addonsRaw) && $addonsRaw !== '') {
+        $addonsRaw = [$addonsRaw];
+    }
+    if (!is_array($addonsRaw)) {
+        $addonsRaw = [];
+    }
+    $addons = [];
+    foreach ($addonsRaw as $ad) {
+        $addons[] = strtolower(trim((string) $ad));
+    }
+    $wantInquiryStatusAddon = $getInquiryCount
+        || in_array('get-inquiry-status', $addons, true)
+        || in_array('get_inquiry_status', $addons, true);
     // status = active | inactive | all  (alias: deleted → inactive, record_status)
     $recordStatus = apiNormalizeRecordStatusFilter($input['status'] ?? ($input['record_status'] ?? 'active'));
     $canDelete = canAccess('inquiry', 'delete');
@@ -2764,6 +2790,7 @@ function inquiryApiList(array $input = [])
             $sId = (int) ($row['state_id'] ?? 0);
             $ciId = (int) ($row['city_id'] ?? 0);
             $aId = (int) ($row['area_id'] ?? 0);
+            $custId = (int) ($row['customer_id'] ?? 0);
             $statusRow = $inqStatusRows[$statusId] ?? null;
             $statusName = (string) ($inqStatuses[$statusId] ?? ($statusRow['name'] ?? ''));
             $fuRow = $fuStatusRows[$fuId] ?? null;
@@ -2772,75 +2799,88 @@ function inquiryApiList(array $input = [])
             $srcName = (string) ($sources[$sourceId] ?? ($srcRow['name'] ?? ''));
 
             $attFile = trim((string) ($row['attachment'] ?? ''));
+            $attRel = '';
+            if ($attFile !== '') {
+                if (function_exists('inquiryAttachmentPublicPath')) {
+                    $attRel = inquiryAttachmentPublicPath($attFile);
+                } else {
+                    $attRel = $attFile;
+                }
+                if ($attRel !== '') {
+                    $attRel = '/' . ltrim(str_replace('\\', '/', $attRel), '/');
+                }
+            }
+            $attUrl = $attFile !== '' ? inquiryAttachmentUrl($attFile) : '';
+
+            $fuDate = trim((string) ($row['follow_up_date'] ?? ''));
+            if ($fuDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fuDate)) {
+                $fuDate .= ' 00:00:00';
+            }
+
+            $statusColor = (string) ($statusRow['color'] ?? '');
+            $statusText = (string) ($statusRow['text_color'] ?? '');
+            $fuColor = (string) ($fuRow['color'] ?? '');
+            $fuText = (string) ($fuRow['text_color'] ?? '');
+
+            $assignName = trim((string) ($userNames[$assignToId] ?? ''));
+            $assignNames = $assignName !== '' ? [$assignName] : [];
+
+            $createdAt = trim((string) ($row['created_at'] ?? ''));
 
             $item = [
-                'id'                  => $id,
-                'inquiry_no'          => (string) ($row['inquiry_no'] ?? ''),
-                'inquiry_date'        => (string) ($row['inquiry_date'] ?? ''),
-                'customer_name'       => (string) ($row['customer_name'] ?? ''),
-                'contact_person_name' => (string) ($row['contact_person_name'] ?? ''),
-                'company_name'        => (string) ($row['company_name'] ?? ''),
-                'email'               => (string) ($row['email'] ?? ''),
-                'website'             => (string) ($row['website'] ?? ''),
-                'phone'               => (string) ($row['phone'] ?? ''),
-                'whatsapp'            => (string) ($row['whatsapp'] ?? ''),
-                'address'             => (string) ($row['address'] ?? ''),
-                'requirement_details' => (string) ($row['requirement_details'] ?? ''),
-                'attachment_url'      => inquiryAttachmentUrl($attFile),
-                'follow_up_date'      => (string) ($row['follow_up_date'] ?? ''),
-                'customer_id'         => (int) ($row['customer_id'] ?? 0),
-                'status'              => apiRecordStatusLabel($row['status'] ?? 0),
-                'platform'            => normalizeApiPlatform($row['platform'] ?? 'web'),
-                'inquiry_status'      => [
-                    'id'         => $statusId,
-                    'name'       => $statusName,
-                    'code'       => (string) ($statusRow['code'] ?? ''),
-                    'color'      => (string) ($statusRow['color'] ?? ''),
-                    'text_color' => (string) ($statusRow['text_color'] ?? ''),
-                ],
-                'follow_up_status'    => [
-                    'id'         => $fuId,
-                    'name'       => $fuName,
-                    'code'       => (string) ($fuRow['code'] ?? ''),
-                    'color'      => (string) ($fuRow['color'] ?? ''),
-                    'text_color' => (string) ($fuRow['text_color'] ?? ''),
-                ],
-                'source_of_inquiry'   => [
-                    'id'         => $sourceId,
-                    'name'       => $srcName,
-                    'code'       => (string) ($srcRow['code'] ?? ''),
-                    'color'      => (string) ($srcRow['color'] ?? ''),
-                    'text_color' => (string) ($srcRow['text_color'] ?? ''),
-                ],
-                'location'            => [
-                    'country_id'   => $cId,
-                    'country_name' => (string) ($countries[$cId] ?? ''),
-                    'state_id'     => $sId,
-                    'state_name'   => (string) ($states[$sId] ?? ''),
-                    'city_id'      => $ciId,
-                    'city_name'    => (string) ($cities[$ciId] ?? ''),
-                    'area_id'      => $aId,
-                    'area_name'    => (string) ($areas[$aId] ?? ''),
-                ],
-                'created_by'          => [
-                    'id'   => $createdById,
-                    'name' => (string) ($userNames[$createdById] ?? ''),
-                ],
-                'assign_to'           => [
-                    'id'   => $assignToId,
-                    'name' => (string) ($userNames[$assignToId] ?? ''),
-                ],
+                'id'                      => (string) $id,
+                'inquiry_no'              => (string) ($row['inquiry_no'] ?? ''),
+                'inquiry_date'            => (string) ($row['inquiry_date'] ?? ''),
+                'inquiry_to_customer_id'  => $custId > 0 ? (string) $custId : null,
+                'customer_name'           => (string) ($row['customer_name'] ?? ''),
+                'contact_person_name'     => (string) ($row['contact_person_name'] ?? ''),
+                'mobile_no'               => (string) ($row['phone'] ?? ''),
+                'whatsapp_no'             => (string) ($row['whatsapp'] ?? ''),
+                'email'                   => (string) ($row['email'] ?? ''),
+                'platform'                => normalizeApiPlatform($row['platform'] ?? 'web'),
+                'inquiry_status_id'       => $statusId > 0 ? (string) $statusId : '',
+                'inquiry_status_name'     => $statusName,
+                'inquiry_status_color'    => $statusColor,
+                'inquiry_text_color'      => $statusText,
+                'followup_status_id'      => $fuId > 0 ? (string) $fuId : '',
+                'followup_status_name'    => $fuName,
+                'followup_status_color'   => $fuColor,
+                'followup_text_color'     => $fuText,
+                'source_of_inquiry_id'    => $sourceId > 0 ? (string) $sourceId : '',
+                'source_of_inquiry_name'  => $srcName,
+                'requirement_details'     => (string) ($row['requirement_details'] ?? ''),
+                'inquiry_created_by'      => $createdById > 0 ? (string) $createdById : '',
+                'inquiry_created_by_name' => (string) ($userNames[$createdById] ?? ''),
+                'inquiry_assigned_to'     => $assignToId > 0 ? (string) $assignToId : '',
+                'inquiry_assigned_to_name'=> $assignNames,
+                'website'                 => (string) ($row['website'] ?? ''),
+                'address'                 => (string) ($row['address'] ?? ''),
+                'country_id'              => $cId > 0 ? (string) $cId : '',
+                'country_name'            => (string) ($countries[$cId] ?? ''),
+                'state_id'                => $sId > 0 ? (string) $sId : '',
+                'state_name'              => (string) ($states[$sId] ?? ''),
+                'city_id'                 => $ciId > 0 ? (string) $ciId : '',
+                'city_name'               => (string) ($cities[$ciId] ?? ''),
+                'area_id'                 => $aId > 0 ? (string) $aId : '',
+                'area_name'               => (string) ($areas[$aId] ?? ''),
+                'attachment'              => $attRel,
+                'attachment_url'          => $attUrl,
+                'followup_date'           => $fuDate,
+                'followup_details'        => '',
+                'created_at'              => $createdAt,
             ];
             $items[] = $item;
     }
 
-    // Badha active inquiry statuses
+    // Badha active inquiry statuses (Ocean get_inquiry_status shape when requested)
     $inquiryStatuses = [];
+    $getInquiryStatus = [];
     $totalAllStatuses = 0;
     foreach ($inqStatusRows as $sr) {
         $sid = (int) ($sr['id'] ?? 0);
         $cnt = (int) ($statusCounts[$sid] ?? 0);
         $totalAllStatuses += $cnt;
+        $isDef = !empty($sr['is_default']) && (int) $sr['is_default'] === 1;
         $inquiryStatuses[] = [
             'id'         => $sid,
             'name'       => (string) ($sr['name'] ?? ''),
@@ -2849,6 +2889,14 @@ function inquiryApiList(array $input = [])
             'text_color' => (string) ($sr['text_color'] ?? ''),
             'is_default' => (int) ($sr['is_default'] ?? 0),
             'count'      => $cnt,
+        ];
+        $getInquiryStatus[] = [
+            'id'              => (string) $sid,
+            'inquiry_status'  => (string) ($sr['name'] ?? ''),
+            'status_color'    => (string) ($sr['color'] ?? ''),
+            'text_color'      => (string) ($sr['text_color'] ?? ''),
+            'is_default'      => $isDef ? '1' : '0',
+            'inquiries_count' => $cnt,
         ];
     }
 
@@ -2882,16 +2930,34 @@ function inquiryApiList(array $input = [])
         ];
     }
 
+    $totalFollowup = 0;
+    if (!$skipFollowupCount && dbTableExists($conn, 'inquiry_follow_ups')) {
+        $fuCountSql = 'SELECT COUNT(*) AS c FROM inquiry_follow_ups f
+            INNER JOIN inquiries i ON i.id = f.inquiry_id
+            WHERE f.status = \'active\' AND ' . $whereBaseSql;
+        if ($typesBase !== '') {
+            $fuCountSql = inquirySqlInterpolate($conn, $fuCountSql, $typesBase, $paramsBase);
+        }
+        $fuCountRes = @$conn->query($fuCountSql);
+        if ($fuCountRes && ($fuCountRow = $fuCountRes->fetch_assoc())) {
+            $totalFollowup = (int) ($fuCountRow['c'] ?? 0);
+        }
+    }
+
     return [
-        'ok'                 => true,
-        'error'              => '',
-        'http'               => 200,
-        'items'              => $items,
-        'pagination'         => $pagination,
-        'inquiry_statuses'   => $inquiryStatuses,
-        'follow_up_statuses' => $followUpStatuses,
-        'source_of_inquiry'  => $inquirySources,
-        'total_count'        => $totalAllStatuses,
+        'ok'                   => true,
+        'error'                => '',
+        'http'                 => 200,
+        'items'                => $items,
+        'pagination'           => $pagination,
+        'inquiry_statuses'     => $inquiryStatuses,
+        'get_inquiry_status'   => $getInquiryStatus,
+        'follow_up_statuses'   => $followUpStatuses,
+        'source_of_inquiry'    => $inquirySources,
+        'total_count'          => $totalAllStatuses,
+        'total_followup'       => $totalFollowup,
+        'want_inquiry_status'  => $wantInquiryStatusAddon,
+        'skip_followup_count'  => $skipFollowupCount,
     ];
 }
 
@@ -2992,14 +3058,14 @@ function inquiryApiMasterList($type, array $input = [])
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) ($row['id'] ?? 0);
+            $isDef = !empty($row['is_default']) && (int) $row['is_default'] === 1;
+            // Master list APIs: no code/status; is_default as "0"|"1"
             $items[] = [
                 'id'         => $id,
                 'name'       => (string) ($row['name'] ?? ''),
-                'code'       => (string) ($row['code'] ?? ''),
                 'color'      => (string) ($row['color'] ?? ''),
                 'text_color' => (string) ($row['text_color'] ?? ''),
-                'is_default' => (int) ($row['is_default'] ?? 0),
-                'status'     => apiRecordStatusLabel($row['status'] ?? 'active'),
+                'is_default' => $isDef ? '1' : '0',
                 'count'      => (int) ($counts[$id] ?? 0),
             ];
         }

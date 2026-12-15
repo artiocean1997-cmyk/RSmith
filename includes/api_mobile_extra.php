@@ -1375,7 +1375,17 @@ function apiMobileFollowupReasonList(array $input)
 {
     apiMobileAuth(true);
     apiMobileRequireWebAccess('inquiry', 'view');
-    $items = apiMobileMasterSimpleList('follow_up_reasons', $input);
+    // Only active reasons
+    $input['status'] = 'active';
+    $raw = apiMobileMasterSimpleList('follow_up_reasons', $input);
+    $items = [];
+    foreach ($raw as $row) {
+        $items[] = [
+            'id'         => $row['id'] ?? 0,
+            'name'       => (string) ($row['name'] ?? ''),
+            'sort_order' => (string) ((int) ($row['sort_order'] ?? 0)),
+        ];
+    }
     apiJson(true, 'Follow-up reason list fetched successfully.', $items);
 }
 
