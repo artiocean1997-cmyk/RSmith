@@ -401,6 +401,7 @@ function getActiveAttendancePunch($userId, $date = '')
 
 /**
  * Ensure day-level attendance row exists; returns attendance id.
+ * Reuses inactive (soft-deleted) row for same user+date — unique key blocks a second insert.
  */
 function attendanceEnsureDayRow($userId, $date, $actorId = 0, $remarks = '')
 {
@@ -409,38 +410,64 @@ function attendanceEnsureDayRow($userId, $date, $actorId = 0, $remarks = '')
     $userId = (int) $userId;
     $actorId = (int) ($actorId > 0 ? $actorId : $userId);
     $date = trim((string) $date);
+    if ($userId <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        return 0;
+    }
+    $escDate = $conn->real_escape_string($date);
     $res = $conn->query(
-        "SELECT id FROM attendance
+        "SELECT id, status FROM attendance
          WHERE user_id = {$userId}
-           AND attendance_date = '" . $conn->real_escape_string($date) . "'
-           AND status = 'active'
+           AND attendance_date = '{$escDate}'
+         ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, id DESC
          LIMIT 1"
     );
     if ($res && ($row = $res->fetch_assoc())) {
-        return (int) $row['id'];
+        $id = (int) ($row['id'] ?? 0);
+        if ($id <= 0) {
+            return 0;
+        }
+        if (!dbIsStatusActive($row['status'] ?? '')) {
+            $conn->query(
+                "UPDATE attendance SET
+                    status = 'active',
+                    deleted_at = NULL,
+                    deleted_by = 0,
+                    attendance_status = 'Present',
+                    updated_by = {$actorId}
+                 WHERE id = {$id}"
+            );
+            // Soft-deleted punches for this day stay inactive; new punch creates a fresh session
+        }
+        return $id;
     }
     $escRemarks = $conn->real_escape_string(trim((string) $remarks));
     $ok = $conn->query(
         "INSERT INTO attendance
          (user_id, attendance_date, check_in, check_out, working_time, attendance_status, remarks, status, created_by, updated_by)
          VALUES (
-            {$userId}, '" . $conn->real_escape_string($date) . "',
+            {$userId}, '{$escDate}',
             NULL, NULL, NULL, 'Present',
             " . ($escRemarks !== '' ? ("'" . $escRemarks . "'") : 'NULL') . ",
             'active', {$actorId}, {$actorId}
          )"
     );
     if (!$ok) {
-        // Race on unique key — re-select
+        // Race / unique key — any row for user+date
         $res2 = $conn->query(
-            "SELECT id FROM attendance
+            "SELECT id, status FROM attendance
              WHERE user_id = {$userId}
-               AND attendance_date = '" . $conn->real_escape_string($date) . "'
-               AND status = 'active'
+               AND attendance_date = '{$escDate}'
              LIMIT 1"
         );
         if ($res2 && ($row2 = $res2->fetch_assoc())) {
-            return (int) $row2['id'];
+            $id = (int) ($row2['id'] ?? 0);
+            if ($id > 0 && !dbIsStatusActive($row2['status'] ?? '')) {
+                $conn->query(
+                    "UPDATE attendance SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = {$actorId}
+                     WHERE id = {$id}"
+                );
+            }
+            return $id;
         }
         return 0;
     }
@@ -449,6 +476,8 @@ function attendanceEnsureDayRow($userId, $date, $actorId = 0, $remarks = '')
 
 /**
  * Refresh day attendance summary from all active punch sessions.
+ * - Open session: attendance check_in* mirrors latest open punch-in (2nd+ punch-in updates day row).
+ * - All closed: check_in = first of day, check_out = last of day, working_time = sum of sessions.
  */
 function attendanceSyncDayFromPunches($attendanceId)
 {
@@ -469,25 +498,29 @@ function attendanceSyncDayFromPunches($attendanceId)
     );
     $firstIn = null;
     $lastOut = null;
-    $hasOpen = false;
+    $openIn = null;
     $workTimes = [];
     $firstInGeo = ['lat' => '', 'lng' => '', 'addr' => '', 'img' => ''];
+    $openInGeo = ['lat' => '', 'lng' => '', 'addr' => '', 'img' => ''];
     $lastOutGeo = ['lat' => '', 'lng' => '', 'addr' => '', 'img' => ''];
     if ($res) {
         while ($p = $res->fetch_assoc()) {
             $ci = trim((string) ($p['check_in'] ?? ''));
             $co = trim((string) ($p['check_out'] ?? ''));
+            $inGeo = [
+                'lat' => (string) ($p['check_in_latitude'] ?? ''),
+                'lng' => (string) ($p['check_in_longitude'] ?? ''),
+                'addr' => (string) ($p['check_in_address'] ?? ''),
+                'img' => (string) ($p['check_in_image'] ?? ''),
+            ];
             if ($ci !== '' && $firstIn === null) {
                 $firstIn = $ci;
-                $firstInGeo = [
-                    'lat' => (string) ($p['check_in_latitude'] ?? ''),
-                    'lng' => (string) ($p['check_in_longitude'] ?? ''),
-                    'addr' => (string) ($p['check_in_address'] ?? ''),
-                    'img' => (string) ($p['check_in_image'] ?? ''),
-                ];
+                $firstInGeo = $inGeo;
             }
             if ($co === '') {
-                $hasOpen = true;
+                // Latest open punch-in (2nd+ in updates attendance check_in fields)
+                $openIn = $ci !== '' ? $ci : $openIn;
+                $openInGeo = $inGeo;
             } else {
                 $lastOut = $co;
                 $lastOutGeo = [
@@ -506,22 +539,37 @@ function attendanceSyncDayFromPunches($attendanceId)
             }
         }
     }
+    $hasOpen = $openIn !== null && $openIn !== '';
+    // Day row check_in: current open session when punched in again; else first of day
+    $dayIn = $hasOpen ? $openIn : $firstIn;
+    $dayInGeo = $hasOpen ? $openInGeo : $firstInGeo;
     $totalWork = attendanceSumWorkingTimes($workTimes);
-    $ciSql = $firstIn !== null ? ("'" . $conn->real_escape_string($firstIn) . "'") : 'NULL';
+    $ciSql = $dayIn !== null && $dayIn !== '' ? ("'" . $conn->real_escape_string($dayIn) . "'") : 'NULL';
     $coSql = (!$hasOpen && $lastOut !== null) ? ("'" . $conn->real_escape_string($lastOut) . "'") : 'NULL';
     $wtSql = $totalWork !== '' ? ("'" . $conn->real_escape_string($totalWork) . "'") : 'NULL';
+    // While open: clear check_out* so day row shows only current punch-in
+    $outLatSql = 'NULL';
+    $outLngSql = 'NULL';
+    $outAddrSql = 'NULL';
+    $outImgSql = 'NULL';
+    if (!$hasOpen) {
+        $outLatSql = $lastOutGeo['lat'] !== '' ? ("'" . $conn->real_escape_string($lastOutGeo['lat']) . "'") : 'NULL';
+        $outLngSql = $lastOutGeo['lng'] !== '' ? ("'" . $conn->real_escape_string($lastOutGeo['lng']) . "'") : 'NULL';
+        $outAddrSql = $lastOutGeo['addr'] !== '' ? ("'" . $conn->real_escape_string($lastOutGeo['addr']) . "'") : 'NULL';
+        $outImgSql = $lastOutGeo['img'] !== '' ? ("'" . $conn->real_escape_string($lastOutGeo['img']) . "'") : 'NULL';
+    }
     $sql = "UPDATE attendance SET
         check_in = {$ciSql},
         check_out = {$coSql},
         working_time = {$wtSql},
-        check_in_latitude = " . ($firstInGeo['lat'] !== '' ? ("'" . $conn->real_escape_string($firstInGeo['lat']) . "'") : 'NULL') . ",
-        check_in_longitude = " . ($firstInGeo['lng'] !== '' ? ("'" . $conn->real_escape_string($firstInGeo['lng']) . "'") : 'NULL') . ",
-        check_in_address = " . ($firstInGeo['addr'] !== '' ? ("'" . $conn->real_escape_string($firstInGeo['addr']) . "'") : 'NULL') . ",
-        check_in_image = " . ($firstInGeo['img'] !== '' ? ("'" . $conn->real_escape_string($firstInGeo['img']) . "'") : 'NULL') . ",
-        check_out_latitude = " . ($lastOutGeo['lat'] !== '' ? ("'" . $conn->real_escape_string($lastOutGeo['lat']) . "'") : 'NULL') . ",
-        check_out_longitude = " . ($lastOutGeo['lng'] !== '' ? ("'" . $conn->real_escape_string($lastOutGeo['lng']) . "'") : 'NULL') . ",
-        check_out_address = " . ($lastOutGeo['addr'] !== '' ? ("'" . $conn->real_escape_string($lastOutGeo['addr']) . "'") : 'NULL') . ",
-        check_out_image = " . ($lastOutGeo['img'] !== '' ? ("'" . $conn->real_escape_string($lastOutGeo['img']) . "'") : 'NULL') . ",
+        check_in_latitude = " . ($dayInGeo['lat'] !== '' ? ("'" . $conn->real_escape_string($dayInGeo['lat']) . "'") : 'NULL') . ",
+        check_in_longitude = " . ($dayInGeo['lng'] !== '' ? ("'" . $conn->real_escape_string($dayInGeo['lng']) . "'") : 'NULL') . ",
+        check_in_address = " . ($dayInGeo['addr'] !== '' ? ("'" . $conn->real_escape_string($dayInGeo['addr']) . "'") : 'NULL') . ",
+        check_in_image = " . ($dayInGeo['img'] !== '' ? ("'" . $conn->real_escape_string($dayInGeo['img']) . "'") : 'NULL') . ",
+        check_out_latitude = {$outLatSql},
+        check_out_longitude = {$outLngSql},
+        check_out_address = {$outAddrSql},
+        check_out_image = {$outImgSql},
         attendance_status = 'Present',
         updated_at = CURRENT_TIMESTAMP
      WHERE id = {$attendanceId}";
@@ -646,25 +694,68 @@ function saveAttendance(array $data, $id = 0, $userId = 0)
 function softDeleteAttendance($id)
 {
     $conn = getDBConnection();
+    ensureAttendanceTables($conn);
     $id = (int) $id;
     $deletedBy = auditUserId();
+    $row = getAttendanceRow($id);
     $ok = $conn->query(
         "UPDATE attendance SET status = 'inactive', deleted_at = NOW(), deleted_by = " . (int) $deletedBy
         . " WHERE id = " . $id . " AND status = 'active'"
     );
-    return $ok && (int) $conn->affected_rows > 0;
+    if (!$ok || (int) $conn->affected_rows <= 0) {
+        return false;
+    }
+    // Soft-delete linked punch sessions (by attendance_id + same user/date fallback)
+    if (dbTableExists($conn, 'attendance_punches')) {
+        $punchWhere = 'attendance_id = ' . $id;
+        if ($row) {
+            $uid = (int) ($row['user_id'] ?? 0);
+            $date = trim((string) ($row['attendance_date'] ?? ''));
+            if ($uid > 0 && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+                $punchWhere = '(attendance_id = ' . $id
+                    . ' OR (user_id = ' . $uid
+                    . " AND attendance_date = '" . $conn->real_escape_string($date) . "'))";
+            }
+        }
+        $conn->query(
+            "UPDATE attendance_punches SET status = 'inactive', deleted_at = NOW(), deleted_by = " . (int) $deletedBy
+            . " WHERE status = 'active' AND {$punchWhere}"
+        );
+    }
+    return true;
 }
 
 function restoreAttendance($id)
 {
     $conn = getDBConnection();
+    ensureAttendanceTables($conn);
     $id = (int) $id;
     $updatedBy = auditUserId();
     $ok = $conn->query(
         "UPDATE attendance SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = " . (int) $updatedBy
         . " WHERE id = " . $id . " AND status = 'inactive'"
     );
-    return $ok && (int) $conn->affected_rows > 0;
+    if (!$ok || (int) $conn->affected_rows <= 0) {
+        return false;
+    }
+    if (dbTableExists($conn, 'attendance_punches')) {
+        $row = getAttendanceRow($id);
+        $punchWhere = 'attendance_id = ' . $id;
+        if ($row) {
+            $uid = (int) ($row['user_id'] ?? 0);
+            $date = trim((string) ($row['attendance_date'] ?? ''));
+            if ($uid > 0 && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+                $punchWhere = '(attendance_id = ' . $id
+                    . ' OR (user_id = ' . $uid
+                    . " AND attendance_date = '" . $conn->real_escape_string($date) . "'))";
+            }
+        }
+        $conn->query(
+            "UPDATE attendance_punches SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = " . (int) $updatedBy
+            . " WHERE status = 'inactive' AND {$punchWhere}"
+        );
+    }
+    return true;
 }
 
 function attendanceStatusBadge($status)

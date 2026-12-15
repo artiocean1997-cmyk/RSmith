@@ -203,7 +203,6 @@ function apiMobileRouteMap()
         'get_state' => 'apiMobileGetState',
         'get_city' => 'apiMobileGetCity',
         'get_area' => 'apiMobileGetArea',
-        'active_punch_in_records' => 'apiMobileActivePunch',
         'punch_in_out' => 'apiMobilePunchInOut',
         'punch_history' => 'apiMobilePunchHistory',
         'leave_list' => 'apiMobileLeaveList',
@@ -490,17 +489,6 @@ function apiMobilePunchRowPayload(array $row)
     ];
 }
 
-function apiMobileActivePunch(array $input)
-{
-    $auth = apiMobileAuth(true);
-    apiMobileRequireAppOrWeb($auth, 'attendance', 'view', 'attendance', 'view');
-    require_once __DIR__ . '/attendance_helper.php';
-    ensureAttendanceTables();
-    $uid = (int) ($auth['id'] ?? 0);
-    $row = getActiveAttendancePunch($uid, date('Y-m-d'));
-    apiJson(true, 'Active punch fetched successfully.', $row ? apiMobilePunchRowPayload($row) : null);
-}
-
 function apiMobilePunchInOut(array $input)
 {
     $auth = apiMobileAuth(true);
@@ -751,9 +739,11 @@ function apiMobilePunchHistory(array $input)
             $items[] = apiMobilePunchRowPayload($row);
         }
     }
+    $activePunch = getActiveAttendancePunch($uid, date('Y-m-d'));
     apiJson(true, 'Punch history fetched successfully.', [
         'items' => $items,
         'pagination' => apiMobilePaginationPayload($total, $page, $limit),
+        'extraData' => $activePunch ? apiMobilePunchRowPayload($activePunch) : null,
     ]);
 }
 /* ===== Leave ===== */

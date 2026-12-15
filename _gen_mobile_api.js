@@ -212,7 +212,6 @@ function apiMobileRouteMap()
         'get_state' => 'apiMobileGetState',
         'get_city' => 'apiMobileGetCity',
         'get_area' => 'apiMobileGetArea',
-        'active_punch_in_records' => 'apiMobileActivePunch',
         'punch_in_out' => 'apiMobilePunchInOut',
         'punch_history' => 'apiMobilePunchHistory',
         'leave_list' => 'apiMobileLeaveList',

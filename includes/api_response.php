@@ -19,6 +19,55 @@
 class ApiResponse
 {
     /**
+     * Recursively cast id / *_id fields to strings for mobile clients.
+     * Pagination counters stay integers (and bool flags untouched).
+     *
+     * @param mixed $value
+     * @return mixed
+     */
+    public static function stringifyIdFields($value)
+    {
+        if (!is_array($value)) {
+            return $value;
+        }
+        static $paginationKeys = [
+            'current_page' => true,
+            'per_page' => true,
+            'total_records' => true,
+            'total_pages' => true,
+            'page' => true,
+            'limit' => true,
+            'offset' => true,
+            'total' => true,
+            'draw' => true,
+            'recordsTotal' => true,
+            'recordsFiltered' => true,
+            'records_total' => true,
+            'records_filtered' => true,
+            'has_next_page' => true,
+            'has_prev_page' => true,
+        ];
+        $out = [];
+        foreach ($value as $k => $v) {
+            if (is_array($v)) {
+                $out[$k] = self::stringifyIdFields($v);
+                continue;
+            }
+            $key = (string) $k;
+            if (isset($paginationKeys[$key])) {
+                $out[$k] = $v;
+                continue;
+            }
+            if ($key === 'id' || substr($key, -3) === '_id') {
+                $out[$k] = ($v === null || $v === false) ? '' : (string) $v;
+                continue;
+            }
+            $out[$k] = $v;
+        }
+        return $out;
+    }
+
+    /**
      * Build response array (no output).
      *
      * @param bool        $status
@@ -34,6 +83,13 @@ class ApiResponse
             'status'  => $ok,
             'message' => (string) $message,
         ];
+
+        if ($extra !== []) {
+            $extra = self::stringifyIdFields($extra);
+        }
+        if (is_array($data)) {
+            $data = self::stringifyIdFields($data);
+        }
 
         foreach ($extra as $k => $v) {
             if ($k === 'status' || $k === 'ok' || $k === 'message' || $k === 'data') {
