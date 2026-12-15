@@ -3059,15 +3059,31 @@ function inquiryApiMasterList($type, array $input = [])
         while ($row = $res->fetch_assoc()) {
             $id = (int) ($row['id'] ?? 0);
             $isDef = !empty($row['is_default']) && (int) $row['is_default'] === 1;
-            // Master list APIs: no code/status; is_default as "0"|"1"
-            $items[] = [
-                'id'         => $id,
-                'name'       => (string) ($row['name'] ?? ''),
-                'color'      => (string) ($row['color'] ?? ''),
-                'text_color' => (string) ($row['text_color'] ?? ''),
-                'is_default' => $isDef ? '1' : '0',
-                'count'      => (int) ($counts[$id] ?? 0),
-            ];
+            if ($type === 'source_of_inquiry') {
+                $items[] = [
+                    'id'                => (string) $id,
+                    'source_of_inquiry' => (string) ($row['name'] ?? ''),
+                ];
+            } elseif ($type === 'follow_up_status') {
+                $items[] = [
+                    'id'              => (string) $id,
+                    'followup_status' => (string) ($row['name'] ?? ''),
+                    'status_color'    => (string) ($row['color'] ?? ''),
+                    'text_color'      => (string) ($row['text_color'] ?? ''),
+                    'is_default'      => $isDef ? '1' : '0',
+                    'count'           => (int) ($counts[$id] ?? 0),
+                ];
+            } else {
+                // Inquiry status: no code/status; is_default as "0"|"1"
+                $items[] = [
+                    'id'         => $id,
+                    'name'       => (string) ($row['name'] ?? ''),
+                    'color'      => (string) ($row['color'] ?? ''),
+                    'text_color' => (string) ($row['text_color'] ?? ''),
+                    'is_default' => $isDef ? '1' : '0',
+                    'count'      => (int) ($counts[$id] ?? 0),
+                ];
+            }
         }
     }
 

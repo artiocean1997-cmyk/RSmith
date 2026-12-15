@@ -5,7 +5,10 @@ require_once __DIR__ . '/../includes/permission_helper.php';
 require_once __DIR__ . '/../includes/attendance_helper.php';
 
 requireLogin();
-requireAccess('attendance', 'add');
+requireAccess('attendance', 'view');
+// Web mark attendance disabled — use mobile punch
+header('Location: ' . app_url('attendance/index.php'));
+exit;
 ensureAttendanceTables();
 
 $formError = (string) ($_SESSION['attendance_form_error'] ?? '');

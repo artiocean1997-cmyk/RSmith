@@ -1428,7 +1428,7 @@ if (isset($apiActionAliases[$action])) {
 $inquiryMasterRoutes = [
     'inquiry_status_list'     => ['type' => 'inquiry_status',    'msg' => 'Inquiry status list fetched successfully.'],
     'follow_up_status_list'   => ['type' => 'follow_up_status',  'msg' => 'Follow-up status list fetched successfully.'],
-    'source_of_inquiry_list'  => ['type' => 'source_of_inquiry', 'msg' => 'Source of inquiry list fetched successfully.'],
+    'source_of_inquiry_list'  => ['type' => 'source_of_inquiry', 'msg' => 'Source of Inquiry list.'],
 ];
 
 if (isset($inquiryMasterRoutes[$action])) {

@@ -1381,9 +1381,8 @@ function apiMobileFollowupReasonList(array $input)
     $items = [];
     foreach ($raw as $row) {
         $items[] = [
-            'id'         => $row['id'] ?? 0,
-            'name'       => (string) ($row['name'] ?? ''),
-            'sort_order' => (string) ((int) ($row['sort_order'] ?? 0)),
+            'id'              => (string) ((int) ($row['id'] ?? 0)),
+            'followup_reason' => (string) ($row['name'] ?? ''),
         ];
     }
     apiJson(true, 'Follow-up reason list fetched successfully.', $items);
@@ -1392,11 +1391,41 @@ function apiMobileFollowupReasonList(array $input)
 function apiMobileTeamPersonList(array $input)
 {
     apiMobileAuth(true);
-    require_once __DIR__ . '/inquiry_helper.php';
-    $opts = getInquiryUserOptions();
+    $conn = getDBConnection();
+    $search = trim((string) ($input['search'] ?? ($input['q'] ?? ($input['filter_by_search'] ?? ''))));
+
+    $where = ["status = 'active'"];
+    if ($search !== '') {
+        $like = apiMobileEscLike($conn, $search);
+        $where[] = "(full_name LIKE '{$like}' OR username LIKE '{$like}' OR IFNULL(email,'') LIKE '{$like}'"
+            . " OR IFNULL(phone,'') LIKE '{$like}' OR IFNULL(employee_code,'') LIKE '{$like}')";
+    }
+    $whereSql = implode(' AND ', $where);
     $items = [];
-    foreach ($opts as $id => $name) {
-        $items[] = ['id' => (int) $id, 'name' => (string) $name];
+    $res = $conn->query(
+        "SELECT id, full_name, email, phone, employee_code, username, reports_to
+         FROM users
+         WHERE {$whereSql}
+         ORDER BY full_name ASC, username ASC"
+    );
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $name = trim((string) ($row['full_name'] ?? ''));
+            $username = trim((string) ($row['username'] ?? ''));
+            if ($name === '') {
+                $name = $username;
+            }
+            $parentId = (int) ($row['reports_to'] ?? 0);
+            $items[] = [
+                'id'             => (string) ((int) ($row['id'] ?? 0)),
+                'name'           => $name,
+                'email'          => (string) ($row['email'] ?? ''),
+                'parent_type_id' => $parentId > 0 ? (string) $parentId : '0',
+                'mobile_no'      => (string) ($row['phone'] ?? ''),
+                'employee_code'  => (string) ($row['employee_code'] ?? ''),
+                'username'       => $username,
+            ];
+        }
     }
     apiJson(true, 'Team person list fetched successfully.', $items);
 }

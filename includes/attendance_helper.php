@@ -890,7 +890,8 @@ function attendanceAjaxListJson()
     $fltUser = (int) ($_POST['user_id'] ?? 0);
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = canAccess('attendance', 'delete');
-    $canEdit = canAccess('attendance', 'edit');
+    // Web Edit hidden — attendance via mobile punch only
+    $canEdit = false;
     if (!$canDelete && $recordStatus !== 'active') {
         $recordStatus = 'active';
     }
@@ -958,6 +959,14 @@ function attendanceAjaxListJson()
                 'deactivate_url' => app_url('attendance/delete.php?id=' . $id),
             ]);
             $aDate = (string) ($row['attendance_date'] ?? '');
+            $worked = trim((string) ($row['working_time'] ?? ''));
+            if ($worked === '') {
+                $worked = attendanceWorkingTimeDiff(
+                    (string) ($row['check_in'] ?? ''),
+                    (string) ($row['check_out'] ?? '')
+                );
+            }
+            $workedLabel = $worked !== '' ? substr($worked, 0, 5) : '—';
             $data[] = [
                 '<span class="crm-sr">' . ($sr++) . '</span>',
                 htmlspecialchars($aDate !== '' ? date('d-m-Y', strtotime($aDate)) : '—'),
@@ -965,6 +974,7 @@ function attendanceAjaxListJson()
                 attendanceStatusBadge((string) ($row['attendance_status'] ?? '')),
                 htmlspecialchars((string) (($row['check_in'] ?? '') !== '' ? substr((string) $row['check_in'], 0, 5) : '—')),
                 htmlspecialchars((string) (($row['check_out'] ?? '') !== '' ? substr((string) $row['check_out'], 0, 5) : '—')),
+                htmlspecialchars($workedLabel),
                 htmlspecialchars((string) ($row['remarks'] ?? '')),
                 $recordStatusCell,
                 $actions,
@@ -974,18 +984,87 @@ function attendanceAjaxListJson()
     return crmDtResponse($dt['draw'], $recordsTotal, $recordsFiltered, $data);
 }
 
+/**
+ * Punch sessions for one attendance day (active punches only).
+ *
+ * @return array{ok:bool,error?:string,attendance?:array,punches?:array}
+ */
+function attendancePunchesForDay($attendanceId)
+{
+    $conn = getDBConnection();
+    ensureAttendanceTables($conn);
+    $attendanceId = (int) $attendanceId;
+    if ($attendanceId <= 0) {
+        return ['ok' => false, 'error' => 'Invalid attendance id.'];
+    }
+    $day = getAttendanceRow($attendanceId);
+    if (!$day || !canAccessAttendanceRecord($day)) {
+        return ['ok' => false, 'error' => 'Record not found.'];
+    }
+    $userOpts = getAttendanceUserOptions();
+    $uid = (int) ($day['user_id'] ?? 0);
+    $aDate = (string) ($day['attendance_date'] ?? '');
+    $punches = [];
+    $res = $conn->query(
+        "SELECT * FROM attendance_punches
+         WHERE attendance_id = {$attendanceId} AND status = 'active'
+         ORDER BY id ASC"
+    );
+    if ($res) {
+        while ($p = $res->fetch_assoc()) {
+            $ci = trim((string) ($p['check_in'] ?? ''));
+            $co = trim((string) ($p['check_out'] ?? ''));
+            $wt = trim((string) ($p['working_time'] ?? ''));
+            if ($wt === '') {
+                $wt = attendanceWorkingTimeDiff($ci, $co);
+            }
+            $inImg = trim((string) ($p['check_in_image'] ?? ''));
+            $outImg = trim((string) ($p['check_out_image'] ?? ''));
+            $punches[] = [
+                'id' => (int) ($p['id'] ?? 0),
+                'check_in' => $ci !== '' ? substr($ci, 0, 8) : '',
+                'check_out' => $co !== '' ? substr($co, 0, 8) : '',
+                'working_time' => $wt,
+                'check_in_address' => (string) ($p['check_in_address'] ?? ''),
+                'check_out_address' => (string) ($p['check_out_address'] ?? ''),
+                'check_in_latitude' => (string) ($p['check_in_latitude'] ?? ''),
+                'check_in_longitude' => (string) ($p['check_in_longitude'] ?? ''),
+                'check_out_latitude' => (string) ($p['check_out_latitude'] ?? ''),
+                'check_out_longitude' => (string) ($p['check_out_longitude'] ?? ''),
+                'check_in_image_url' => $inImg !== '' && function_exists('attendancePunchImageUrl')
+                    ? attendancePunchImageUrl($inImg) : '',
+                'check_out_image_url' => $outImg !== '' && function_exists('attendancePunchImageUrl')
+                    ? attendancePunchImageUrl($outImg) : '',
+                'remarks' => (string) ($p['remarks'] ?? ''),
+                'is_open' => $ci !== '' && $co === '',
+            ];
+        }
+    }
+    return [
+        'ok' => true,
+        'attendance' => [
+            'id' => $attendanceId,
+            'date' => $aDate !== '' ? date('d-m-Y', strtotime($aDate)) : '—',
+            'date_raw' => $aDate,
+            'employee' => (string) ($userOpts[$uid] ?? ('#' . $uid)),
+            'status' => (string) ($day['attendance_status'] ?? ''),
+            'working_time' => (string) ($day['working_time'] ?? ''),
+            'remarks' => (string) ($day['remarks'] ?? ''),
+        ],
+        'punches' => $punches,
+    ];
+}
+
 function _attendanceActionMenu($id, $label, $isActive, $canEdit, $canDelete)
 {
     $esc = htmlspecialchars($label);
     $items = '';
+    $items .= '<button type="button" class="crm-action-item btn-att-view" data-id="' . (int) $id . '"><i class="fa-solid fa-eye"></i><span>View</span></button>';
     if ($isActive && $canEdit) {
         $items .= '<a href="' . htmlspecialchars(app_url('attendance/edit.php?id=' . $id)) . '" class="crm-action-item"><i class="fa-solid fa-pen"></i><span>Edit</span></a>';
     }
     if ($isActive && $canDelete) {
         $items .= '<a href="' . htmlspecialchars(app_url('attendance/delete.php?id=' . $id)) . '" class="crm-action-item is-danger btn-delete" data-ajax="1" data-name="' . $esc . '"><i class="fa-solid fa-trash"></i><span>Delete</span></a>';
-    }
-    if ($items === '') {
-        return '<span class="crm-cell-empty">—</span>';
     }
     return '<div class="crm-action-menu"><button type="button" class="crm-action-dots" aria-expanded="false"><i class="fa-solid fa-ellipsis-vertical"></i></button><div class="crm-action-dropdown" role="menu" hidden>' . $items . '</div></div>';
 }

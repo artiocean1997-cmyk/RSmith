@@ -6,6 +6,9 @@ require_once __DIR__ . '/../includes/attendance_helper.php';
 
 requireLogin();
 ensureAttendanceTables();
+// Web mark/edit disabled — attendance via mobile punch only
+header('Location: ' . app_url('attendance/index.php'));
+exit;
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: ' . app_url('attendance/index.php'));
     exit;

@@ -9,7 +9,8 @@ requireLogin();
 requireAccess('attendance', 'view');
 ensureAttendanceTables();
 
-$canAdd = canAccess('attendance', 'add');
+// Web Mark/Edit hidden — attendance via mobile punch only
+$canAdd = false;
 $canDelete = canAccess('attendance', 'delete');
 $userOptions = getAttendanceUserOptions();
 $showUserFilter = isAdmin() || canAccess('attendance', 'all_data');
@@ -51,9 +52,30 @@ $monthStart = date('Y-m-01');
             </div>
         </form>
     </div>
-    <div class="data-card data-card-pad crm-dt-shell"><table id="attTable" class="display data-table crm-dt-table w-full"><thead><tr><th>Sr.</th><th>Date</th><th>Employee</th><th>Status</th><th>In</th><th>Out</th><th>Remarks</th><th>Active</th><th>Action</th></tr></thead><tbody></tbody></table></div>
+    <div class="data-card data-card-pad crm-dt-shell"><table id="attTable" class="display data-table crm-dt-table w-full"><thead><tr><th>Sr.</th><th>Date</th><th>Employee</th><th>Status</th><th>In</th><th>Out</th><th>Worked</th><th>Remarks</th><th>Active</th><th>Action</th></tr></thead><tbody></tbody></table></div>
 </main>
-<script>window.CRM_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;window.ATT_AJAX_URL = <?php echo json_encode(app_url('attendance/ajax_list.php')); ?>;</script>
+
+<div class="confirm-modal is-brand" id="attPunchModal" hidden aria-hidden="true" role="dialog" aria-labelledby="attPunchTitle">
+    <div class="confirm-modal-backdrop" data-close-att-punch></div>
+    <div class="confirm-modal-box is-wide" style="max-width:860px;width:94%;text-align:left;">
+        <div class="flex-between" style="align-items:flex-start;gap:12px;margin-bottom:12px;">
+            <div>
+                <h2 id="attPunchTitle" style="margin:0;font-size:1.15rem;">Punch sessions</h2>
+                <p id="attPunchSub" class="confirm-modal-msg" style="margin:6px 0 0;opacity:.8;"></p>
+            </div>
+            <button type="button" class="btn-secondary" data-close-att-punch aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div id="attPunchBody" style="max-height:65vh;overflow:auto;">
+            <p class="crm-cell-empty">Loading…</p>
+        </div>
+    </div>
+</div>
+
+<script>
+window.CRM_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
+window.ATT_AJAX_URL = <?php echo json_encode(app_url('attendance/ajax_list.php')); ?>;
+window.ATT_PUNCHES_URL = <?php echo json_encode(app_url('attendance/ajax_punches.php')); ?>;
+</script>
 <?php
 $extraJs = ['https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js', 'assets/js/attendance_list.js'];
 require_once __DIR__ . '/../includes/footer.php';

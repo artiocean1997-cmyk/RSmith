@@ -22,7 +22,7 @@
             },
             dataSrc: 'data'
         },
-        columnDefs: [{ orderable: false, targets: [0, 7, 8] }],
+        columnDefs: [{ orderable: false, targets: [0, 8, 9] }],
         language: { search: '', searchPlaceholder: 'Search...', emptyTable: 'No attendance yet', zeroRecords: 'No matches' }
     });
     function readFilters() {
@@ -63,5 +63,100 @@
         jQuery('#attTable .crm-action-menu').removeClass('is-open').find('.crm-action-dropdown').attr('hidden', 'hidden');
         menu.classList.add('is-open');
         menu.querySelector('.crm-action-dropdown').removeAttribute('hidden');
+    });
+
+    // —— Punch sessions view modal ——
+    var $modal = jQuery('#attPunchModal');
+    function esc(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+    function fmtTime(t) {
+        t = String(t || '').trim();
+        if (!t) return '—';
+        return t.length >= 5 ? t.substring(0, 5) : t;
+    }
+    function openPunchModal() {
+        if (!$modal.length) return;
+        $modal.prop('hidden', false).attr('aria-hidden', 'false');
+        document.body.classList.add('confirm-modal-open');
+    }
+    function closePunchModal() {
+        if (!$modal.length) return;
+        $modal.prop('hidden', true).attr('aria-hidden', 'true');
+        document.body.classList.remove('confirm-modal-open');
+    }
+    function renderPunches(payload) {
+        var att = payload.attendance || {};
+        var punches = payload.punches || [];
+        jQuery('#attPunchSub').html(
+            '<strong>' + esc(att.employee || '—') + '</strong>'
+            + ' · ' + esc(att.date || '—')
+            + (att.status ? ' · ' + esc(att.status) : '')
+            + (att.working_time ? ' · Total work: ' + esc(fmtTime(att.working_time)) : '')
+        );
+        if (!punches.length) {
+            jQuery('#attPunchBody').html('<p class="crm-cell-empty">No punch sessions for this day.</p>');
+            return;
+        }
+        var html = '<div class="table-responsive"><table class="data-table w-full" style="font-size:13px;">'
+            + '<thead><tr>'
+            + '<th>#</th><th>In</th><th>Out</th><th>Work</th><th>In location</th><th>Out location</th><th>Images</th>'
+            + '</tr></thead><tbody>';
+        punches.forEach(function (p, i) {
+            var inImg = p.check_in_image_url
+                ? '<a href="' + esc(p.check_in_image_url) + '" target="_blank" rel="noopener">In</a>'
+                : '—';
+            var outImg = p.check_out_image_url
+                ? '<a href="' + esc(p.check_out_image_url) + '" target="_blank" rel="noopener">Out</a>'
+                : '—';
+            var badge = p.is_open
+                ? ' <span class="pa-status is-pending">Open</span>'
+                : '';
+            html += '<tr>'
+                + '<td>' + (i + 1) + badge + '</td>'
+                + '<td>' + esc(fmtTime(p.check_in)) + '</td>'
+                + '<td>' + esc(fmtTime(p.check_out)) + '</td>'
+                + '<td>' + esc(fmtTime(p.working_time) || '—') + '</td>'
+                + '<td style="max-width:180px;white-space:normal;">' + esc(p.check_in_address || '—') + '</td>'
+                + '<td style="max-width:180px;white-space:normal;">' + esc(p.check_out_address || '—') + '</td>'
+                + '<td>' + inImg + ' / ' + outImg + '</td>'
+                + '</tr>';
+        });
+        html += '</tbody></table></div>';
+        jQuery('#attPunchBody').html(html);
+    }
+    jQuery(document).on('click', '#attTable .btn-att-view', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var id = parseInt(this.getAttribute('data-id') || '0', 10);
+        if (!id || !window.ATT_PUNCHES_URL) return;
+        jQuery('#attPunchBody').html('<p class="crm-cell-empty">Loading…</p>');
+        jQuery('#attPunchSub').text('');
+        openPunchModal();
+        fetch(window.ATT_PUNCHES_URL + '?id=' + id, {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d || !d.ok) {
+                    jQuery('#attPunchBody').html('<p class="crm-cell-empty">' + esc((d && d.message) || 'Failed to load.') + '</p>');
+                    return;
+                }
+                renderPunches(d);
+            })
+            .catch(function () {
+                jQuery('#attPunchBody').html('<p class="crm-cell-empty">Failed to load.</p>');
+            });
+    });
+    jQuery(document).on('click', '[data-close-att-punch]', function () {
+        closePunchModal();
+    });
+    jQuery(document).on('keydown', function (e) {
+        if (e.key === 'Escape' && $modal.length && !$modal.prop('hidden')) {
+            closePunchModal();
+        }
     });
 })();
