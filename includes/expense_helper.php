@@ -135,7 +135,10 @@ function getExpenseSubcategoryById($id)
 
 function expenseAttachmentDir()
 {
-    $dir = __DIR__ . '/../storage/attachments/expense/';
+    if (function_exists('crmModuleUploadDir')) {
+        return crmModuleUploadDir('expense');
+    }
+    $dir = __DIR__ . '/../uploads/expense/';
     if (!is_dir($dir)) {
         @mkdir($dir, 0755, true);
     }
@@ -144,14 +147,17 @@ function expenseAttachmentDir()
 
 function expenseAttachmentPublicPath($filename)
 {
-    $filename = trim((string) $filename);
+    $filename = trim(str_replace('\\', '/', (string) $filename));
     if ($filename === '') {
         return '';
     }
     if (strpos($filename, 'storage/attachments/expense/') === 0 || strpos($filename, 'uploads/') === 0) {
         return $filename;
     }
-    return 'storage/attachments/expense/' . ltrim($filename, '/');
+    $base = ltrim($filename, '/');
+    return function_exists('crmModuleUploadRel')
+        ? crmModuleUploadRel('expense', $base)
+        : ('uploads/expense/' . $base);
 }
 
 /**
@@ -179,7 +185,10 @@ function storeExpenseAttachmentUpload(array $file)
     if ($savedExt === false) {
         return ['ok' => false, 'path' => '', 'error' => 'Could not save uploaded image.'];
     }
-    return ['ok' => true, 'path' => 'storage/attachments/expense/' . $baseName . $savedExt, 'error' => ''];
+    $rel = function_exists('crmModuleUploadRel')
+        ? crmModuleUploadRel('expense', $baseName . $savedExt)
+        : ('uploads/expense/' . $baseName . $savedExt);
+    return ['ok' => true, 'path' => $rel, 'error' => ''];
 }
 
 /**

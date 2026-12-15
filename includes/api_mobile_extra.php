@@ -449,21 +449,44 @@ function apiMobileGetArea(array $input) { apiMobileLocationList('areas', $input)
 
 function apiMobilePunchRowPayload(array $row)
 {
+    $inImg = (string) ($row['check_in_image'] ?? '');
+    $outImg = (string) ($row['check_out_image'] ?? '');
+    $workingTime = trim((string) ($row['working_time'] ?? ''));
+    if ($workingTime === '' && function_exists('attendanceWorkingTimeDiff')) {
+        $workingTime = attendanceWorkingTimeDiff(
+            (string) ($row['check_in'] ?? ''),
+            (string) ($row['check_out'] ?? '')
+        );
+    }
+    $punchId = (int) ($row['id'] ?? 0);
+    $attendanceId = (int) ($row['attendance_id'] ?? 0);
+    // Day-level attendance rows have no attendance_id; punch sessions do
+    if ($attendanceId <= 0 && !array_key_exists('attendance_id', $row)) {
+        $attendanceId = $punchId;
+        $punchId = 0;
+    }
     return [
-        'id'               => (int) ($row['id'] ?? 0),
+        'id'               => $punchId > 0 ? $punchId : $attendanceId,
+        'punch_id'         => $punchId,
+        'attendance_id'    => $attendanceId,
         'user_id'          => (int) ($row['user_id'] ?? 0),
         'attendance_date'  => (string) ($row['attendance_date'] ?? ''),
         'check_in'         => (string) ($row['check_in'] ?? ''),
         'check_out'        => (string) ($row['check_out'] ?? ''),
-        'attendance_status'=> (string) ($row['attendance_status'] ?? ''),
+        'working_time'     => $workingTime,
+        'attendance_status'=> (string) ($row['attendance_status'] ?? 'Present'),
         'remarks'          => (string) ($row['remarks'] ?? ''),
         'check_in_latitude'  => (string) ($row['check_in_latitude'] ?? ''),
         'check_in_longitude' => (string) ($row['check_in_longitude'] ?? ''),
         'check_in_address'   => (string) ($row['check_in_address'] ?? ''),
+        'check_in_image'     => $inImg,
+        'check_in_image_url' => function_exists('attendancePunchImageUrl') ? attendancePunchImageUrl($inImg) : '',
         'check_out_latitude' => (string) ($row['check_out_latitude'] ?? ''),
         'check_out_longitude'=> (string) ($row['check_out_longitude'] ?? ''),
         'check_out_address'  => (string) ($row['check_out_address'] ?? ''),
-        'is_active_punch'  => ($row['check_in'] ?? '') !== '' && ($row['check_out'] ?? '') === '',
+        'check_out_image'    => $outImg,
+        'check_out_image_url'=> function_exists('attendancePunchImageUrl') ? attendancePunchImageUrl($outImg) : '',
+        'is_active_punch'  => ($row['check_in'] ?? '') !== '' && trim((string) ($row['check_out'] ?? '')) === '',
     ];
 }
 
@@ -474,17 +497,7 @@ function apiMobileActivePunch(array $input)
     require_once __DIR__ . '/attendance_helper.php';
     ensureAttendanceTables();
     $uid = (int) ($auth['id'] ?? 0);
-    $conn = getDBConnection();
-    $today = date('Y-m-d');
-    $res = $conn->query(
-        "SELECT * FROM attendance
-         WHERE user_id = {$uid} AND attendance_date = '" . $conn->real_escape_string($today) . "'
-           AND status = 'active'
-           AND check_in IS NOT NULL AND check_in <> ''
-           AND (check_out IS NULL OR check_out = '')
-         LIMIT 1"
-    );
-    $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
+    $row = getActiveAttendancePunch($uid, date('Y-m-d'));
     apiJson(true, 'Active punch fetched successfully.', $row ? apiMobilePunchRowPayload($row) : null);
 }
 
@@ -511,36 +524,106 @@ function apiMobilePunchInOut(array $input)
     require_once __DIR__ . '/date_helper.php';
     ensureAttendanceTables();
     $uid = (int) ($auth['id'] ?? 0);
-    $type = strtolower(trim((string) ($input['type'] ?? 'in')));
+
+    // punch_type preferred (Postman/app); fallback: type
+    $type = strtolower(trim((string) ($input['punch_type'] ?? ($input['type'] ?? 'in'))));
     if (!in_array($type, ['in', 'out'], true)) {
-        apiJson(false, 'type must be in or out.', null, 422);
+        apiJson(false, 'punch_type must be in or out.', null, 422);
     }
-    $lat = trim((string) ($input['latitude'] ?? ''));
-    $lng = trim((string) ($input['longitude'] ?? ''));
-    $address = trim((string) ($input['address'] ?? ''));
+
     $remark = trim((string) ($input['remark'] ?? ($input['remarks'] ?? '')));
+
+    // Keys depend on punch_type: punch_in_* vs punch_out_* (legacy latitude/address also supported)
+    if ($type === 'in') {
+        $rawTime = trim((string) ($input['punch_in_time'] ?? ($input['check_in'] ?? '')));
+        $lat = trim((string) ($input['punch_in_latitude'] ?? ($input['latitude'] ?? '')));
+        $lng = trim((string) ($input['punch_in_longitude'] ?? ($input['longitude'] ?? '')));
+        $address = trim((string) ($input['punch_in_address'] ?? ($input['address'] ?? '')));
+        $timeKey = 'punch_in_time';
+        $latKey = 'punch_in_latitude';
+        $lngKey = 'punch_in_longitude';
+    } else {
+        $rawTime = trim((string) ($input['punch_out_time'] ?? ($input['check_out'] ?? '')));
+        $lat = trim((string) ($input['punch_out_latitude'] ?? ($input['latitude'] ?? '')));
+        $lng = trim((string) ($input['punch_out_longitude'] ?? ($input['longitude'] ?? '')));
+        $address = trim((string) ($input['punch_out_address'] ?? ($input['address'] ?? '')));
+        $timeKey = 'punch_out_time';
+        $latKey = 'punch_out_latitude';
+        $lngKey = 'punch_out_longitude';
+    }
+
+    if ($rawTime === '') {
+        apiJson(false, $timeKey . ' is required.', null, 422);
+    }
+    if ($lat === '' || $lng === '') {
+        apiJson(false, $latKey . ' and ' . $lngKey . ' are required.', null, 422);
+    }
+    if (!is_numeric($lat) || !is_numeric($lng)) {
+        apiJson(false, $latKey . ' and ' . $lngKey . ' must be valid numbers.', null, 422);
+    }
+    $latNum = (float) $lat;
+    $lngNum = (float) $lng;
+    if ($latNum < -90 || $latNum > 90 || $lngNum < -180 || $lngNum > 180) {
+        apiJson(false, $latKey . ' / ' . $lngKey . ' out of valid range.', null, 422);
+    }
+
+    // Must include a clock time (H:i or H:i:s), not date-only / empty fallback
+    $hasClock = (bool) preg_match('/\d{1,2}:\d{2}(:\d{2})?/', $rawTime);
+    if (!$hasClock
+        || (
+            !preg_match('/^(\d{4}-\d{2}-\d{2})[ T]\d{1,2}:\d{2}(:\d{2})?$/', $rawTime)
+            && !preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', $rawTime)
+            && strtotime($rawTime) === false
+        )
+    ) {
+        apiJson(false, $timeKey . ' must be a valid time (H:i:s or Y-m-d H:i:s).', null, 422);
+    }
+
+    $dt = parseAttendancePunchDateTime($rawTime, date('Y-m-d'), date('H:i:s'));
+    $attDate = $dt['date'];
+    $punchTime = $dt['time'];
+
+    // Optional selfie / image (form-data key: image)
+    $imagePath = '';
+    $file = null;
+    foreach (['image', 'punch_image', 'attachment'] as $fk) {
+        if (!empty($_FILES[$fk]) && is_array($_FILES[$fk])) {
+            $file = $_FILES[$fk];
+            break;
+        }
+    }
+    if ($file !== null) {
+        $up = storeAttendancePunchImageUpload($file);
+        if (empty($up['ok'])) {
+            apiJson(false, (string) ($up['error'] ?? 'Image upload failed.'), null, 422);
+        }
+        $imagePath = (string) ($up['path'] ?? '');
+    }
+
     $conn = getDBConnection();
-    $today = date('Y-m-d');
-    $now = date('H:i:s');
-    $res = $conn->query(
-        "SELECT * FROM attendance WHERE user_id = {$uid}
-         AND attendance_date = '" . $conn->real_escape_string($today) . "'
-         AND status = 'active' LIMIT 1"
-    );
-    $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
+    $open = getActiveAttendancePunch($uid, $attDate);
 
     if ($type === 'in') {
-        if ($row && ($row['check_in'] ?? '') !== '' && ($row['check_out'] ?? '') === '') {
-            apiJson(false, 'Already punched in.', apiMobilePunchRowPayload($row), 409);
+        if ($open) {
+            apiJson(false, 'Already punched in. Punch out first.', apiMobilePunchRowPayload($open), 409);
         }
-        if ($row && ($row['check_out'] ?? '') !== '') {
-            apiJson(false, 'Attendance already completed for today.', apiMobilePunchRowPayload($row), 409);
+        // Max start-time rule only for first punch of the day
+        $priorCount = 0;
+        $pcRes = $conn->query(
+            "SELECT COUNT(*) AS c FROM attendance_punches
+             WHERE user_id = {$uid}
+               AND attendance_date = '" . $conn->real_escape_string($attDate) . "'
+               AND status = 'active'"
+        );
+        if ($pcRes && ($pc = $pcRes->fetch_assoc())) {
+            $priorCount = (int) ($pc['c'] ?? 0);
         }
-        $timeCheck = validateAttendanceCheckInTime($uid, $now);
-        if (empty($timeCheck['ok'])) {
-            apiJson(false, (string) ($timeCheck['error'] ?? 'Check-in not allowed after max working start time.'), null, 422);
+        if ($priorCount === 0) {
+            $timeCheck = validateAttendanceCheckInTime($uid, $punchTime);
+            if (empty($timeCheck['ok'])) {
+                apiJson(false, (string) ($timeCheck['error'] ?? 'Check-in not allowed after max working start time.'), null, 422);
+            }
         }
-        // apply_geofence checked → branch radiance; unchecked → punch from anywhere
         if (attendanceUserRequiresGeofence($uid)) {
             $geoCheck = validateAttendancePunchInGeofence($uid, $lat, $lng);
             if (empty($geoCheck['ok'])) {
@@ -551,64 +634,72 @@ function apiMobilePunchInOut(array $input)
                 ], 422);
             }
         }
-        if ($row) {
-            $ok = $conn->query(
-                "UPDATE attendance SET
-                    check_in = '" . $conn->real_escape_string($now) . "',
-                    check_in_latitude = '" . $conn->real_escape_string($lat) . "',
-                    check_in_longitude = '" . $conn->real_escape_string($lng) . "',
-                    check_in_address = '" . $conn->real_escape_string($address) . "',
-                    remarks = '" . $conn->real_escape_string($remark) . "',
-                    attendance_status = 'Present',
-                    updated_by = {$uid}
-                 WHERE id = " . (int) $row['id']
-            );
-            $id = (int) $row['id'];
-        } else {
-            $ok = $conn->query(
-                "INSERT INTO attendance
-                 (user_id, attendance_date, check_in, check_out, attendance_status, remarks,
-                  check_in_latitude, check_in_longitude, check_in_address, status, created_by, updated_by)
-                 VALUES (
-                    {$uid}, '" . $conn->real_escape_string($today) . "',
-                    '" . $conn->real_escape_string($now) . "', NULL, 'Present',
-                    '" . $conn->real_escape_string($remark) . "',
-                    '" . $conn->real_escape_string($lat) . "',
-                    '" . $conn->real_escape_string($lng) . "',
-                    '" . $conn->real_escape_string($address) . "',
-                    'active', {$uid}, {$uid}
-                 )"
-            );
-            $id = (int) $conn->insert_id;
+        $attendanceId = attendanceEnsureDayRow($uid, $attDate, $uid, $remark);
+        if ($attendanceId <= 0) {
+            apiJson(false, 'Could not create attendance day record.', null, 500);
         }
+        $ok = $conn->query(
+            "INSERT INTO attendance_punches
+             (attendance_id, user_id, attendance_date, check_in, check_out, working_time, remarks,
+              check_in_latitude, check_in_longitude, check_in_address, check_in_image,
+              status, created_by, updated_by)
+             VALUES (
+                {$attendanceId}, {$uid}, '" . $conn->real_escape_string($attDate) . "',
+                '" . $conn->real_escape_string($punchTime) . "', NULL, NULL,
+                " . ($remark !== '' ? ("'" . $conn->real_escape_string($remark) . "'") : 'NULL') . ",
+                '" . $conn->real_escape_string($lat) . "',
+                '" . $conn->real_escape_string($lng) . "',
+                '" . $conn->real_escape_string($address) . "',
+                " . ($imagePath !== '' ? ("'" . $conn->real_escape_string($imagePath) . "'") : 'NULL') . ",
+                'active', {$uid}, {$uid}
+             )"
+        );
         if (!$ok) {
-            apiJson(false, 'Punch in failed.', null, 500);
+            apiJson(false, 'Punch in failed.' . ($conn->error !== '' ? ' ' . $conn->error : ''), null, 500);
         }
-        $fresh = getAttendanceRow($id);
+        $punchId = (int) $conn->insert_id;
+        attendanceSyncDayFromPunches($attendanceId);
+        $fresh = getAttendancePunchRow($punchId);
         apiJson(true, 'Punched in successfully.', $fresh ? apiMobilePunchRowPayload($fresh) : null);
     }
 
-    // out
-    if (!$row || ($row['check_in'] ?? '') === '') {
-        apiJson(false, 'No active punch-in found.', null, 404);
+    // out — close active open session (multiple sessions/day allowed)
+    if (!$open) {
+        apiJson(false, 'No active punch-in found. Punch in first.', null, 404);
     }
-    if (($row['check_out'] ?? '') !== '') {
-        apiJson(false, 'Already punched out.', apiMobilePunchRowPayload($row), 409);
-    }
+    $workDiff = attendanceWorkingTimeDiff((string) ($open['check_in'] ?? ''), $punchTime);
+    $wtSql = $workDiff === '' ? 'NULL' : ("'" . $conn->real_escape_string($workDiff) . "'");
+    $imgSql = $imagePath !== ''
+        ? ", check_out_image = '" . $conn->real_escape_string($imagePath) . "'"
+        : '';
     $ok = $conn->query(
-        "UPDATE attendance SET
-            check_out = '" . $conn->real_escape_string($now) . "',
+        "UPDATE attendance_punches SET
+            check_out = '" . $conn->real_escape_string($punchTime) . "',
+            working_time = {$wtSql},
             check_out_latitude = '" . $conn->real_escape_string($lat) . "',
             check_out_longitude = '" . $conn->real_escape_string($lng) . "',
             check_out_address = '" . $conn->real_escape_string($address) . "',
             remarks = IF('" . $conn->real_escape_string($remark) . "' = '', remarks, '" . $conn->real_escape_string($remark) . "'),
             updated_by = {$uid}
-         WHERE id = " . (int) $row['id']
+            {$imgSql}
+         WHERE id = " . (int) $open['id']
     );
     if (!$ok) {
-        apiJson(false, 'Punch out failed.', null, 500);
+        apiJson(false, 'Punch out failed.' . ($conn->error !== '' ? ' ' . $conn->error : ''), null, 500);
     }
-    $fresh = getAttendanceRow((int) $row['id']);
+    $attendanceId = (int) ($open['attendance_id'] ?? 0);
+    if ($attendanceId <= 0) {
+        $attendanceId = attendanceEnsureDayRow($uid, $attDate, $uid, $remark);
+        if ($attendanceId > 0) {
+            $conn->query(
+                "UPDATE attendance_punches SET attendance_id = {$attendanceId} WHERE id = " . (int) $open['id']
+            );
+        }
+    }
+    if ($attendanceId > 0) {
+        attendanceSyncDayFromPunches($attendanceId);
+    }
+    $fresh = getAttendancePunchRow((int) $open['id']);
     apiJson(true, 'Punched out successfully.', $fresh ? apiMobilePunchRowPayload($fresh) : null);
 }
 
@@ -629,6 +720,13 @@ function apiMobilePunchHistory(array $input)
             require_once __DIR__ . '/permission_helper.php';
         }
         $where[] = teamScopeSql('user_id');
+    } else {
+        // Default history to self unless team/all_data (keep prior behaviour: scoped list)
+        // When all_data/admin, still allow filter by user_id
+        $filterUser = (int) ($input['user_id'] ?? 0);
+        if ($filterUser > 0) {
+            $where[] = 'user_id = ' . $filterUser;
+        }
     }
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
         $where[] = "attendance_date >= '" . $conn->real_escape_string($from) . "'";
@@ -638,13 +736,13 @@ function apiMobilePunchHistory(array $input)
     }
     $whereSql = implode(' AND ', $where);
     $total = 0;
-    $tres = $conn->query("SELECT COUNT(*) AS c FROM attendance WHERE {$whereSql}");
+    $tres = $conn->query("SELECT COUNT(*) AS c FROM attendance_punches WHERE {$whereSql}");
     if ($tres && ($t = $tres->fetch_assoc())) {
         $total = (int) $t['c'];
     }
     $items = [];
     $res = $conn->query(
-        "SELECT * FROM attendance WHERE {$whereSql}
+        "SELECT * FROM attendance_punches WHERE {$whereSql}
          ORDER BY attendance_date DESC, id DESC
          LIMIT {$limit} OFFSET {$offset}"
     );

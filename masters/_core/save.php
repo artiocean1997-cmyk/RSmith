@@ -108,8 +108,10 @@ foreach ($master['fields'] as $field) {
         }
         die(htmlspecialchars($error));
     }
-    $dirRel = 'uploads/products';
-    $dirAbs = __DIR__ . '/../../' . $dirRel;
+    $dirRel = function_exists('crmModuleUploadRel') ? crmModuleUploadRel('products') : 'uploads/products';
+    $dirAbs = function_exists('crmModuleUploadDir')
+        ? rtrim(crmModuleUploadDir('products'), '/\\')
+        : (__DIR__ . '/../../' . $dirRel);
     if (!is_dir($dirAbs)) {
         @mkdir($dirAbs, 0775, true);
     }

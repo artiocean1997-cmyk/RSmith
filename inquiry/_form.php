@@ -155,6 +155,18 @@ if (!isset($canEditCreatedBy)) {
 
                 <div class="col-md-4">
                     <div class="form-group">
+                        <label for="website">Website</label>
+                        <input type="text" id="website" name="website" class="form-control js-inq-website" maxlength="255"
+                               placeholder="https://example.com"
+                               inputmode="url"
+                               autocomplete="url"
+                               value="<?php echo htmlspecialchars((string) ($row['website'] ?? '')); ?>">
+                        <small class="form-help">Valid URL only (e.g. https://example.com)</small>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="form-group">
                         <label for="country_id">Country</label>
                         <select id="country_id" name="country_id" class="form-control js-select2 js-inq-loc">
                             <option value="">Select</option>
@@ -309,7 +321,11 @@ if (!isset($canEditCreatedBy)) {
                         $acceptAttr = '.' . implode(',.', $allowedAttachmentExts);
                         $existingAttachment = trim((string) ($row['attachment'] ?? ''));
                         $hasExistingAtt = $isEdit && $existingAttachment !== '';
-                        $existingAttUrl = $hasExistingAtt ? app_url('storage/attachments/inquiry/' . rawurlencode($existingAttachment)) : '';
+                        $existingAttUrl = $hasExistingAtt
+                            ? (function_exists('inquiryAttachmentUrl')
+                                ? inquiryAttachmentUrl($existingAttachment)
+                                : app_url('uploads/inquiry/' . rawurlencode(basename($existingAttachment))))
+                            : '';
                         $existingExt = $hasExistingAtt ? strtolower(pathinfo($existingAttachment, PATHINFO_EXTENSION)) : '';
                         $existingIsImg = $hasExistingAtt && in_array($existingExt, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
                         ?>

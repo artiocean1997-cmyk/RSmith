@@ -174,13 +174,25 @@ require_once __DIR__ . '/../includes/header.php';
                             : '—';
                     ?></span>
                 </div>
-                <div class="crm-view-item crm-view-item-full">
+                <div class="crm-view-item">
                     <span class="crm-view-label">Email</span>
                     <span class="crm-view-value"><?php
                         $email = trim((string) ($row['email'] ?? ''));
                         echo $email !== ''
                             ? '<a class="crm-view-link is-email" href="mailto:' . htmlspecialchars($email) . '"><i class="fa-solid fa-envelope"></i><span>' . htmlspecialchars($email) . '</span></a>'
                             : '—';
+                    ?></span>
+                </div>
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Website</span>
+                    <span class="crm-view-value"><?php
+                        $website = trim((string) ($row['website'] ?? ''));
+                        if ($website !== '') {
+                            $websiteHref = preg_match('#^https?://#i', $website) ? $website : ('https://' . $website);
+                            echo '<a class="crm-view-link" href="' . htmlspecialchars($websiteHref) . '" target="_blank" rel="noopener"><i class="fa-solid fa-globe"></i><span>' . htmlspecialchars($website) . '</span></a>';
+                        } else {
+                            echo '—';
+                        }
                     ?></span>
                 </div>
             </div>
@@ -314,7 +326,9 @@ require_once __DIR__ . '/../includes/header.php';
         <?php
         $viewAttachment = trim((string) ($row['attachment'] ?? ''));
         if ($viewAttachment !== ''):
-            $attUrl = app_url('storage/attachments/inquiry/' . rawurlencode($viewAttachment));
+            $attUrl = function_exists('inquiryAttachmentUrl')
+                ? inquiryAttachmentUrl($viewAttachment)
+                : app_url('uploads/inquiry/' . rawurlencode(basename($viewAttachment)));
             $attExt = strtolower(pathinfo($viewAttachment, PATHINFO_EXTENSION));
             $isImage = in_array($attExt, ['jpg','jpeg','png','gif','webp']);
         ?>

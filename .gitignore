@@ -48,9 +48,13 @@ assets/uploads/*
 assets/uploads/mpdf_tmp/*
 !assets/uploads/mpdf_tmp/.gitkeep
 
-# Project uploads (products, PDF docs, etc.) — keep folder, ignore contents
+# Project uploads (module folders) — keep structure, ignore contents
 /uploads/*
 !/uploads/.gitkeep
+!/uploads/*/
+!/uploads/*/.gitkeep
+/uploads/*/*
+!/uploads/*/.gitkeep
 
 # Composer / vendor
 /vendor/

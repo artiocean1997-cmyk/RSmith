@@ -37,7 +37,9 @@ function crmCreateMpdf(array $opts = [])
     }
 
     $root = dirname(__DIR__);
-    $tempDir = $root . '/assets/uploads/mpdf_tmp';
+    $tempDir = function_exists('crmModuleUploadDir')
+        ? rtrim(crmModuleUploadDir('mpdf_tmp'), '/\\')
+        : ($root . '/uploads/mpdf_tmp');
     if (!is_dir($tempDir)) {
         @mkdir($tempDir, 0755, true);
     }

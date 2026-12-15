@@ -75,8 +75,8 @@
     var selectedIds = {};
     var srCol = colOffset + 0;
     var dateCol = colOffset + 2;
-    var statusCols = [colOffset + 6, colOffset + 7];
-    var actionCol = colOffset + 10;
+    var statusCols = [colOffset + 8, colOffset + 9];
+    var actionCol = colOffset + 12;
 
     var columnDefs = [
         { orderable: false, searchable: false, targets: [srCol].concat(statusCols).concat([actionCol]) },
@@ -94,16 +94,20 @@
             }
         },
         { className: 'crm-col-customer-company', targets: colOffset + 3 },
-        { className: 'crm-col-phone-loc', targets: colOffset + 4 },
-        { className: 'crm-col-source', targets: colOffset + 5 },
+        { className: 'crm-col-contact', targets: colOffset + 4 },
+        { className: 'crm-col-website', targets: colOffset + 5 },
+        { className: 'crm-col-phone-loc', targets: colOffset + 6 },
+        { className: 'crm-col-source', targets: colOffset + 7 },
         { className: 'crm-col-status', targets: statusCols },
-        { className: 'crm-col-user', targets: [colOffset + 8, colOffset + 9] },
+        { className: 'crm-col-user', targets: [colOffset + 10, colOffset + 11] },
         { className: 'crm-col-action text-center', targets: actionCol },
         { width: '38px', targets: srCol },
         { width: '96px', targets: dateCol },
-        { width: '88px', targets: colOffset + 5 },
-        { width: '132px', targets: colOffset + 6 },
-        { width: '108px', targets: colOffset + 7 },
+        { width: '120px', targets: colOffset + 4 },
+        { width: '140px', targets: colOffset + 5 },
+        { width: '88px', targets: colOffset + 7 },
+        { width: '132px', targets: colOffset + 8 },
+        { width: '108px', targets: colOffset + 9 },
         { width: '62px', targets: actionCol }
     ];
     if (canTransfer) {
@@ -447,15 +451,15 @@
     function exportInquiryExcel() {
         closeSettingsMenu();
         var headers = [
-            'Sr.', 'Inquiry No', 'Date', 'Customer / Company', 'Phone / Location',
-            'Source', 'Inquiry Status', 'Follow Up', 'Created By', 'Assign To'
+            'Sr.', 'Inquiry No', 'Date', 'Customer / Company', 'Contact Person', 'Website',
+            'Phone / Location', 'Source', 'Inquiry Status', 'Follow Up', 'Created By', 'Assign To'
         ];
         var rows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var line = [];
-            for (var c = 0; c < 10; c++) {
-                line.push(cellPlainText(d[c]));
+            for (var c = 0; c < 12; c++) {
+                line.push(cellPlainText(d[colOffset + c]));
             }
             line[0] = String(rowIdx + 1);
             rows.push(line);
@@ -496,15 +500,15 @@
     function printInquiryList() {
         closeSettingsMenu();
         var headers = [
-            'Sr.', 'Inquiry No', 'Date', 'Customer / Company', 'Phone / Location',
-            'Source', 'Inquiry Status', 'Follow Up', 'Created By', 'Assign To'
+            'Sr.', 'Inquiry No', 'Date', 'Customer / Company', 'Contact Person', 'Website',
+            'Phone / Location', 'Source', 'Inquiry Status', 'Follow Up', 'Created By', 'Assign To'
         ];
         var bodyRows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var tds = '';
-            for (var c = 0; c < 10; c++) {
-                var txt = c === 0 ? String(rowIdx + 1) : cellPlainText(d[c]);
+            for (var c = 0; c < 12; c++) {
+                var txt = c === 0 ? String(rowIdx + 1) : cellPlainText(d[colOffset + c]);
                 tds += '<td>' + jQuery('<div/>').text(txt).html() + '</td>';
             }
             bodyRows.push('<tr>' + tds + '</tr>');

@@ -98,7 +98,10 @@ function inquiryAttachmentAllowedExtensions()
  */
 function inquiryAttachmentUploadDir()
 {
-    $dir = __DIR__ . '/../storage/attachments/inquiry/';
+    if (function_exists('crmModuleUploadDir')) {
+        return crmModuleUploadDir('inquiry');
+    }
+    $dir = __DIR__ . '/../uploads/inquiry/';
     if (!is_dir($dir)) {
         @mkdir($dir, 0755, true);
     }
@@ -106,21 +109,50 @@ function inquiryAttachmentUploadDir()
 }
 
 /**
+ * Web-relative path for an inquiry attachment (basename or legacy full path).
+ * Prefers uploads/inquiry/; falls back to legacy storage/attachments/inquiry/ if file exists there.
+ */
+function inquiryAttachmentPublicPath($filename)
+{
+    $raw = trim(str_replace('\\', '/', (string) $filename));
+    if ($raw === '') {
+        return '';
+    }
+    if (strpos($raw, 'uploads/') === 0 || strpos($raw, 'storage/attachments/') === 0) {
+        return $raw;
+    }
+    $base = basename($raw);
+    if ($base === '' || $base === '.' || $base === '..') {
+        return '';
+    }
+    $root = dirname(__DIR__);
+    $newRel = function_exists('crmModuleUploadRel') ? crmModuleUploadRel('inquiry', $base) : ('uploads/inquiry/' . $base);
+    $oldRel = 'storage/attachments/inquiry/' . $base;
+    if (is_file($root . '/' . $newRel)) {
+        return $newRel;
+    }
+    if (is_file($root . '/' . $oldRel)) {
+        return $oldRel;
+    }
+    return $newRel;
+}
+
+/**
  * Public full URL for an inquiry attachment filename (empty string if none).
  */
 function inquiryAttachmentUrl($filename)
 {
-    $filename = basename(trim((string) $filename));
-    if ($filename === '') {
+    $rel = inquiryAttachmentPublicPath($filename);
+    if ($rel === '') {
         return '';
     }
     if (function_exists('app_full_url')) {
-        return app_full_url('storage/attachments/inquiry/' . $filename);
+        return app_full_url($rel);
     }
     if (function_exists('app_url')) {
-        return app_url('storage/attachments/inquiry/' . $filename);
+        return app_url($rel);
     }
-    return '/storage/attachments/inquiry/' . rawurlencode($filename);
+    return '/' . ltrim($rel, '/');
 }
 
 /**
@@ -132,9 +164,14 @@ function inquiryDeleteAttachmentFile($filename)
     if ($filename === '') {
         return;
     }
-    $path = inquiryAttachmentUploadDir() . $filename;
-    if (is_file($path)) {
-        @unlink($path);
+    $paths = [
+        inquiryAttachmentUploadDir() . $filename,
+        dirname(__DIR__) . '/storage/attachments/inquiry/' . $filename,
+    ];
+    foreach ($paths as $path) {
+        if (is_file($path)) {
+            @unlink($path);
+        }
     }
 }
 
@@ -876,6 +913,46 @@ function restoreInquiry($id)
     return $ok && $n > 0;
 }
 
+/**
+ * Normalize website input to an http(s) URL (adds https:// when scheme missing).
+ * Returns '' for empty input.
+ */
+function normalizeInquiryWebsiteUrl($website)
+{
+    $website = trim((string) $website);
+    if ($website === '') {
+        return '';
+    }
+    if (!preg_match('#^[a-z][a-z0-9+.-]*://#i', $website)) {
+        $website = 'https://' . $website;
+    }
+    return $website;
+}
+
+/**
+ * True when website is empty or a valid http/https URL with a host.
+ */
+function isValidInquiryWebsiteUrl($website)
+{
+    $website = normalizeInquiryWebsiteUrl($website);
+    if ($website === '') {
+        return true;
+    }
+    if (!filter_var($website, FILTER_VALIDATE_URL)) {
+        return false;
+    }
+    $parts = parse_url($website);
+    $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+    $host = trim((string) ($parts['host'] ?? ''));
+    if (!in_array($scheme, ['http', 'https'], true)) {
+        return false;
+    }
+    if ($host === '' || strpos($host, '.') === false) {
+        return false;
+    }
+    return (bool) preg_match('/^[a-z0-9.-]+$/i', $host);
+}
+
 function saveInquiry(array $data, $id = 0, $userId = 0)
 {
     $conn = getDBConnection();
@@ -894,6 +971,10 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
     }
     $companyName = trim((string) ($data['company_name'] ?? ''));
     $email = trim((string) ($data['email'] ?? ''));
+    $website = normalizeInquiryWebsiteUrl($data['website'] ?? '');
+    if (mb_strlen($website) > 255) {
+        $website = mb_substr($website, 0, 255);
+    }
     $phone = trim((string) ($data['phone'] ?? ''));
     $whatsapp = trim((string) ($data['whatsapp'] ?? ''));
     $countryId = (int) ($data['country_id'] ?? 0);
@@ -976,6 +1057,9 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return ['ok' => false, 'error' => 'Please enter a valid Email.', 'id' => $id];
         }
+        if ($website !== '' && !isValidInquiryWebsiteUrl($website)) {
+            return ['ok' => false, 'error' => 'Please enter a valid Website URL (e.g. https://example.com).', 'id' => $id];
+        }
         if ($sourceId <= 0) {
             return ['ok' => false, 'error' => 'Source of Inquiry is required.', 'id' => $id];
         }
@@ -994,6 +1078,8 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         if ($assignTo <= 0) {
             return ['ok' => false, 'error' => 'Assign To is required.', 'id' => $id];
         }
+    } elseif ($website !== '' && !isValidInquiryWebsiteUrl($website)) {
+        return ['ok' => false, 'error' => 'Please enter a valid Website URL (e.g. https://example.com).', 'id' => $id];
     }
 
     if (!function_exists('getInquiryPhoneMaxLength')) {
@@ -1067,18 +1153,18 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $updatedBy = $actingUserId;
         $attachSql = $hasAttachment ? ', attachment=?' : '';
         if ($canEditCreatedBy) {
-            $sql = 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, contact_person_name=?, company_name=?, email=?, phone=?, whatsapp=?,
+            $sql = 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, contact_person_name=?, company_name=?, email=?, website=?, phone=?, whatsapp=?,
                  country_id=?, state_id=?, city_id=?, area_id=?, address=?, requirement_details=?,
                  inquiry_status_id=?, follow_up_status_id=?, inquiry_source_id=?, follow_up_date=NULLIF(?, \'\' ),
                  created_by=?, assign_to=?, updated_by=?' . $attachSql . '
                  WHERE id=? AND status=\'active\'';
             $params = [
-                $inquiryNo, $inquiryDate, $customerName, $contactPersonName, $companyName, $email, $phone, $whatsapp,
+                $inquiryNo, $inquiryDate, $customerName, $contactPersonName, $companyName, $email, $website, $phone, $whatsapp,
                 $countryId, $stateId, $cityId, $areaId, $address, $requirementDetails,
                 $statusId, $fuStatusId, $sourceId, $nextFuDate,
                 $createdBy, $assignTo, $updatedBy,
             ];
-            $types = 'ssssssssiiiissiiisiiii';
+            $types = 'sssssssssiiiissiiisiiii';
             if ($hasAttachment) {
                 $attVal = $attachment !== '' ? $attachment : null;
                 $params[] = $attVal;
@@ -1087,18 +1173,18 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
             $params[] = $id;
             $types .= 'i';
         } else {
-            $sql = 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, contact_person_name=?, company_name=?, email=?, phone=?, whatsapp=?,
+            $sql = 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, contact_person_name=?, company_name=?, email=?, website=?, phone=?, whatsapp=?,
                  country_id=?, state_id=?, city_id=?, area_id=?, address=?, requirement_details=?,
                  inquiry_status_id=?, follow_up_status_id=?, inquiry_source_id=?, follow_up_date=NULLIF(?, \'\' ),
                  assign_to=?, updated_by=?' . $attachSql . '
                  WHERE id=? AND status=\'active\'';
             $params = [
-                $inquiryNo, $inquiryDate, $customerName, $contactPersonName, $companyName, $email, $phone, $whatsapp,
+                $inquiryNo, $inquiryDate, $customerName, $contactPersonName, $companyName, $email, $website, $phone, $whatsapp,
                 $countryId, $stateId, $cityId, $areaId, $address, $requirementDetails,
                 $statusId, $fuStatusId, $sourceId, $nextFuDate,
                 $assignTo, $updatedBy,
             ];
-            $types = 'ssssssssiiiissiiisiii';
+            $types = 'sssssssssiiiissiiisiii';
             if ($hasAttachment) {
                 $attVal = $attachment !== '' ? $attachment : null;
                 $params[] = $attVal;
@@ -1161,11 +1247,11 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
     $platform = normalizeApiPlatform($data['platform'] ?? 'web');
     $attVal = $hasAttachment && $attachment !== '' ? $attachment : null;
     $sql = 'INSERT INTO inquiries
-         (inquiry_no, inquiry_date, customer_name, contact_person_name, company_name, email, phone, whatsapp,
+         (inquiry_no, inquiry_date, customer_name, contact_person_name, company_name, email, website, phone, whatsapp,
           country_id, state_id, city_id, area_id, address, requirement_details, attachment,
           inquiry_status_id, follow_up_status_id, inquiry_source_id, follow_up_date,
           created_by, updated_by, assign_to, status, platform)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, \'\' ),?,?,?,\'active\',?)';
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, \'\' ),?,?,?,\'active\',?)';
     $params = [
         $inquiryNo,
         $inquiryDate,
@@ -1173,6 +1259,7 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $contactPersonName,
         $companyName,
         $email,
+        $website,
         $phone,
         $whatsapp,
         $countryId,
@@ -1191,7 +1278,7 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $assignTo,
         $platform,
     ];
-    $types = 'ssssssssiiiisssiiisiiis';
+    $types = 'sssssssssiiiisssiiisiiis';
     $sql = inquirySqlInterpolate($conn, $sql, $types, $params);
     $ok = $conn->query($sql);
     $err = $conn->error;
@@ -2181,10 +2268,10 @@ function inquiryAjaxListJson()
         $params[] = $cityId;
     }
     if ($q !== '') {
-        $where[] = '(i.inquiry_no LIKE ? OR i.customer_name LIKE ? OR i.company_name LIKE ? OR i.phone LIKE ? OR i.whatsapp LIKE ? OR i.email LIKE ? OR i.address LIKE ?)';
-        $types .= 'sssssss';
+        $where[] = '(i.inquiry_no LIKE ? OR i.customer_name LIKE ? OR i.contact_person_name LIKE ? OR i.company_name LIKE ? OR i.phone LIKE ? OR i.whatsapp LIKE ? OR i.email LIKE ? OR i.website LIKE ? OR i.address LIKE ?)';
+        $types .= 'sssssssss';
         $like = '%' . $q . '%';
-        array_push($params, $like, $like, $like, $like, $like, $like, $like);
+        array_push($params, $like, $like, $like, $like, $like, $like, $like, $like, $like);
     }
     if ($where === []) {
         $where[] = '1=1';
@@ -2369,10 +2456,25 @@ function inquiryAjaxListJson()
                     $rowData[] = '<span class="crm-cell-empty">—</span>';
                 }
             }
+            $contactPerson = trim((string) ($row['contact_person_name'] ?? ''));
+            $website = trim((string) ($row['website'] ?? ''));
+            $contactHtml = $contactPerson !== ''
+                ? '<span class="crm-name-cell">' . htmlspecialchars($contactPerson) . '</span>'
+                : '<span class="crm-cell-empty">—</span>';
+            if ($website !== '') {
+                $websiteHref = preg_match('#^https?://#i', $website) ? $website : ('https://' . $website);
+                $websiteHtml = '<a class="crm-link" href="' . htmlspecialchars($websiteHref) . '" target="_blank" rel="noopener">'
+                    . htmlspecialchars($website) . '</a>';
+            } else {
+                $websiteHtml = '<span class="crm-cell-empty">—</span>';
+            }
+
             $rowData[] = '<span class="crm-sr">' . ($sr++) . '</span>';
             $rowData[] = '<span class="code-badge crm-inq-no">' . htmlspecialchars((string) $row['inquiry_no']) . '</span>';
             $rowData[] = $dateHtml;
             $rowData[] = $customerCompanyHtml;
+            $rowData[] = $contactHtml;
+            $rowData[] = $websiteHtml;
             $rowData[] = $phoneLocHtml;
             $rowData[] = inquirySourceBadge($sourceKey);
             $rowData[] = ($canEdit && $isActive)
@@ -2531,10 +2633,10 @@ function inquiryApiList(array $input = [])
         $params[] = $dateTo;
     }
     if ($search !== '') {
-        $where[] = '(i.inquiry_no LIKE ? OR i.customer_name LIKE ? OR i.company_name LIKE ? OR i.phone LIKE ? OR i.whatsapp LIKE ? OR i.email LIKE ? OR i.address LIKE ?)';
-        $types .= 'sssssss';
+        $where[] = '(i.inquiry_no LIKE ? OR i.customer_name LIKE ? OR i.contact_person_name LIKE ? OR i.company_name LIKE ? OR i.phone LIKE ? OR i.whatsapp LIKE ? OR i.email LIKE ? OR i.website LIKE ? OR i.address LIKE ?)';
+        $types .= 'sssssssss';
         $like = '%' . $search . '%';
-        array_push($params, $like, $like, $like, $like, $like, $like, $like);
+        array_push($params, $like, $like, $like, $like, $like, $like, $like, $like, $like);
     }
     if ($where === []) {
         $where[] = '1=1';
@@ -2676,8 +2778,10 @@ function inquiryApiList(array $input = [])
                 'inquiry_no'          => (string) ($row['inquiry_no'] ?? ''),
                 'inquiry_date'        => (string) ($row['inquiry_date'] ?? ''),
                 'customer_name'       => (string) ($row['customer_name'] ?? ''),
+                'contact_person_name' => (string) ($row['contact_person_name'] ?? ''),
                 'company_name'        => (string) ($row['company_name'] ?? ''),
                 'email'               => (string) ($row['email'] ?? ''),
+                'website'             => (string) ($row['website'] ?? ''),
                 'phone'               => (string) ($row['phone'] ?? ''),
                 'whatsapp'            => (string) ($row['whatsapp'] ?? ''),
                 'address'             => (string) ($row['address'] ?? ''),

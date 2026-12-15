@@ -128,7 +128,10 @@
                 imageReq.style.display = '';
             }
             if (attachment) {
-                var hasExisting = !!(form && form.querySelector('a[href*="storage/attachments/expense/"]'));
+                var hasExisting = !!(form && (
+                    form.querySelector('a[href*="uploads/expense/"]')
+                    || form.querySelector('a[href*="storage/attachments/expense/"]')
+                ));
                 if (!hasExisting) {
                     attachment.setAttribute('required', 'required');
                 }
@@ -218,7 +221,10 @@
         }
         if (!msg && meta.imageRequired && attachment) {
             var hasFile = attachment.files && attachment.files.length > 0;
-            var hasExisting = !!(form && form.querySelector('a[href*="storage/attachments/expense/"]'));
+            var hasExisting = !!(form && (
+                form.querySelector('a[href*="uploads/expense/"]')
+                || form.querySelector('a[href*="storage/attachments/expense/"]')
+            ));
             if (!hasFile && !hasExisting) {
                 msg = 'Image upload is required for this subcategory.';
             }

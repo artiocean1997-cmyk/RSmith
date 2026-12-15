@@ -14,6 +14,52 @@ if (is_file($crmComposerAutoload)) {
     require_once $crmComposerAutoload;
 }
 
+if (!function_exists('crmUploadsRootAbs')) {
+    /** Absolute path to project uploads/ root. */
+    function crmUploadsRootAbs()
+    {
+        return dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads';
+    }
+}
+
+if (!function_exists('crmModuleUploadDir')) {
+    /**
+     * Absolute directory uploads/{module}/ (created if missing).
+     * Module slug: letters, digits, underscore, hyphen only.
+     */
+    function crmModuleUploadDir($module)
+    {
+        $module = strtolower(preg_replace('/[^a-z0-9_-]/i', '', (string) $module));
+        if ($module === '') {
+            $module = 'misc';
+        }
+        $dir = crmUploadsRootAbs() . DIRECTORY_SEPARATOR . $module . DIRECTORY_SEPARATOR;
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        return $dir;
+    }
+}
+
+if (!function_exists('crmModuleUploadRel')) {
+    /**
+     * Web-relative path uploads/{module} or uploads/{module}/{filename}.
+     */
+    function crmModuleUploadRel($module, $filename = '')
+    {
+        $module = strtolower(preg_replace('/[^a-z0-9_-]/i', '', (string) $module));
+        if ($module === '') {
+            $module = 'misc';
+        }
+        $rel = 'uploads/' . $module;
+        $filename = ltrim(str_replace('\\', '/', (string) $filename), '/');
+        if ($filename !== '') {
+            $rel .= '/' . $filename;
+        }
+        return $rel;
+    }
+}
+
 if (!function_exists('crmSaveUploadedFileAsWebp')) {
     /**
      * Convert uploaded image (jpg/jpeg/png/webp) to .webp and save to $destAbsNoExt . '.webp'.

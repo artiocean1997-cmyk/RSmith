@@ -113,7 +113,7 @@ $assignUsers = getInquiryUserOptions();
                 <div class="col-md-3">
                     <div class="form-group crm-filter-item">
                         <label for="flt_q">Search</label>
-                        <input type="text" id="flt_q" name="q" class="form-control" placeholder="No / Name / Phone / Email">
+                        <input type="text" id="flt_q" name="q" class="form-control" placeholder="No / Name / Contact / Phone / Email / Website">
                     </div>
                 </div>
                 <div class="col-md-3">
@@ -230,6 +230,8 @@ $assignUsers = getInquiryUserOptions();
                         <th>Inquiry No</th>
                         <th>Date</th>
                         <th>Customer / Company</th>
+                        <th>Contact Person</th>
+                        <th>Website</th>
                         <th>Phone / Location</th>
                         <th>Source</th>
                         <th>Inquiry Status</th>

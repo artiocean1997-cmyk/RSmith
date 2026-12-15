@@ -147,7 +147,6 @@ RESPONSE PARAMETERS (Success — HTTP 200)
   data.team_role_id / team_role_name         string    CRM role id / name
   data.app_version                           string    Echo of request app_version
   data.status                                string    active | inactive
-  data.module_permissions                    array     App modules with rights (empty if none)
   data.gemini_api_key                        string    Gemini key (empty if not configured)
   data.punch_in_time                         string    Today's punch-in time or ""
   data.token                                 string    API token (Authorization: Bearer <token>)
@@ -190,7 +189,6 @@ RESPONSE PARAMETERS (Success — HTTP 200)
       "team_role_name": "User Role",
       "app_version": "",
       "status": "active",
-      "module_permissions": [],
       "gemini_api_key": "",
       "punch_in_time": "",
       "token": "a1b2c3d4e5f6....",
@@ -472,10 +470,12 @@ REQUEST PARAMETERS
                                              ADD mate blank (auto) / manual no
   inquiry_date          string    No         YYYY-MM-DD (default: today)
   customer_name         string    Yes        Customer name
+  contact_person_name   string    No         Contact person name
   company_name          string    No
   phone                 string    No         Unique among inquiries if set
   whatsapp              string    No
   email                 string    No
+  website               string    No         Valid http/https URL (https:// added if missing)
   country_id            integer   No
   state_id              integer   No
   city_id               integer   No
@@ -522,10 +522,12 @@ REQUEST PARAMETERS
     "id": null,
     "inquiry_no": "",
     "customer_name": "Ravi Patel",
+    "contact_person_name": "Ravi Patel",
     "company_name": "Patel Traders",
     "phone": "9876543210",
     "whatsapp": "9876543210",
     "email": "ravi@example.com",
+    "website": "https://example.com",
     "inquiry_date": "2026-04-02",
     "inquiry_status_id": 1,
     "inquiry_source_id": 1,
@@ -567,8 +569,10 @@ RESPONSE PARAMETERS (Success — HTTP 200)
   data.inquiry_no                string
   data.inquiry_date              string
   data.customer_name             string
+  data.contact_person_name       string
   data.company_name              string
   data.email                     string
+  data.website                   string
   data.phone                     string
   data.whatsapp                  string
   data.country_id                integer
@@ -597,8 +601,10 @@ RESPONSE PARAMETERS (Success — HTTP 200)
       "inquiry_no": "INQ-00015",
       "inquiry_date": "2026-04-02",
       "customer_name": "Ravi Patel",
+      "contact_person_name": "Ravi Patel",
       "company_name": "Patel Traders",
       "email": "ravi@example.com",
+      "website": "https://example.com",
       "phone": "9876543210",
       "whatsapp": "9876543210",
       "country_id": 0,

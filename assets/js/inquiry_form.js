@@ -134,6 +134,74 @@
 
         syncWhatsappFromPhone();
 
+        function normalizeWebsiteUrl(raw) {
+            var v = String(raw || '').trim();
+            if (!v) return '';
+            if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) {
+                v = 'https://' + v;
+            }
+            return v;
+        }
+
+        function isValidWebsiteUrl(raw) {
+            var v = normalizeWebsiteUrl(raw);
+            if (!v) return true;
+            try {
+                var u = new URL(v);
+                if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+                var host = String(u.hostname || '');
+                if (!host || host.indexOf('.') === -1) return false;
+                return /^[a-z0-9.-]+$/i.test(host);
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function markWebsiteInvalid(msg) {
+            var $el = $('#website');
+            if (!$el.length) return;
+            $el.addClass('is-invalid');
+            var $help = $el.siblings('.form-help');
+            if ($help.length) {
+                $help.addClass('is-error').text(msg || 'Please enter a valid Website URL (e.g. https://example.com)');
+            }
+            if (window.toastr) {
+                toastr.error(msg || 'Please enter a valid Website URL (e.g. https://example.com)');
+            }
+            $el.trigger('focus');
+        }
+
+        $(document).on('input blur', '#website', function () {
+            var $el = $(this);
+            var raw = String($el.val() || '').trim();
+            $el.removeClass('is-invalid');
+            var $help = $el.siblings('.form-help');
+            if ($help.length) {
+                $help.removeClass('is-error').text('Valid URL only (e.g. https://example.com)');
+            }
+            if (!raw) return;
+            if (!isValidWebsiteUrl(raw)) {
+                $el.addClass('is-invalid');
+                if ($help.length) {
+                    $help.addClass('is-error').text('Please enter a valid Website URL (e.g. https://example.com)');
+                }
+            }
+        });
+
+        $('#inquiryForm').on('submit', function (e) {
+            var $el = $('#website');
+            if (!$el.length) return;
+            var raw = String($el.val() || '').trim();
+            if (!raw) return;
+            if (!isValidWebsiteUrl(raw)) {
+                e.preventDefault();
+                markWebsiteInvalid('Please enter a valid Website URL (e.g. https://example.com)');
+                return false;
+            }
+            // Save normalized http(s) URL
+            $el.val(normalizeWebsiteUrl(raw));
+        });
+
         syncEmptyState();
 
         initInquiryAttachmentUpload();

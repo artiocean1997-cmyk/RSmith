@@ -314,6 +314,22 @@ function apiTodayAttendanceRow($userId)
         return null;
     }
     $today = date('Y-m-d');
+    // Prefer open punch session when multi-punch table exists
+    if (dbTableExists($conn, 'attendance_punches')) {
+        $res = $conn->query(
+            "SELECT check_in, check_out FROM attendance_punches
+             WHERE user_id = " . (int) $userId . "
+               AND attendance_date = '" . $conn->real_escape_string($today) . "'
+               AND status = 'active'
+               AND check_in IS NOT NULL AND check_in <> ''
+               AND (check_out IS NULL OR check_out = '')
+             ORDER BY id DESC
+             LIMIT 1"
+        );
+        if ($res && ($row = $res->fetch_assoc())) {
+            return $row;
+        }
+    }
     $res = $conn->query(
         "SELECT check_in, check_out FROM attendance
          WHERE user_id = " . (int) $userId . "
@@ -325,7 +341,7 @@ function apiTodayAttendanceRow($userId)
     return ($res && ($row = $res->fetch_assoc())) ? $row : null;
 }
 
-/** Today's punch-in time (HH:MM:SS) for user, or empty string. */
+/** Today's active (or first) punch-in time (HH:MM:SS) for user, or empty string. */
 function apiTodayPunchInTime($userId)
 {
     $row = apiTodayAttendanceRow($userId);
@@ -345,55 +361,31 @@ function apiTodayPunchInTime($userId)
 }
 
 /**
- * Whether user is currently punched in today (attendance: check_in set, check_out empty).
+ * Whether user is currently punched in today (open punch session without check_out).
  * @return int 1|0
  */
 function apiUserIsPunchedIn($userId)
 {
+    $conn = getDBConnection();
+    $today = date('Y-m-d');
+    if (dbTableExists($conn, 'attendance_punches')) {
+        $res = $conn->query(
+            "SELECT id FROM attendance_punches
+             WHERE user_id = " . (int) $userId . "
+               AND attendance_date = '" . $conn->real_escape_string($today) . "'
+               AND status = 'active'
+               AND check_in IS NOT NULL AND check_in <> ''
+               AND (check_out IS NULL OR check_out = '')
+             LIMIT 1"
+        );
+        return ($res && $res->fetch_assoc()) ? 1 : 0;
+    }
     $row = apiTodayAttendanceRow($userId);
     if (!$row) {
         return 0;
     }
     $out = trim((string) ($row['check_out'] ?? ''));
     return $out === '' ? 1 : 0;
-}
-
-/** Mobile module_permissions list for login (empty when none). */
-function apiLoginModulePermissions($roleId, $apiRole = '')
-{
-    $out = [];
-    require_once __DIR__ . '/includes/app_permission_helper.php';
-    if (!function_exists('getAppRolePermissionMatrix') || !function_exists('getAppPermissionModules')) {
-        return $out;
-    }
-    $apiRole = apiNormalizeLoginRole($apiRole);
-    $roleId = (int) $roleId;
-    if ($apiRole === 'admin') {
-        // Full admin: expose all modules with all actions on
-        foreach (getAppPermissionModules() as $modKey => $meta) {
-            $row = ['module' => (string) $modKey];
-            foreach (array_keys(getAppPermissionActions()) as $act) {
-                $row[$act] = true;
-            }
-            $out[] = $row;
-        }
-        return $out;
-    }
-    if ($roleId <= 0) {
-        return $out;
-    }
-    $matrix = getAppRolePermissionMatrix($roleId);
-    foreach ($matrix as $modKey => $flags) {
-        if (empty($flags['view'])) {
-            continue;
-        }
-        $row = ['module' => (string) $modKey];
-        foreach (array_keys(getAppPermissionActions()) as $act) {
-            $row[$act] = !empty($flags[$act]);
-        }
-        $out[] = $row;
-    }
-    return $out;
 }
 
 function apiCreateToken($userId, $apiRole, $deviceDetails = '', $deviceToken = '')
@@ -878,7 +870,6 @@ function apiLoginDataPayload(array $user, $apiRole, $roleName, $token, array $in
         'team_role_name'                       => $teamRoleName,
         'app_version'                          => $appVersion,
         'status'                               => apiStatusLabel($user['status'] ?? 0),
-        'module_permissions'                   => apiLoginModulePermissions($roleId, $apiRole),
         'gemini_api_key'                       => '',
         'is_punch'                             => (string) apiUserIsPunchedIn($uid),
         'punch_in_time'                        => apiTodayPunchInTime($uid),
@@ -940,6 +931,7 @@ function apiInquiryPayload($inquiryId)
         'contact_person_name' => (string) ($row['contact_person_name'] ?? ''),
         'company_name'        => (string) ($row['company_name'] ?? ''),
         'email'               => (string) ($row['email'] ?? ''),
+        'website'             => (string) ($row['website'] ?? ''),
         'phone'               => (string) ($row['phone'] ?? ''),
         'whatsapp'            => (string) ($row['whatsapp'] ?? ''),
         'country_id'          => (int) ($row['country_id'] ?? 0),

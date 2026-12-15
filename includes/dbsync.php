@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 87; // status/source text_color
+    return 91; // attendance multiple punch sessions
 }
 
 /**
@@ -868,6 +868,7 @@ function getDbSchemaSql()
                 gstin VARCHAR(30) DEFAULT NULL,
                 apply_gst TINYINT(1) NOT NULL DEFAULT 1,
                 email VARCHAR(150) DEFAULT NULL,
+                website VARCHAR(255) DEFAULT NULL,
                 phone VARCHAR(40) DEFAULT NULL,
                 whatsapp VARCHAR(40) DEFAULT NULL,
                 country_id INT NOT NULL DEFAULT 0,
@@ -1885,8 +1886,17 @@ function getDbSchemaSql()
                 attendance_date DATE NOT NULL,
                 check_in TIME NULL DEFAULT NULL,
                 check_out TIME NULL DEFAULT NULL,
+                working_time TIME NULL DEFAULT NULL,
                 attendance_status VARCHAR(40) NOT NULL DEFAULT 'Present',
                 remarks TEXT DEFAULT NULL,
+                check_in_latitude VARCHAR(40) DEFAULT NULL,
+                check_in_longitude VARCHAR(40) DEFAULT NULL,
+                check_in_address VARCHAR(255) DEFAULT NULL,
+                check_in_image VARCHAR(255) DEFAULT NULL,
+                check_out_latitude VARCHAR(40) DEFAULT NULL,
+                check_out_longitude VARCHAR(40) DEFAULT NULL,
+                check_out_address VARCHAR(255) DEFAULT NULL,
+                check_out_image VARCHAR(255) DEFAULT NULL,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1898,6 +1908,37 @@ function getDbSchemaSql()
                 INDEX idx_attendance_status (status),
                 INDEX idx_attendance_date (attendance_date),
                 INDEX idx_attendance_user (user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'attendance_punches' =>
+            "CREATE TABLE IF NOT EXISTS attendance_punches (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                attendance_id INT NOT NULL DEFAULT 0,
+                user_id INT NOT NULL DEFAULT 0,
+                attendance_date DATE NOT NULL,
+                check_in TIME NULL DEFAULT NULL,
+                check_out TIME NULL DEFAULT NULL,
+                working_time TIME NULL DEFAULT NULL,
+                remarks TEXT DEFAULT NULL,
+                check_in_latitude VARCHAR(40) DEFAULT NULL,
+                check_in_longitude VARCHAR(40) DEFAULT NULL,
+                check_in_address VARCHAR(255) DEFAULT NULL,
+                check_in_image VARCHAR(255) DEFAULT NULL,
+                check_out_latitude VARCHAR(40) DEFAULT NULL,
+                check_out_longitude VARCHAR(40) DEFAULT NULL,
+                check_out_address VARCHAR(255) DEFAULT NULL,
+                check_out_image VARCHAR(255) DEFAULT NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_att_punches_user_date (user_id, attendance_date),
+                INDEX idx_att_punches_attendance (attendance_id),
+                INDEX idx_att_punches_status (status),
+                INDEX idx_att_punches_open (user_id, attendance_date, check_out)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'expenses' =>
@@ -2144,6 +2185,7 @@ function dbIsSchemaCurrent(mysqli $conn)
         || !dbTableExists($conn, 'purchase_orders')
         || !dbTableExists($conn, 'product_stock')
         || !dbTableExists($conn, 'attendance')
+        || !dbTableExists($conn, 'attendance_punches')
         || !dbTableExists($conn, 'expenses')
         || !dbTableExists($conn, 'leave_applications')
     ) {
@@ -2558,13 +2600,63 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'expenses', 'km_qty', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER amount', $log);
     dbAddColumnIfMissing($conn, 'expenses', 'attachment', 'VARCHAR(255) DEFAULT NULL AFTER km_qty', $log);
 
-    // Attendance — mobile punch geo
+    // Attendance — mobile punch geo + images
     dbAddColumnIfMissing($conn, 'attendance', 'check_in_latitude', 'VARCHAR(40) DEFAULT NULL AFTER remarks', $log);
     dbAddColumnIfMissing($conn, 'attendance', 'check_in_longitude', 'VARCHAR(40) DEFAULT NULL AFTER check_in_latitude', $log);
     dbAddColumnIfMissing($conn, 'attendance', 'check_in_address', 'VARCHAR(255) DEFAULT NULL AFTER check_in_longitude', $log);
     dbAddColumnIfMissing($conn, 'attendance', 'check_out_latitude', 'VARCHAR(40) DEFAULT NULL AFTER check_in_address', $log);
     dbAddColumnIfMissing($conn, 'attendance', 'check_out_longitude', 'VARCHAR(40) DEFAULT NULL AFTER check_out_latitude', $log);
     dbAddColumnIfMissing($conn, 'attendance', 'check_out_address', 'VARCHAR(255) DEFAULT NULL AFTER check_out_longitude', $log);
+    dbAddColumnIfMissing($conn, 'attendance', 'check_in_image', 'VARCHAR(255) DEFAULT NULL AFTER check_in_address', $log);
+    dbAddColumnIfMissing($conn, 'attendance', 'check_out_image', 'VARCHAR(255) DEFAULT NULL AFTER check_out_address', $log);
+    dbAddColumnIfMissing($conn, 'attendance', 'working_time', 'TIME NULL DEFAULT NULL AFTER check_out', $log);
+
+    // Migrate legacy day-level punch into attendance_punches (once per day row)
+    if (dbTableExists($conn, 'attendance') && dbTableExists($conn, 'attendance_punches')) {
+        $migRes = @$conn->query(
+            "SELECT a.id, a.user_id, a.attendance_date, a.check_in, a.check_out, a.working_time, a.remarks,
+                    a.check_in_latitude, a.check_in_longitude, a.check_in_address, a.check_in_image,
+                    a.check_out_latitude, a.check_out_longitude, a.check_out_address, a.check_out_image,
+                    a.created_by, a.updated_by
+             FROM attendance a
+             LEFT JOIN attendance_punches p ON p.attendance_id = a.id AND p.status = 'active'
+             WHERE a.status = 'active'
+               AND a.check_in IS NOT NULL AND a.check_in <> ''
+               AND p.id IS NULL
+             LIMIT 500"
+        );
+        if ($migRes) {
+            while ($m = $migRes->fetch_assoc()) {
+                $conn->query(
+                    "INSERT INTO attendance_punches
+                     (attendance_id, user_id, attendance_date, check_in, check_out, working_time, remarks,
+                      check_in_latitude, check_in_longitude, check_in_address, check_in_image,
+                      check_out_latitude, check_out_longitude, check_out_address, check_out_image,
+                      status, created_by, updated_by)
+                     VALUES (
+                        " . (int) $m['id'] . ",
+                        " . (int) $m['user_id'] . ",
+                        '" . $conn->real_escape_string((string) $m['attendance_date']) . "',
+                        " . ($m['check_in'] !== null && $m['check_in'] !== '' ? ("'" . $conn->real_escape_string((string) $m['check_in']) . "'") : 'NULL') . ",
+                        " . ($m['check_out'] !== null && $m['check_out'] !== '' ? ("'" . $conn->real_escape_string((string) $m['check_out']) . "'") : 'NULL') . ",
+                        " . ($m['working_time'] !== null && $m['working_time'] !== '' ? ("'" . $conn->real_escape_string((string) $m['working_time']) . "'") : 'NULL') . ",
+                        " . ($m['remarks'] !== null && $m['remarks'] !== '' ? ("'" . $conn->real_escape_string((string) $m['remarks']) . "'") : 'NULL') . ",
+                        " . (($m['check_in_latitude'] ?? '') !== '' ? ("'" . $conn->real_escape_string((string) $m['check_in_latitude']) . "'") : 'NULL') . ",
+                        " . (($m['check_in_longitude'] ?? '') !== '' ? ("'" . $conn->real_escape_string((string) $m['check_in_longitude']) . "'") : 'NULL') . ",
+                        " . (($m['check_in_address'] ?? '') !== '' ? ("'" . $conn->real_escape_string((string) $m['check_in_address']) . "'") : 'NULL') . ",
+                        " . (($m['check_in_image'] ?? '') !== '' ? ("'" . $conn->real_escape_string((string) $m['check_in_image']) . "'") : 'NULL') . ",
+                        " . (($m['check_out_latitude'] ?? '') !== '' ? ("'" . $conn->real_escape_string((string) $m['check_out_latitude']) . "'") : 'NULL') . ",
+                        " . (($m['check_out_longitude'] ?? '') !== '' ? ("'" . $conn->real_escape_string((string) $m['check_out_longitude']) . "'") : 'NULL') . ",
+                        " . (($m['check_out_address'] ?? '') !== '' ? ("'" . $conn->real_escape_string((string) $m['check_out_address']) . "'") : 'NULL') . ",
+                        " . (($m['check_out_image'] ?? '') !== '' ? ("'" . $conn->real_escape_string((string) $m['check_out_image']) . "'") : 'NULL') . ",
+                        'active',
+                        " . (int) ($m['created_by'] ?? 0) . ",
+                        " . (int) ($m['updated_by'] ?? 0) . "
+                     )"
+                );
+            }
+        }
+    }
 
     // Visits — mobile start/end session
     dbAddColumnIfMissing($conn, 'visits', 'visit_status', "VARCHAR(40) NOT NULL DEFAULT '' AFTER notes", $log);
@@ -2663,7 +2755,7 @@ function syncDatabase($conn = null, $withSeed = true)
         'master_sales_statuses', 'master_packing_types', 'master_units', 'master_order_units',
         'master_complain_types', 'master_product_combos', 'master_warehouses',
         'vendors', 'purchase_orders', 'inwards', 'stock_transfers', 'share_product_stock',
-        'attendance', 'expenses', 'leave_applications',
+        'attendance', 'attendance_punches', 'expenses', 'leave_applications',
         'sales_orders', 'price_list', 'dispatch', 'packing_slips', 'visits', 'complains',
         'master_countries', 'master_states', 'master_cities', 'master_areas', 'master_branches',
         'master_departments', 'master_designations',
@@ -2811,6 +2903,7 @@ function syncDatabase($conn = null, $withSeed = true)
     }
 
     dbAddColumnIfMissing($conn, 'inquiries', 'contact_person_name', 'VARCHAR(150) DEFAULT NULL AFTER customer_name', $log);
+    dbAddColumnIfMissing($conn, 'inquiries', 'website', 'VARCHAR(255) DEFAULT NULL AFTER email', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'whatsapp', 'VARCHAR(40) DEFAULT NULL AFTER phone', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'address', 'VARCHAR(255) DEFAULT NULL AFTER area_id', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'requirement_details', 'TEXT DEFAULT NULL AFTER address', $log);

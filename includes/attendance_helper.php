@@ -310,6 +310,224 @@ function validateAttendanceCheckInTime($employeeId, $checkIn)
     return ['ok' => true, 'max' => $maxTime];
 }
 
+/**
+ * Duration between check-in and check-out as H:i:s (empty if either missing / invalid).
+ * If checkout is earlier than checkin, treats as next-day (overnight shift).
+ */
+function attendanceWorkingTimeDiff($checkIn, $checkOut)
+{
+    $checkIn = trim((string) $checkIn);
+    $checkOut = trim((string) $checkOut);
+    if ($checkIn === '' || $checkOut === '') {
+        return '';
+    }
+    if (!preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $checkIn, $inM)) {
+        return '';
+    }
+    if (!preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $checkOut, $outM)) {
+        return '';
+    }
+    $inSec = ((int) $inM[1] * 3600) + ((int) $inM[2] * 60) + (int) ($inM[3] ?? 0);
+    $outSec = ((int) $outM[1] * 3600) + ((int) $outM[2] * 60) + (int) ($outM[3] ?? 0);
+    if ($outSec < $inSec) {
+        $outSec += 86400;
+    }
+    $diff = $outSec - $inSec;
+    if ($diff < 0) {
+        return '';
+    }
+    $h = (int) floor($diff / 3600);
+    $m = (int) floor(($diff % 3600) / 60);
+    $s = (int) ($diff % 60);
+    return sprintf('%02d:%02d:%02d', $h, $m, $s);
+}
+
+/** Sum multiple H:i:s durations into one H:i:s string (empty if none). */
+function attendanceSumWorkingTimes(array $times)
+{
+    $total = 0;
+    foreach ($times as $t) {
+        $t = trim((string) $t);
+        if ($t === '' || !preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $t, $m)) {
+            continue;
+        }
+        $total += ((int) $m[1] * 3600) + ((int) $m[2] * 60) + (int) ($m[3] ?? 0);
+    }
+    if ($total <= 0) {
+        return '';
+    }
+    $h = (int) floor($total / 3600);
+    $m = (int) floor(($total % 3600) / 60);
+    $s = (int) ($total % 60);
+    return sprintf('%02d:%02d:%02d', $h, $m, $s);
+}
+
+function getAttendancePunchRow($id)
+{
+    $conn = getDBConnection();
+    ensureAttendanceTables($conn);
+    $id = (int) $id;
+    if ($id <= 0) {
+        return null;
+    }
+    $res = $conn->query('SELECT * FROM attendance_punches WHERE id = ' . $id . ' LIMIT 1');
+    return ($res && ($row = $res->fetch_assoc())) ? $row : null;
+}
+
+/**
+ * Open (punched in, not out) session for user on a date, or null.
+ */
+function getActiveAttendancePunch($userId, $date = '')
+{
+    $conn = getDBConnection();
+    ensureAttendanceTables($conn);
+    $userId = (int) $userId;
+    $date = trim((string) $date);
+    if ($date === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        $date = date('Y-m-d');
+    }
+    $res = $conn->query(
+        "SELECT * FROM attendance_punches
+         WHERE user_id = {$userId}
+           AND attendance_date = '" . $conn->real_escape_string($date) . "'
+           AND status = 'active'
+           AND check_in IS NOT NULL AND check_in <> ''
+           AND (check_out IS NULL OR check_out = '')
+         ORDER BY id DESC
+         LIMIT 1"
+    );
+    return ($res && ($row = $res->fetch_assoc())) ? $row : null;
+}
+
+/**
+ * Ensure day-level attendance row exists; returns attendance id.
+ */
+function attendanceEnsureDayRow($userId, $date, $actorId = 0, $remarks = '')
+{
+    $conn = getDBConnection();
+    ensureAttendanceTables($conn);
+    $userId = (int) $userId;
+    $actorId = (int) ($actorId > 0 ? $actorId : $userId);
+    $date = trim((string) $date);
+    $res = $conn->query(
+        "SELECT id FROM attendance
+         WHERE user_id = {$userId}
+           AND attendance_date = '" . $conn->real_escape_string($date) . "'
+           AND status = 'active'
+         LIMIT 1"
+    );
+    if ($res && ($row = $res->fetch_assoc())) {
+        return (int) $row['id'];
+    }
+    $escRemarks = $conn->real_escape_string(trim((string) $remarks));
+    $ok = $conn->query(
+        "INSERT INTO attendance
+         (user_id, attendance_date, check_in, check_out, working_time, attendance_status, remarks, status, created_by, updated_by)
+         VALUES (
+            {$userId}, '" . $conn->real_escape_string($date) . "',
+            NULL, NULL, NULL, 'Present',
+            " . ($escRemarks !== '' ? ("'" . $escRemarks . "'") : 'NULL') . ",
+            'active', {$actorId}, {$actorId}
+         )"
+    );
+    if (!$ok) {
+        // Race on unique key — re-select
+        $res2 = $conn->query(
+            "SELECT id FROM attendance
+             WHERE user_id = {$userId}
+               AND attendance_date = '" . $conn->real_escape_string($date) . "'
+               AND status = 'active'
+             LIMIT 1"
+        );
+        if ($res2 && ($row2 = $res2->fetch_assoc())) {
+            return (int) $row2['id'];
+        }
+        return 0;
+    }
+    return (int) $conn->insert_id;
+}
+
+/**
+ * Refresh day attendance summary from all active punch sessions.
+ */
+function attendanceSyncDayFromPunches($attendanceId)
+{
+    $conn = getDBConnection();
+    ensureAttendanceTables($conn);
+    $attendanceId = (int) $attendanceId;
+    if ($attendanceId <= 0) {
+        return;
+    }
+    $day = getAttendanceRow($attendanceId);
+    if (!$day) {
+        return;
+    }
+    $res = $conn->query(
+        "SELECT * FROM attendance_punches
+         WHERE attendance_id = {$attendanceId} AND status = 'active'
+         ORDER BY id ASC"
+    );
+    $firstIn = null;
+    $lastOut = null;
+    $hasOpen = false;
+    $workTimes = [];
+    $firstInGeo = ['lat' => '', 'lng' => '', 'addr' => '', 'img' => ''];
+    $lastOutGeo = ['lat' => '', 'lng' => '', 'addr' => '', 'img' => ''];
+    if ($res) {
+        while ($p = $res->fetch_assoc()) {
+            $ci = trim((string) ($p['check_in'] ?? ''));
+            $co = trim((string) ($p['check_out'] ?? ''));
+            if ($ci !== '' && $firstIn === null) {
+                $firstIn = $ci;
+                $firstInGeo = [
+                    'lat' => (string) ($p['check_in_latitude'] ?? ''),
+                    'lng' => (string) ($p['check_in_longitude'] ?? ''),
+                    'addr' => (string) ($p['check_in_address'] ?? ''),
+                    'img' => (string) ($p['check_in_image'] ?? ''),
+                ];
+            }
+            if ($co === '') {
+                $hasOpen = true;
+            } else {
+                $lastOut = $co;
+                $lastOutGeo = [
+                    'lat' => (string) ($p['check_out_latitude'] ?? ''),
+                    'lng' => (string) ($p['check_out_longitude'] ?? ''),
+                    'addr' => (string) ($p['check_out_address'] ?? ''),
+                    'img' => (string) ($p['check_out_image'] ?? ''),
+                ];
+                $wt = trim((string) ($p['working_time'] ?? ''));
+                if ($wt === '') {
+                    $wt = attendanceWorkingTimeDiff($ci, $co);
+                }
+                if ($wt !== '') {
+                    $workTimes[] = $wt;
+                }
+            }
+        }
+    }
+    $totalWork = attendanceSumWorkingTimes($workTimes);
+    $ciSql = $firstIn !== null ? ("'" . $conn->real_escape_string($firstIn) . "'") : 'NULL';
+    $coSql = (!$hasOpen && $lastOut !== null) ? ("'" . $conn->real_escape_string($lastOut) . "'") : 'NULL';
+    $wtSql = $totalWork !== '' ? ("'" . $conn->real_escape_string($totalWork) . "'") : 'NULL';
+    $sql = "UPDATE attendance SET
+        check_in = {$ciSql},
+        check_out = {$coSql},
+        working_time = {$wtSql},
+        check_in_latitude = " . ($firstInGeo['lat'] !== '' ? ("'" . $conn->real_escape_string($firstInGeo['lat']) . "'") : 'NULL') . ",
+        check_in_longitude = " . ($firstInGeo['lng'] !== '' ? ("'" . $conn->real_escape_string($firstInGeo['lng']) . "'") : 'NULL') . ",
+        check_in_address = " . ($firstInGeo['addr'] !== '' ? ("'" . $conn->real_escape_string($firstInGeo['addr']) . "'") : 'NULL') . ",
+        check_in_image = " . ($firstInGeo['img'] !== '' ? ("'" . $conn->real_escape_string($firstInGeo['img']) . "'") : 'NULL') . ",
+        check_out_latitude = " . ($lastOutGeo['lat'] !== '' ? ("'" . $conn->real_escape_string($lastOutGeo['lat']) . "'") : 'NULL') . ",
+        check_out_longitude = " . ($lastOutGeo['lng'] !== '' ? ("'" . $conn->real_escape_string($lastOutGeo['lng']) . "'") : 'NULL') . ",
+        check_out_address = " . ($lastOutGeo['addr'] !== '' ? ("'" . $conn->real_escape_string($lastOutGeo['addr']) . "'") : 'NULL') . ",
+        check_out_image = " . ($lastOutGeo['img'] !== '' ? ("'" . $conn->real_escape_string($lastOutGeo['img']) . "'") : 'NULL') . ",
+        attendance_status = 'Present',
+        updated_at = CURRENT_TIMESTAMP
+     WHERE id = {$attendanceId}";
+    @$conn->query($sql);
+}
+
 function saveAttendance(array $data, $id = 0, $userId = 0)
 {
     $conn = getDBConnection();
@@ -376,6 +594,8 @@ function saveAttendance(array $data, $id = 0, $userId = 0)
     $escRemarks = $conn->real_escape_string($remarks);
     $ciSql = $checkIn === null ? 'NULL' : "'" . $conn->real_escape_string($checkIn) . "'";
     $coSql = $checkOut === null ? 'NULL' : "'" . $conn->real_escape_string($checkOut) . "'";
+    $workDiff = attendanceWorkingTimeDiff((string) ($checkIn ?? ''), (string) ($checkOut ?? ''));
+    $wtSql = $workDiff === '' ? 'NULL' : ("'" . $conn->real_escape_string($workDiff) . "'");
 
     if ($id > 0) {
         $existing = getAttendanceRow($id);
@@ -388,6 +608,7 @@ function saveAttendance(array $data, $id = 0, $userId = 0)
                 attendance_date = '" . $escDate . "',
                 check_in = {$ciSql},
                 check_out = {$coSql},
+                working_time = {$wtSql},
                 attendance_status = '" . $escStatus . "',
                 remarks = '" . $escRemarks . "',
                 updated_by = " . (int) $userId . "
@@ -406,8 +627,8 @@ function saveAttendance(array $data, $id = 0, $userId = 0)
     }
 
     $ok = $conn->query(
-        "INSERT INTO attendance (user_id, attendance_date, check_in, check_out, attendance_status, remarks, status, created_by, updated_by)
-         VALUES (" . (int) $employeeId . ", '" . $escDate . "', {$ciSql}, {$coSql}, '" . $escStatus . "', '" . $escRemarks . "', 'active', "
+        "INSERT INTO attendance (user_id, attendance_date, check_in, check_out, working_time, attendance_status, remarks, status, created_by, updated_by)
+         VALUES (" . (int) $employeeId . ", '" . $escDate . "', {$ciSql}, {$coSql}, {$wtSql}, '" . $escStatus . "', '" . $escRemarks . "', 'active', "
         . (int) $userId . ', ' . (int) $userId . ')'
     );
     if (!$ok) {
@@ -452,6 +673,119 @@ function attendanceStatusBadge($status)
     $map = ['Present' => 'is-approved', 'Absent' => 'is-mine', 'Half' => 'is-pending', 'Leave' => 'is-pending'];
     $cls = $map[(string) $status] ?? 'is-pending';
     return '<span class="pa-status ' . $cls . '">' . $label . '</span>';
+}
+
+function attendancePunchImageDir()
+{
+    if (function_exists('crmModuleUploadDir')) {
+        return crmModuleUploadDir('attendance');
+    }
+    $dir = dirname(__DIR__) . '/uploads/attendance/';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    return $dir;
+}
+
+function attendancePunchImagePublicPath($filename)
+{
+    $filename = trim(str_replace('\\', '/', (string) $filename));
+    if ($filename === '') {
+        return '';
+    }
+    if (strpos($filename, 'storage/attachments/attendance/') === 0 || strpos($filename, 'uploads/') === 0) {
+        return $filename;
+    }
+    $base = ltrim($filename, '/');
+    return function_exists('crmModuleUploadRel')
+        ? crmModuleUploadRel('attendance', $base)
+        : ('uploads/attendance/' . $base);
+}
+
+function attendancePunchImageUrl($filename)
+{
+    $rel = attendancePunchImagePublicPath($filename);
+    if ($rel === '') {
+        return '';
+    }
+    if (function_exists('app_full_url')) {
+        return app_full_url($rel);
+    }
+    if (function_exists('app_url')) {
+        return app_url($rel);
+    }
+    return '/' . ltrim($rel, '/');
+}
+
+/**
+ * Store punch selfie/image from $_FILES['image'] (or alias keys).
+ *
+ * @return array{ok:bool,path:string,error:string}
+ */
+function storeAttendancePunchImageUpload(array $file)
+{
+    if ((int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return ['ok' => true, 'path' => '', 'error' => ''];
+    }
+    if ((int) ($file['error'] ?? 0) !== UPLOAD_ERR_OK) {
+        return ['ok' => false, 'path' => '', 'error' => 'Image upload failed.'];
+    }
+    $orig = (string) ($file['name'] ?? '');
+    $ext = strtolower(pathinfo($orig, PATHINFO_EXTENSION));
+    $allowed = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+    if ($ext === '' || !in_array($ext, $allowed, true)) {
+        return ['ok' => false, 'path' => '', 'error' => 'Image type not allowed. Use: jpg, jpeg, png, webp.'];
+    }
+    $dir = attendancePunchImageDir();
+    $baseName = 'att_' . date('YmdHis') . '_' . bin2hex(random_bytes(4));
+    $savedExt = crmSaveUploadedFileAsWebp((string) ($file['tmp_name'] ?? ''), $dir . $baseName, $ext);
+    if ($savedExt === false) {
+        return ['ok' => false, 'path' => '', 'error' => 'Could not save uploaded image.'];
+    }
+    $rel = function_exists('crmModuleUploadRel')
+        ? crmModuleUploadRel('attendance', $baseName . $savedExt)
+        : ('uploads/attendance/' . $baseName . $savedExt);
+    return ['ok' => true, 'path' => $rel, 'error' => ''];
+}
+
+/**
+ * Parse mobile punch datetime "Y-m-d H:i:s" / "Y-m-d" / "H:i:s" into date + time.
+ *
+ * @return array{date:string,time:string}
+ */
+function parseAttendancePunchDateTime($raw, $fallbackDate = '', $fallbackTime = '')
+{
+    $raw = trim((string) $raw);
+    $fallbackDate = trim((string) $fallbackDate);
+    $fallbackTime = trim((string) $fallbackTime);
+    if ($fallbackDate === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fallbackDate)) {
+        $fallbackDate = date('Y-m-d');
+    }
+    if ($fallbackTime === '' || !preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $fallbackTime)) {
+        $fallbackTime = date('H:i:s');
+    } elseif (preg_match('/^\d{2}:\d{2}$/', $fallbackTime)) {
+        $fallbackTime .= ':00';
+    }
+
+    if ($raw === '') {
+        return ['date' => $fallbackDate, 'time' => $fallbackTime];
+    }
+    if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::(\d{2}))?$/', $raw, $m)) {
+        $sec = isset($m[3]) && $m[3] !== '' ? $m[3] : '00';
+        return ['date' => $m[1], 'time' => $m[2] . ':' . $sec];
+    }
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) {
+        return ['date' => $raw, 'time' => $fallbackTime];
+    }
+    if (preg_match('/^(\d{2}:\d{2})(?::(\d{2}))?$/', $raw, $m)) {
+        $sec = isset($m[2]) && $m[2] !== '' ? $m[2] : '00';
+        return ['date' => $fallbackDate, 'time' => $m[1] . ':' . $sec];
+    }
+    $ts = strtotime($raw);
+    if ($ts !== false) {
+        return ['date' => date('Y-m-d', $ts), 'time' => date('H:i:s', $ts)];
+    }
+    return ['date' => $fallbackDate, 'time' => $fallbackTime];
 }
 
 function attendanceAjaxListJson()

@@ -36,6 +36,7 @@ $row = [
     'contact_person_name' => '',
     'company_name'        => '',
     'email'               => '',
+    'website'             => '',
     'phone'               => '',
     'whatsapp'            => '',
     'country_id'          => null,

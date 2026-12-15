@@ -211,7 +211,9 @@ function handleLogoUpload($fileKey, $currentPath, $prefix, &$errorMsg, $protectP
         return $currentPath;
     }
 
-    $uploadDir = __DIR__ . '/assets/uploads/logo';
+    $uploadDir = function_exists('crmModuleUploadDir')
+        ? rtrim(crmModuleUploadDir('logo'), '/\\')
+        : (__DIR__ . '/uploads/logo');
     if (!is_dir($uploadDir)) {
         mkdir($uploadDir, 0755, true);
     }
@@ -223,25 +225,33 @@ function handleLogoUpload($fileKey, $currentPath, $prefix, &$errorMsg, $protectP
         return $currentPath;
     }
     $newName = $baseName . $savedExt;
+    $destFull = $uploadDir . '/' . $newName;
 
-    // Delete old file only if not still used by another field
-    if (
-        !empty($currentPath)
-        && strpos($currentPath, 'assets/uploads/logo/') === 0
-        && $currentPath !== $protectPath
-    ) {
+    // Delete old file only if not still used by another field (new or legacy logo dirs)
+    $isManagedLogo = !empty($currentPath) && (
+        strpos($currentPath, 'uploads/logo/') === 0
+        || strpos($currentPath, 'assets/uploads/logo/') === 0
+    );
+    if ($isManagedLogo && $currentPath !== $protectPath) {
         $oldFull = __DIR__ . '/' . $currentPath;
-        if (is_file($oldFull) && realpath($oldFull) !== realpath($dest)) {
+        $destReal = is_file($destFull) ? realpath($destFull) : false;
+        $oldReal = is_file($oldFull) ? realpath($oldFull) : false;
+        if ($oldReal && $oldReal !== $destReal) {
             @unlink($oldFull);
         }
     }
 
-    return 'assets/uploads/logo/' . $newName;
+    return function_exists('crmModuleUploadRel')
+        ? crmModuleUploadRel('logo', $newName)
+        : ('uploads/logo/' . $newName);
 }
 
 function removeUploadedLogo($path)
 {
-    if (!empty($path) && strpos($path, 'assets/uploads/logo/') === 0) {
+    if (
+        !empty($path)
+        && (strpos($path, 'uploads/logo/') === 0 || strpos($path, 'assets/uploads/logo/') === 0)
+    ) {
         $full = __DIR__ . '/' . $path;
         if (is_file($full)) {
             @unlink($full);
@@ -446,7 +456,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     && $oldPath !== $dashLogo
                     && $oldPath !== $favicon
                     && $oldPath !== $letterhead
-                    && strpos($oldPath, 'assets/uploads/logo/') === 0
+                    && (
+                        strpos($oldPath, 'uploads/logo/') === 0
+                        || strpos($oldPath, 'assets/uploads/logo/') === 0
+                    )
                 ) {
                     removeUploadedLogo($oldPath);
                 }
