@@ -938,8 +938,9 @@ function getStaffUserById($id)
     $conn = getDBConnection();
     $userCols = function_exists('dbTableColumns') ? dbTableColumns($conn, 'users') : [];
     $geoSelect = in_array('apply_geofence', $userCols, true) ? 'apply_geofence,' : '0 AS apply_geofence,';
+    $birthSelect = in_array('birth_date', $userCols, true) ? 'birth_date,' : 'NULL AS birth_date,';
     $res = $conn->query(
-        "SELECT id, username, password, suggested_password, full_name, employee_code, email, phone,
+        "SELECT id, username, password, suggested_password, full_name, employee_code, email, phone, {$birthSelect}
                 department_id, role_id, reports_to, designation_id, branch_id, {$geoSelect}
                 country_id, state_id, city_id, area_id,
                 address, min_working_start_time, max_working_start_time, working_end_time,
@@ -1226,6 +1227,18 @@ function saveStaffUser(array $data, $id = 0)
         if (!$ok) {
             return ['ok' => false, 'error' => 'Could not update user.'];
         }
+        if (array_key_exists('birth_date', $data)) {
+            $uCols = function_exists('dbTableColumns') ? dbTableColumns($conn, 'users') : [];
+            if (!in_array('birth_date', $uCols, true)) {
+                @$conn->query("ALTER TABLE users ADD COLUMN birth_date DATE DEFAULT NULL");
+            }
+            $bd = trim((string) ($data['birth_date'] ?? ''));
+            if (preg_match('/^(\d{2})-(\d{2})-(\d{4})$/', $bd, $m)) {
+                $bd = $m[3] . '-' . $m[2] . '-' . $m[1];
+            }
+            $bdSql = $bd !== '' ? ("'" . $esc($bd) . "'") : 'NULL';
+            @$conn->query("UPDATE users SET birth_date = {$bdSql} WHERE id = " . (int) $id);
+        }
         return ['ok' => true, 'id' => $id];
     }
 
@@ -1258,6 +1271,15 @@ function saveStaffUser(array $data, $id = 0)
     $newId = (int) $conn->insert_id;
     if (!$ok) {
         return ['ok' => false, 'error' => 'Could not create user.'];
+    }
+    if (array_key_exists('birth_date', $data)) {
+        $uCols = function_exists('dbTableColumns') ? dbTableColumns($conn, 'users') : [];
+        if (!in_array('birth_date', $uCols, true)) {
+            @$conn->query("ALTER TABLE users ADD COLUMN birth_date DATE DEFAULT NULL");
+        }
+        $bd = trim((string) ($data['birth_date'] ?? ''));
+        $bdSql = $bd !== '' ? ("'" . $esc($bd) . "'") : 'NULL';
+        @$conn->query("UPDATE users SET birth_date = {$bdSql} WHERE id = " . (int) $newId);
     }
     return ['ok' => true, 'id' => $newId];
 }

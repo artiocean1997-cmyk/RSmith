@@ -52,7 +52,7 @@ $customersOpen = in_array($sidebarActive, [
     'customer_types', 'complain_types',
 ], true);
 $salesOpen = in_array($sidebarActive, [
-    'quotation', 'sales_orders', 'dispatch', 'price_list',
+    'quotation', 'sales_orders', 'production', 'dispatch', 'price_list',
     'sales_statuses', 'terms_conditions', 'transport_by', 'transporter_details',
     // 'packing_slips', // TEMP disabled
 ], true);
@@ -105,6 +105,7 @@ $canViewComplainTypes = canAccessMenu('complain_types', 'view');
 $canViewCustomerTypes = canAccessMenu('customer_types', 'view');
 $canViewQuotation = canAccessMenu('quotation', 'view');
 $canViewSalesOrders = canAccessMenu('sales_orders', 'view');
+$canViewProduction = canAccessMenu('production', 'view');
 $canViewDispatch = canAccessMenu('dispatch', 'view');
 $canViewPriceList = canAccessMenu('price_list', 'view');
 $canViewSalesStatuses = canAccessMenu('sales_statuses', 'view');
@@ -344,6 +345,12 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
                         <a href="<?php echo app_url('sales_orders/index.php'); ?>"
                            class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'sales_orders' ? 'active' : ''; ?>">
                             <i class="fa-solid fa-cart-shopping"></i><span>Sales Orders</span>
+                        </a>
+                        <?php endif; ?>
+                        <?php if ($canViewProduction): ?>
+                        <a href="<?php echo app_url('production/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'production' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-industry"></i><span>Production</span>
                         </a>
                         <?php endif; ?>
                         <?php if ($canViewDispatch): ?>

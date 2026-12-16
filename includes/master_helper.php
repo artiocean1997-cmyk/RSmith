@@ -381,9 +381,10 @@ function seedSalesDocumentMasters($conn = null): array
     $salesRows = [
         ['name' => 'Pending', 'color' => '#E2E8F0', 'text_color' => '#0f172a', 'is_default' => 1, 'sort' => 1],
         ['name' => 'Approve', 'color' => '#FFE4E6', 'text_color' => '#e11d48', 'is_default' => 0, 'sort' => 2],
-        ['name' => 'Partial Dispatch', 'color' => '#FFEDD5', 'text_color' => '#ea5e20', 'is_default' => 0, 'sort' => 3],
-        ['name' => 'Full Dispatched', 'color' => '#CFFAFE', 'text_color' => '#0891B2', 'is_default' => 0, 'sort' => 4],
-        ['name' => 'Closed', 'color' => '#F1F5F9', 'text_color' => '#64748B', 'is_default' => 0, 'sort' => 5],
+        ['name' => 'In Production', 'color' => '#DBEAFE', 'text_color' => '#1D4ED8', 'is_default' => 0, 'sort' => 3],
+        ['name' => 'Partial Dispatch', 'color' => '#FFEDD5', 'text_color' => '#ea5e20', 'is_default' => 0, 'sort' => 4],
+        ['name' => 'Full Dispatched', 'color' => '#CFFAFE', 'text_color' => '#0891B2', 'is_default' => 0, 'sort' => 5],
+        ['name' => 'Closed', 'color' => '#F1F5F9', 'text_color' => '#64748B', 'is_default' => 0, 'sort' => 6],
     ];
     if (dbTableExists($conn, 'master_sales_statuses')) {
         $hasSalesTextColor = function_exists('dbTableColumns')

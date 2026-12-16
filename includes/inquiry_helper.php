@@ -2579,18 +2579,21 @@ function inquiryAjaxListJson()
 
             $customerName = trim((string) ($row['customer_name'] ?? ''));
             $companyName = trim((string) ($row['company_name'] ?? ''));
-            if ($customerName === '' && $companyName === '') {
-                $customerCompanyHtml = '<span class="crm-cell-empty">—</span>';
-            } else {
-                $ccParts = [];
-                if ($customerName !== '') {
-                    $ccParts[] = '<span class="crm-name-cell">' . htmlspecialchars($customerName) . '</span>';
-                }
-                if ($companyName !== '') {
-                    $ccParts[] = '<span class="crm-company-cell">' . htmlspecialchars($companyName) . '</span>';
-                }
-                $customerCompanyHtml = '<div class="crm-customer-company-cell">' . implode('', $ccParts) . '</div>';
+            $contactPerson = trim((string) ($row['contact_person_name'] ?? ''));
+            $ccParts = [];
+            if ($customerName !== '') {
+                $ccParts[] = '<span class="crm-name-cell">' . htmlspecialchars($customerName) . '</span>';
             }
+            if ($contactPerson !== '') {
+                $ccParts[] = '<span class="crm-phone-cell"><i class="fa-solid fa-user"></i>'
+                    . htmlspecialchars($contactPerson) . '</span>';
+            }
+            if ($companyName !== '') {
+                $ccParts[] = '<span class="crm-company-cell">' . htmlspecialchars($companyName) . '</span>';
+            }
+            $customerCompanyHtml = $ccParts === []
+                ? '<span class="crm-cell-empty">—</span>'
+                : '<div class="crm-customer-company-cell">' . implode(' ', $ccParts) . '</div>';
             if ($phoneText === '' && $locText === '') {
                 $phoneLocHtml = '<span class="crm-cell-empty">—</span>';
             } else {
@@ -2624,11 +2627,7 @@ function inquiryAjaxListJson()
                     $rowData[] = '<span class="crm-cell-empty">—</span>';
                 }
             }
-            $contactPerson = trim((string) ($row['contact_person_name'] ?? ''));
             $website = trim((string) ($row['website'] ?? ''));
-            $contactHtml = $contactPerson !== ''
-                ? '<span class="crm-name-cell">' . htmlspecialchars($contactPerson) . '</span>'
-                : '<span class="crm-cell-empty">—</span>';
             if ($website !== '') {
                 $websiteHref = preg_match('#^https?://#i', $website) ? $website : ('https://' . $website);
                 $websiteHtml = '<a class="crm-link" href="' . htmlspecialchars($websiteHref) . '" target="_blank" rel="noopener">'
@@ -2641,7 +2640,6 @@ function inquiryAjaxListJson()
             $rowData[] = '<span class="code-badge crm-inq-no">' . htmlspecialchars((string) $row['inquiry_no']) . '</span>';
             $rowData[] = $dateHtml;
             $rowData[] = $customerCompanyHtml;
-            $rowData[] = $contactHtml;
             $rowData[] = $websiteHtml;
             $rowData[] = $phoneLocHtml;
             $rowData[] = inquirySourceBadge($sourceKey);

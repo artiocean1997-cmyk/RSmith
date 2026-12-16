@@ -229,8 +229,7 @@ $assignUsers = getInquiryUserOptions();
                         <th>Sr.</th>
                         <th>Inquiry No</th>
                         <th>Date</th>
-                        <th>Customer / Company</th>
-                        <th>Contact Person</th>
+                        <th>Customer</th>
                         <th>Website</th>
                         <th>Phone / Location</th>
                         <th>Source</th>

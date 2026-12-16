@@ -24,6 +24,32 @@ $rows = $dispatchItems !== []
     : [['sales_order_item_id' => 0, 'product_id' => 0, 'variant_id' => 0, 'product_name' => '', 'unit' => '', 'qty' => 0, 'order_qty' => 0, 'remaining_qty' => 0, 'stock_qty' => null]];
 $soMeta = $soId > 0 && isset($soOptions[$soId]) ? $soOptions[$soId] : null;
 $isStockError = $stockShort !== [] || ($formError !== '' && stripos($formError, 'Insufficient stock') !== false);
+if (!function_exists('getActiveMasterRows')) {
+    require_once __DIR__ . '/../includes/master_helper.php';
+}
+$transportByOptions = [];
+foreach (getActiveMasterRows('transport_by', 'sort_order ASC, name ASC') as $tpl) {
+    $transportByOptions[] = [
+        'id' => (int) $tpl['id'],
+        'name' => (string) ($tpl['name'] ?? ''),
+    ];
+}
+$transporterDetailOptions = [];
+foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') as $tpl) {
+    $transporterDetailOptions[] = [
+        'id' => (int) $tpl['id'],
+        'name' => (string) ($tpl['name'] ?? ''),
+        'transport_by_id' => (int) ($tpl['transport_by_id'] ?? 0),
+    ];
+}
+$curTransportBy = trim((string) ($row['transport_by'] ?? ($soMeta['transport_by'] ?? '')));
+$curTransporterDetail = trim((string) ($row['transporter_detail'] ?? ($soMeta['transporter_detail'] ?? '')));
+$transportByNames = array_map(static function ($o) {
+    return (string) ($o['name'] ?? '');
+}, $transportByOptions);
+$transporterDetailNames = array_map(static function ($o) {
+    return (string) ($o['name'] ?? '');
+}, $transporterDetailOptions);
 ?>
 <form method="post" action="<?php echo app_url('dispatch/save.php'); ?>" class="crm-form" id="dispatchForm"
       data-so-items-url="<?php echo htmlspecialchars(app_url('sales_orders/ajax_so_items.php')); ?>">
@@ -132,16 +158,68 @@ $isStockError = $stockShort !== [] || ($formError !== '' && stripos($formError, 
         </div>
         <div class="col-md-3">
             <div class="form-group">
-                <label>Transport By</label>
-                <input type="text" name="transport_by" class="form-control"
-                       value="<?php echo htmlspecialchars((string) ($row['transport_by'] ?? ($soMeta['transport_by'] ?? ''))); ?>">
+                <label for="transport_by">Transport By</label>
+                <select id="transport_by" name="transport_by" class="form-control js-select2 js-quo-tags"
+                        data-placeholder="Select transport by...">
+                    <option value="">Select</option>
+                    <?php foreach ($transportByOptions as $opt):
+                        $nm = (string) ($opt['name'] ?? '');
+                        if ($nm === '') {
+                            continue;
+                        }
+                        ?>
+                        <option value="<?php echo htmlspecialchars($nm); ?>"
+                                data-id="<?php echo (int) ($opt['id'] ?? 0); ?>"
+                            <?php echo $curTransportBy === $nm ? 'selected' : ''; ?>>
+                            <?php echo htmlspecialchars($nm); ?>
+                        </option>
+                    <?php endforeach; ?>
+                    <?php if ($curTransportBy !== '' && !in_array($curTransportBy, $transportByNames, true)): ?>
+                        <option value="<?php echo htmlspecialchars($curTransportBy); ?>" selected>
+                            <?php echo htmlspecialchars($curTransportBy); ?>
+                        </option>
+                    <?php endif; ?>
+                </select>
             </div>
         </div>
         <div class="col-md-3">
             <div class="form-group">
-                <label>Transporter Detail</label>
-                <input type="text" name="transporter_detail" class="form-control"
-                       value="<?php echo htmlspecialchars((string) ($row['transporter_detail'] ?? ($soMeta['transporter_detail'] ?? ''))); ?>">
+                <label for="transporter_detail">Transporter Detail</label>
+                <select id="transporter_detail" name="transporter_detail" class="form-control js-select2 js-quo-tags"
+                        data-placeholder="Select transporter...">
+                    <option value="">Select</option>
+                    <?php foreach ($transporterDetailOptions as $opt):
+                        $nm = (string) ($opt['name'] ?? '');
+                        if ($nm === '') {
+                            continue;
+                        }
+                        ?>
+                        <option value="<?php echo htmlspecialchars($nm); ?>"
+                                data-transport-by-id="<?php echo (int) ($opt['transport_by_id'] ?? 0); ?>"
+                            <?php echo $curTransporterDetail === $nm ? 'selected' : ''; ?>>
+                            <?php echo htmlspecialchars($nm); ?>
+                        </option>
+                    <?php endforeach; ?>
+                    <?php if ($curTransporterDetail !== '' && !in_array($curTransporterDetail, $transporterDetailNames, true)): ?>
+                        <option value="<?php echo htmlspecialchars($curTransporterDetail); ?>" selected>
+                            <?php echo htmlspecialchars($curTransporterDetail); ?>
+                        </option>
+                    <?php endif; ?>
+                </select>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="form-group">
+                <label for="lr_no">LR No <span class="req">*</span></label>
+                <input type="text" id="lr_no" name="lr_no" class="form-control" required maxlength="50"
+                       value="<?php echo htmlspecialchars((string) ($row['lr_no'] ?? '')); ?>">
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="form-group">
+                <label for="transport_number">Transport Number <span class="req">*</span></label>
+                <input type="text" id="transport_number" name="transport_number" class="form-control" required maxlength="80"
+                       value="<?php echo htmlspecialchars((string) ($row['transport_number'] ?? '')); ?>">
             </div>
         </div>
     </div>

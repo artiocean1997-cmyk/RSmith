@@ -76,6 +76,19 @@ require_once __DIR__ . '/../includes/header.php';
             <a href="<?php echo app_url('sales_orders/print.php?id=' . $id . '&download=1'); ?>" class="btn-secondary">
                 <i class="fa-solid fa-file-pdf"></i> PDF
             </a>
+            <?php
+            if (!function_exists('canCreateProductionFromSalesOrder')) {
+                require_once __DIR__ . '/../includes/production_helper.php';
+            }
+            if ($isActive && canCreateProductionFromSalesOrder($row)):
+                $existingProd = getActiveProductionBySalesOrder($id);
+            ?>
+            <a href="<?php echo app_url($existingProd
+                ? ('production/view.php?id=' . (int) $existingProd['id'])
+                : ('production/add.php?sales_order_id=' . $id)); ?>" class="btn-secondary">
+                <i class="fa-solid fa-industry"></i> <?php echo $existingProd ? 'View Production' : 'Create Production'; ?>
+            </a>
+            <?php endif; ?>
             <?php if ($canEdit): ?>
             <a href="<?php echo app_url('sales_orders/edit.php?id=' . $id); ?>" class="btn-primary">
                 <i class="fa-solid fa-pen"></i> Edit

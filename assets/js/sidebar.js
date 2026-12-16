@@ -63,7 +63,7 @@
         }
     } catch (e) {}
 
-    // Accordion submenus
+    // Accordion submenus — only one group open at a time
     var accState = {};
     try {
         accState = JSON.parse(localStorage.getItem(ACC_KEY) || '{}') || {};
@@ -71,81 +71,88 @@
         accState = {};
     }
 
-    document.querySelectorAll('.sidebar-accordion').forEach(function (acc) {
+    function accordionList() {
+        return document.querySelectorAll('.sidebar-accordion');
+    }
+
+    function setAccordionOpen(acc, open) {
+        if (!acc) return;
+        var btn = acc.querySelector('.sidebar-acc-btn');
+        var name = acc.getAttribute('data-accordion') || '';
+        acc.classList.toggle('is-open', !!open);
+        if (btn) {
+            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            btn.classList.toggle('is-active', !!open);
+        }
+        if (name) accState[name] = !!open;
+    }
+
+    function closeOtherAccordions(keep) {
+        accordionList().forEach(function (other) {
+            if (other !== keep) setAccordionOpen(other, false);
+        });
+    }
+
+    function persistAccordions() {
+        try {
+            localStorage.setItem(ACC_KEY, JSON.stringify(accState));
+        } catch (err) {}
+    }
+
+    function openOnlyAccordion(acc) {
+        closeOtherAccordions(acc);
+        setAccordionOpen(acc, true);
+        persistAccordions();
+    }
+
+    accordionList().forEach(function (acc) {
         var name = acc.getAttribute('data-accordion') || '';
         var btn = acc.querySelector('.sidebar-acc-btn');
         if (!btn) return;
 
-        // Keep page-forced open menus; only restore when not already open for context
         var forcedOpen = acc.classList.contains('is-open') || acc.getAttribute('data-default-open') === '1';
-        if (forcedOpen) {
-            acc.classList.add('is-open');
-            btn.setAttribute('aria-expanded', 'true');
-            btn.classList.add('is-active');
-        } else if (Object.prototype.hasOwnProperty.call(accState, name)) {
-            acc.classList.toggle('is-open', !!accState[name]);
-            btn.setAttribute('aria-expanded', acc.classList.contains('is-open') ? 'true' : 'false');
-            btn.classList.toggle('is-active', acc.classList.contains('is-open'));
+        if (!forcedOpen && Object.prototype.hasOwnProperty.call(accState, name)) {
+            setAccordionOpen(acc, !!accState[name]);
         }
 
         btn.addEventListener('click', function (e) {
             e.preventDefault();
             e.stopPropagation();
-            // While searching, keep accordions open for matches
             if (document.body.classList.contains('sidebar-is-searching')) {
                 return;
             }
 
-            // Icon-rail mode: expand full sidebar, then open this menu
             if (isCollapsed()) {
                 setCollapsed(false);
-                document.querySelectorAll('.sidebar-accordion').forEach(function (other) {
-                    if (other === acc) return;
-                    other.classList.remove('is-open');
-                    var ob = other.querySelector('.sidebar-acc-btn');
-                    if (ob) {
-                        ob.setAttribute('aria-expanded', 'false');
-                        ob.classList.remove('is-active');
-                    }
-                    var on = other.getAttribute('data-accordion') || '';
-                    if (on) accState[on] = false;
-                });
-                acc.classList.add('is-open');
-                btn.setAttribute('aria-expanded', 'true');
-                btn.classList.add('is-active');
-                accState[name] = true;
-                try {
-                    localStorage.setItem(ACC_KEY, JSON.stringify(accState));
-                } catch (err) {}
+                openOnlyAccordion(acc);
                 return;
             }
 
-            var open = !acc.classList.contains('is-open');
-
-            // Exclusive open/close: close other menus when opening one
-            if (open) {
-                document.querySelectorAll('.sidebar-accordion').forEach(function (other) {
-                    if (other === acc) return;
-                    other.classList.remove('is-open');
-                    var ob = other.querySelector('.sidebar-acc-btn');
-                    if (ob) {
-                        ob.setAttribute('aria-expanded', 'false');
-                        ob.classList.remove('is-active');
-                    }
-                    var on = other.getAttribute('data-accordion') || '';
-                    if (on) accState[on] = false;
-                });
+            if (acc.classList.contains('is-open')) {
+                setAccordionOpen(acc, false);
+                persistAccordions();
+                return;
             }
 
-            acc.classList.toggle('is-open', open);
-            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-            btn.classList.toggle('is-active', open);
-            accState[name] = open;
-            try {
-                localStorage.setItem(ACC_KEY, JSON.stringify(accState));
-            } catch (err) {}
+            openOnlyAccordion(acc);
         });
     });
+
+    (function keepSingleAccordionOpen() {
+        var preferred = null;
+        accordionList().forEach(function (acc) {
+            if (!preferred && acc.querySelector('a.sidebar-link.active')) preferred = acc;
+        });
+        if (!preferred) {
+            accordionList().forEach(function (acc) {
+                if (!preferred && (acc.classList.contains('is-open') || acc.getAttribute('data-default-open') === '1')) {
+                    preferred = acc;
+                }
+            });
+        }
+        if (!preferred) return;
+        openOnlyAccordion(preferred);
+    })();
 
     // Header search: expand sidebar if collapsed so results are visible
     function ensureSidebarVisibleForSearch() {
@@ -240,15 +247,20 @@
         });
 
         if (!searching) {
+            var restore = null;
             sidebarScroll.querySelectorAll('.sidebar-accordion').forEach(function (acc) {
                 var name = acc.getAttribute('data-accordion') || '';
-                var btn = acc.querySelector('.sidebar-acc-btn');
                 var open = Object.prototype.hasOwnProperty.call(accState, name)
                     ? !!accState[name]
                     : (acc.getAttribute('data-default-open') === '1');
-                acc.classList.toggle('is-open', open);
-                if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                if (open && !restore) restore = acc;
             });
+            if (restore) {
+                openOnlyAccordion(restore);
+            } else {
+                closeOtherAccordions(null);
+                persistAccordions();
+            }
         }
 
         if (searchEmpty) {

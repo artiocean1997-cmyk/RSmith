@@ -14164,7 +14164,8 @@ table.dataTable thead > tr > th.sorting_desc_disabled {
     gap: 4px;
     min-width: 0;
 }
-.crm-customer-company-cell .crm-company-cell {
+.crm-customer-company-cell .crm-company-cell,
+.crm-customer-company-cell .crm-phone-cell {
     color: #64748b;
     font-weight: 600;
     font-size: 12px;
@@ -14182,6 +14183,17 @@ table.dataTable thead > tr > th.sorting_desc_disabled {
 .crm-phone-loc-cell .crm-loc-cell {
     white-space: normal;
     line-height: 1.25;
+}
+.crm-phone-loc-cell .crm-loc-cell {
+    align-items: flex-start;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+.crm-phone-loc-cell .crm-loc-cell i {
+    margin-top: 2px;
+    font-size: 10px;
 }
 .crm-user-cell {
     display: block;

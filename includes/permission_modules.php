@@ -44,6 +44,7 @@ function getPermissionModules()
         // Sales
         'quotation' => permModDef('quotation', 'Quotation', 'fa-file-invoice-dollar', 'Create & manage quotations'),
         'sales_orders' => permModDef('sales_orders', 'Sales Orders', 'fa-cart-shopping', 'Sales orders & production view'),
+        'production' => permModDef('production', 'Production', 'fa-industry', 'Production orders from approved sales orders'),
         'dispatch' => permModDef('dispatch', 'Dispatch', 'fa-truck', 'Dispatch & delivery tracking'),
         'price_list' => permModDef('price_list', 'Price List', 'fa-tags', 'Product pricing lists'),
         'sales_statuses' => permModDef('sales_statuses', 'Sales Status', 'fa-truck-ramp-box', 'Sales status master', ['legacy_masters' => true]),
@@ -157,7 +158,7 @@ function getPermissionMenuGroups()
             'label'   => 'Sales Management',
             'icon'    => 'fa-chart-line',
             'modules' => [
-                'quotation', 'sales_orders', 'dispatch', 'price_list',
+                'quotation', 'sales_orders', 'production', 'dispatch', 'price_list',
                 'sales_statuses', 'terms_conditions', 'transport_by', 'transporter_details',
             ],
         ],

@@ -80,6 +80,17 @@ function apiMobileMasterSimpleList($table, array $input, $orderBy = 'sort_order 
         ? apiNormalizeRecordStatusFilter($input['status'] ?? 'active')
         : 'active';
     $where = [];
+    $isAdm = function_exists('isAdmin') && isAdmin();
+    if (!$isAdm) {
+        $hasAll = function_exists('canAccess') && canAccess('customers', 'all_data');
+        if (!$hasAll) {
+            if (function_exists('teamScopeSql')) {
+                $where[] = teamScopeSql('c.created_by');
+            } else {
+                $where[] = 'c.created_by = ' . (int) ($auth['id'] ?? 0);
+            }
+        }
+    }
     if ($status === 'active') {
         $where[] = "status = 'active'";
     } elseif ($status === 'inactive') {
@@ -168,9 +179,9 @@ function apiMobileMasterSaveByKey($key, array $input)
 function apiMobileMasterDeleteTable($table, array $input)
 {
     require_once __DIR__ . '/master_helper.php';
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'id is required.', null, 422);
+        apiJson(false, 'delete_id is required.', null, 422);
     }
     if (!softDeleteMasterRow($table, $id)) {
         apiJson(false, 'Record not found or already deleted.', null, 404);
@@ -270,41 +281,81 @@ function apiMobileRouteMap()
 
 /* ===== Profile / App ===== */
 
-function apiMobileGetProfile(array $input)
+function apiMobileGetProfile(array $input, $successMessage = 'Get Profile successfully.')
 {
     $auth = apiMobileAuth(true);
     $uid = (int) ($auth['id'] ?? 0);
     $conn = getDBConnection();
     $res = $conn->query(
-        "SELECT u.*, d.name AS department_name, ds.name AS designation_name
+        "SELECT u.*,
+                d.name AS department_name,
+                ds.name AS designation_name,
+                mc.name AS country_name,
+                ms.name AS state_name,
+                mci.name AS city_name,
+                ma.name AS area_name,
+                r.name AS team_role_name
          FROM users u
          LEFT JOIN master_departments d ON d.id = u.department_id
          LEFT JOIN master_designations ds ON ds.id = u.designation_id
+         LEFT JOIN master_countries mc ON mc.id = u.country_id
+         LEFT JOIN master_states ms ON ms.id = u.state_id
+         LEFT JOIN master_cities mci ON mci.id = u.city_id
+         LEFT JOIN master_areas ma ON ma.id = u.area_id
+         LEFT JOIN roles r ON r.id = u.role_id
          WHERE u.id = " . $uid . " LIMIT 1"
     );
     $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
     if (!$row) {
         apiJson(false, 'Profile not found.', null, 404);
     }
-    apiJson(true, 'Profile fetched successfully.', [
-        'id'               => (int) $row['id'],
-        'username'         => (string) ($row['username'] ?? ''),
-        'full_name'        => (string) ($row['full_name'] ?? ''),
-        'employee_code'    => (string) ($row['employee_code'] ?? ''),
-        'email'            => (string) ($row['email'] ?? ''),
-        'phone'            => (string) ($row['phone'] ?? ''),
-        'address'          => (string) ($row['address'] ?? ''),
-        'country_id'       => (int) ($row['country_id'] ?? 0),
-        'state_id'         => (int) ($row['state_id'] ?? 0),
-        'city_id'          => (int) ($row['city_id'] ?? 0),
-        'area_id'          => (int) ($row['area_id'] ?? 0),
-        'department_id'    => (int) ($row['department_id'] ?? 0),
-        'department_name'  => (string) ($row['department_name'] ?? ''),
-        'designation_id'   => (int) ($row['designation_id'] ?? 0),
-        'designation_name' => (string) ($row['designation_name'] ?? ''),
-        'latitude'         => (string) ($row['last_latitude'] ?? ''),
-        'longitude'        => (string) ($row['last_longitude'] ?? ''),
-        'location_address' => (string) ($row['last_location_address'] ?? ''),
+
+    $profileImg = trim((string) ($row['profile_image'] ?? ($row['avatar'] ?? '')));
+    $profileImgUrl = $profileImg !== '' ? app_url(ltrim($profileImg, '/')) : '';
+
+    $punchInTime = '';
+    $today = date('Y-m-d');
+    $attRes = @$conn->query("SELECT punch_in_time FROM attendance WHERE user_id = {$uid} AND attendance_date = '{$today}' LIMIT 1");
+    if ($attRes && ($attRow = $attRes->fetch_assoc())) {
+        $punchInTime = (string) ($attRow['punch_in_time'] ?? '');
+    }
+
+    $statusVal = $row['status'] ?? 'active';
+    $statusStr = is_numeric($statusVal) ? ((int) $statusVal === 1 ? 'active' : 'inactive') : (string) $statusVal;
+
+    apiJson(true, $successMessage, [
+        'id'                                   => (string) ($row['id'] ?? ''),
+        'parent_type_id'                       => (string) ($row['parent_id'] ?? ($row['parent_type_id'] ?? '')),
+        'name'                                 => (string) ($row['full_name'] ?? ''),
+        'email'                                => (string) ($row['email'] ?? ''),
+        'mobile_no'                            => (string) ($row['phone'] ?? ''),
+        'employee_code'                        => (string) ($row['employee_code'] ?? ''),
+        'username'                             => (string) ($row['username'] ?? ''),
+        'profile_image_url'                    => $profileImgUrl,
+        'per_minutes_request_current_location' => (string) ($row['per_minutes_request_current_location'] ?? '5'),
+        'request_current_location_in_meters'   => (string) ($row['request_current_location_in_meters'] ?? '500'),
+        'min_working_start_time'               => (string) ($row['min_working_start_time'] ?? '09:00:00'),
+        'max_working_start_time'               => (string) ($row['max_working_start_time'] ?? '21:00:00'),
+        'working_end_time'                     => (string) ($row['working_end_time'] ?? '19:00:00'),
+        'second_half_time'                     => (string) ($row['second_half_time'] ?? '13:00:00'),
+        'address'                              => (string) ($row['address'] ?? ''),
+        'country_id'                           => (string) ($row['country_id'] ?? ''),
+        'state_id'                             => (string) ($row['state_id'] ?? ''),
+        'city_id'                              => (string) ($row['city_id'] ?? ''),
+        'area_id'                              => (string) ($row['area_id'] ?? ''),
+        'country_name'                         => (string) ($row['country_name'] ?? ''),
+        'state_name'                           => (string) ($row['state_name'] ?? ''),
+        'city_name'                            => (string) ($row['city_name'] ?? ''),
+        'area_name'                            => (string) ($row['area_name'] ?? ''),
+        'birth_date'                           => (string) ($row['birth_date'] ?? ($row['dob'] ?? '')),
+        'designation_id'                       => (string) ($row['designation_id'] ?? ''),
+        'designation_name'                     => (string) ($row['designation_name'] ?? ''),
+        'team_role_id'                         => (string) ($row['role_id'] ?? ''),
+        'team_role_name'                       => (string) ($row['team_role_name'] ?? ''),
+        'app_version'                          => (string) ($row['app_version'] ?? ''),
+        'status'                               => $statusStr,
+        'gemini_api_key'                       => (string) ($row['gemini_api_key'] ?? ''),
+        'punch_in_time'                        => $punchInTime,
     ]);
 }
 
@@ -313,34 +364,49 @@ function apiMobileUpdateProfile(array $input)
     $auth = apiMobileAuth(true);
     $uid = (int) ($auth['id'] ?? 0);
     $conn = getDBConnection();
-    $fullName = trim((string) ($input['full_name'] ?? ''));
+    $fullName = trim((string) ($input['name'] ?? ($input['full_name'] ?? '')));
     $email = trim((string) ($input['email'] ?? ''));
-    $phone = trim((string) ($input['phone'] ?? ''));
+    $phone = trim((string) ($input['mobile_no'] ?? ($input['phone'] ?? '')));
     $address = trim((string) ($input['address'] ?? ''));
     $countryId = (int) ($input['country_id'] ?? 0);
     $stateId = (int) ($input['state_id'] ?? 0);
     $cityId = (int) ($input['city_id'] ?? 0);
     $areaId = (int) ($input['area_id'] ?? 0);
+    $birthDate = trim((string) ($input['birth_date'] ?? ''));
+    $password = (string) ($input['password'] ?? '');
     if ($fullName === '') {
-        apiJson(false, 'full_name is required.', null, 422);
+        apiJson(false, 'name is required.', null, 422);
     }
-    $ok = $conn->query(
-        "UPDATE users SET
-            full_name = '" . $conn->real_escape_string($fullName) . "',
-            email = '" . $conn->real_escape_string($email) . "',
-            phone = '" . $conn->real_escape_string($phone) . "',
-            address = '" . $conn->real_escape_string($address) . "',
-            country_id = " . $countryId . ",
-            state_id = " . $stateId . ",
-            city_id = " . $cityId . ",
-            area_id = " . $areaId . ",
-            updated_by = " . $uid . "
-         WHERE id = " . $uid
-    );
+
+    $sets = [
+        "full_name = '" . $conn->real_escape_string($fullName) . "'",
+        "email = '" . $conn->real_escape_string($email) . "'",
+        "phone = '" . $conn->real_escape_string($phone) . "'",
+        "address = '" . $conn->real_escape_string($address) . "'",
+        "country_id = " . $countryId,
+        "state_id = " . $stateId,
+        "city_id = " . $cityId,
+        "area_id = " . $areaId,
+        "updated_by = " . $uid,
+    ];
+
+    $userCols = function_exists('dbTableColumns') ? dbTableColumns($conn, 'users') : [];
+    if ($birthDate !== '') {
+        if (!in_array('birth_date', $userCols, true)) {
+            @$conn->query("ALTER TABLE users ADD COLUMN birth_date DATE DEFAULT NULL");
+        }
+        $sets[] = "birth_date = '" . $conn->real_escape_string($birthDate) . "'";
+    }
+    if (trim($password) !== '') {
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        $sets[] = "password = '" . $conn->real_escape_string($hash) . "'";
+    }
+
+    $ok = $conn->query("UPDATE users SET " . implode(', ', $sets) . " WHERE id = " . $uid);
     if (!$ok) {
         apiJson(false, 'Failed to update profile.', null, 500);
     }
-    apiMobileGetProfile($input);
+    apiMobileGetProfile($input, 'Update profile successfully.');
 }
 
 function apiMobileAddCurrentLocation(array $input)
@@ -423,7 +489,7 @@ function apiMobileVerifyAppKey(array $input)
 
 function apiMobileLocationList($type, array $input)
 {
-    apiMobileAuth(true);
+    // Public lookup (country → area). Used before login on registration / profile forms.
     require_once __DIR__ . '/master_helper.php';
     ensureMasterTables();
     $map = [
@@ -1051,9 +1117,9 @@ function apiMobileLeaveDelete(array $input)
     apiMobileAuth(true);
     apiMobileRequireWebAccess('leave_applications', 'delete');
     require_once __DIR__ . '/leave_application_helper.php';
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'id is required.', null, 422);
+        apiJson(false, 'delete_id is required.', null, 422);
     }
     if (!softDeleteLeaveApplication($id)) {
         apiJson(false, 'Leave not found or already deleted.', null, 404);
@@ -1227,9 +1293,9 @@ function apiMobileExpenseDelete(array $input)
     apiMobileAuth(true);
     apiMobileRequireWebAccess('expenses', 'delete');
     require_once __DIR__ . '/expense_helper.php';
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'id is required.', null, 422);
+        apiJson(false, 'delete_id is required.', null, 422);
     }
     if (!softDeleteExpense($id)) {
         apiJson(false, 'Expense not found or already deleted.', null, 404);
@@ -1295,59 +1361,191 @@ function apiMobileCustomerList(array $input)
     apiMobileRequireAppOrWeb($auth, 'customers', 'view', 'customers', 'view');
     require_once __DIR__ . '/customer_helper.php';
     ensureCustomerTables();
+
+    if (!isset($input['per_page']) && !isset($input['limit'])) {
+        $input['per_page'] = 10;
+    }
     list($page, $limit, $offset) = apiMobilePageLimit($input);
+
+    $cpRaw = $input['check_permission'] ?? ($_REQUEST['check_permission'] ?? null);
+    $hasCheckPerm = ($cpRaw === true || $cpRaw === 1 || $cpRaw === '1' || strtolower(trim((string) $cpRaw)) === 'true');
+    if (!$hasCheckPerm) {
+        http_response_code(200);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'status'    => true,
+            'message'   => 'Cusotmer list by company.',
+            'data'      => [
+                'total'       => '0',
+                'perPage'     => (string) $limit,
+                'currentPage' => (string) $page,
+                'totalPage'   => '0',
+                'items'       => [],
+            ],
+            'extraData' => ['total_followup' => 0],
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
     $conn = getDBConnection();
-    $search = trim((string) ($input['search'] ?? ''));
+    $search = trim((string) ($input['filter_by_search'] ?? ($input['search'] ?? '')));
     $typeId = (int) ($input['customer_type_id'] ?? 0);
-    $where = ["c.status = 'active'"];
+    $statusFilter = strtolower(trim((string) ($input['filter_by_status'] ?? 'active')));
+    $fromDate = trim((string) ($input['filter_by_from_date'] ?? ''));
+    $toDate = trim((string) ($input['filter_by_to_date'] ?? ''));
+    $countryId = (int) ($input['country_id'] ?? 0);
+    $stateId = (int) ($input['state_id'] ?? 0);
+    $cityId = (int) ($input['city_id'] ?? 0);
+
+    $where = [];
+    $isAdm = function_exists('isAdmin') && isAdmin();
+    if (!$isAdm) {
+        $hasAll = function_exists('canAccess') && canAccess('customers', 'all_data');
+        if (!$hasAll) {
+            if (function_exists('teamScopeSql')) {
+                $where[] = teamScopeSql('c.created_by');
+            } else {
+                $where[] = 'c.created_by = ' . (int) ($auth['id'] ?? 0);
+            }
+        }
+    }
+    if ($statusFilter === 'inactive') {
+        $where[] = "c.status = 'inactive'";
+    } elseif ($statusFilter === 'all') {
+        $where[] = "c.status IN ('active', 'inactive')";
+    } else {
+        $where[] = "c.status = 'active'";
+    }
     if ($typeId > 0) {
         $where[] = 'c.customer_type_id = ' . $typeId;
+    }
+    if ($fromDate !== '') {
+        $where[] = "DATE(c.created_at) >= '" . $conn->real_escape_string($fromDate) . "'";
+    }
+    if ($toDate !== '') {
+        $where[] = "DATE(c.created_at) <= '" . $conn->real_escape_string($toDate) . "'";
+    }
+    if ($countryId > 0) {
+        $where[] = 'c.country_id = ' . $countryId;
+    }
+    if ($stateId > 0) {
+        $where[] = 'c.state_id = ' . $stateId;
+    }
+    if ($cityId > 0) {
+        $where[] = 'c.city_id = ' . $cityId;
     }
     if ($search !== '') {
         $like = apiMobileEscLike($conn, $search);
         $where[] = "(c.customer_name LIKE '{$like}' OR c.company_name LIKE '{$like}' OR c.phone LIKE '{$like}' OR c.email LIKE '{$like}' OR c.customer_code LIKE '{$like}')";
     }
     $whereSql = implode(' AND ', $where);
+
+    $allowedOrder = [
+        'id'                  => 'c.id',
+        'customer_name'       => 'c.customer_name',
+        'contact_person_name' => 'c.contact_person',
+        'mobile_number'       => 'c.phone',
+        'whatsapp_number'     => 'c.whatsapp',
+        'email'               => 'c.email',
+        'gst_number'          => 'c.gstin',
+        'client_code'         => 'c.customer_code',
+        'status'              => 'c.status',
+        'company_name'        => 'c.company_name',
+        'created_at'          => 'c.created_at',
+    ];
+    $orderByKey = trim((string) ($input['order_by'] ?? 'id'));
+    $orderCol = $allowedOrder[$orderByKey] ?? 'c.id';
+    $orderDir = strtoupper(trim((string) ($input['order_by_type'] ?? 'DESC'))) === 'ASC' ? 'ASC' : 'DESC';
+
     $total = 0;
     $tres = $conn->query("SELECT COUNT(*) AS c FROM customers c WHERE {$whereSql}");
     if ($tres && ($t = $tres->fetch_assoc())) {
         $total = (int) $t['c'];
     }
+    $totalPage = $limit > 0 ? (int) ceil($total / $limit) : 1;
+
     $items = [];
     $res = $conn->query(
-        "SELECT c.*, t.name AS customer_type_name
+        "SELECT c.*,
+                t.name AS customer_type_name,
+                mc.name AS country_name,
+                ms.name AS state_name,
+                mci.name AS city_name,
+                ma.name AS area_name
          FROM customers c
          LEFT JOIN master_customer_types t ON t.id = c.customer_type_id
+         LEFT JOIN master_countries mc ON mc.id = c.country_id
+         LEFT JOIN master_states ms ON ms.id = c.state_id
+         LEFT JOIN master_cities mci ON mci.id = c.city_id
+         LEFT JOIN master_areas ma ON ma.id = c.area_id
          WHERE {$whereSql}
-         ORDER BY c.id DESC
+         ORDER BY {$orderCol} {$orderDir}
          LIMIT {$limit} OFFSET {$offset}"
     );
+    $idStr = static function ($v) {
+        $n = (int) ($v ?? 0);
+        return $n > 0 ? (string) $n : '';
+    };
     if ($res) {
         while ($row = $res->fetch_assoc()) {
+            $statusVal = $row['status'] ?? 'active';
+            $statusStr = is_numeric($statusVal) ? ((int) $statusVal === 1 ? 'active' : 'inactive') : (string) $statusVal;
             $items[] = [
-                'id' => (int) $row['id'],
-                'customer_code' => (string) ($row['customer_code'] ?? ''),
-                'customer_name' => (string) ($row['customer_name'] ?? ''),
-                'company_name' => (string) ($row['company_name'] ?? ''),
-                'email' => (string) ($row['email'] ?? ''),
-                'phone' => (string) ($row['phone'] ?? ''),
-                'whatsapp' => (string) ($row['whatsapp'] ?? ''),
-                'gstin' => (string) ($row['gstin'] ?? ''),
-                'customer_type_id' => (int) ($row['customer_type_id'] ?? 0),
-                'customer_type_name' => (string) ($row['customer_type_name'] ?? ''),
-                'price_list_id' => (int) ($row['price_list_id'] ?? 0),
-                'country_id' => (int) ($row['country_id'] ?? 0),
-                'state_id' => (int) ($row['state_id'] ?? 0),
-                'city_id' => (int) ($row['city_id'] ?? 0),
-                'area_id' => (int) ($row['area_id'] ?? 0),
-                'address' => (string) ($row['address'] ?? ''),
+                'id'                  => (string) ($row['id'] ?? ''),
+                'client_code'         => (string) ($row['customer_code'] ?? ''),
+                'company_name'        => (string) ($row['company_name'] ?? ''),
+                'customer_name'       => (string) ($row['customer_name'] ?? ''),
+                'contact_person_name' => (string) ($row['contact_person'] ?? ''),
+                'parent_id'           => $idStr($row['parent_id'] ?? 0),
+                'customer_type_id'    => $idStr($row['customer_type_id'] ?? 0),
+                'customer_type_name'  => (string) ($row['customer_type_name'] ?? ''),
+                'mobile_number'       => (string) ($row['phone'] ?? ''),
+                'whatsapp_number'     => (string) ($row['whatsapp'] ?? ''),
+                'price_list_id'       => $idStr($row['price_list_id'] ?? 0),
+                'gst_number'          => (string) ($row['gstin'] ?? ''),
+                'country_id'          => $idStr($row['country_id'] ?? 0),
+                'country_name'        => (string) ($row['country_name'] ?? ''),
+                'state_id'            => $idStr($row['state_id'] ?? 0),
+                'state_name'          => (string) ($row['state_name'] ?? ''),
+                'city_id'             => $idStr($row['city_id'] ?? 0),
+                'city_name'           => (string) ($row['city_name'] ?? ''),
+                'area_id'             => $idStr($row['area_id'] ?? 0),
+                'area_name'           => (string) ($row['area_name'] ?? ''),
+                'address'             => (string) ($row['address'] ?? ''),
+                'pincode'             => (string) ($row['pincode'] ?? ''),
+                'longitude'           => (string) ($row['longitude'] ?? ''),
+                'latitude'            => (string) ($row['latitude'] ?? ''),
+                'shipping_address'    => (string) ($row['shipping_address'] ?? ''),
+                'billing_address'     => (string) ($row['billing_address'] ?? ''),
+                'email'               => (string) ($row['email'] ?? ''),
+                'birth_date'          => (string) ($row['birth_date'] ?? ''),
+                'status'              => $statusStr,
+                'platform'            => (string) ($row['platform'] ?? ''),
+                'created_by'          => $idStr($row['created_by'] ?? 0),
+                'created_at'          => (string) ($row['created_at'] ?? ''),
+                'updated_by'          => $idStr($row['updated_by'] ?? 0),
+                'updated_at'          => (string) ($row['updated_at'] ?? ''),
             ];
         }
     }
-    apiJson(true, 'Customer list fetched successfully.', [
-        'items' => $items,
-        'pagination' => apiMobilePaginationPayload($total, $page, $limit),
-    ]);
+
+    http_response_code(200);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode([
+        'status'    => true,
+        'message'   => 'Cusotmer list by company.',
+        'data'      => [
+            'total'       => (string) $total,
+            'perPage'     => (string) $limit,
+            'currentPage' => (string) $page,
+            'totalPage'   => (string) $totalPage,
+            'items'       => $items,
+        ],
+        'extraData' => [
+            'total_followup' => 0,
+        ],
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
 }
 
 function apiMobileCustomerTypeList(array $input)
@@ -1358,23 +1556,171 @@ function apiMobileCustomerTypeList(array $input)
     $opts = getCustomerTypeOptions();
     $items = [];
     foreach ($opts as $id => $name) {
-        $items[] = ['id' => (int) $id, 'name' => (string) $name];
+        $items[] = [
+            'id'     => (string) $id,
+            'name'   => (string) $name,
+            'status' => 'active',
+        ];
     }
-    apiJson(true, 'Customer type list fetched successfully.', $items);
+    apiJson(true, 'Cusotmer Type list by company.', $items);
 }
 
 function apiMobileCustomerAddEdit(array $input)
 {
     $auth = apiMobileAuth(true);
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['edit_id'] ?? ($input['id'] ?? 0));
     apiMobileRequireAppOrWeb($auth, 'customers', $id > 0 ? 'update' : 'add', 'customers', $id > 0 ? 'edit' : 'add');
     require_once __DIR__ . '/customer_helper.php';
-    $result = saveCustomer($input, $id, (int) ($auth['id'] ?? 0));
+    ensureCustomerTables();
+
+    $isPartially = strtolower(trim((string) ($input['is_partially'] ?? 'no')));
+    $customerName = trim((string) ($input['customer_name'] ?? ''));
+    $customerTypeId = (int) ($input['customer_type_id'] ?? 0);
+    $contactPerson = trim((string) ($input['contact_person_name'] ?? ($input['contact_person'] ?? '')));
+    $mobileNumber = trim((string) ($input['mobile_number'] ?? ($input['phone'] ?? '')));
+
+    if ($customerName === '') {
+        apiJson(false, 'customer_name is required.', null, 422);
+    }
+    if ($customerTypeId <= 0) {
+        apiJson(false, 'customer_type_id is required.', null, 422);
+    }
+    if ($contactPerson === '') {
+        apiJson(false, 'contact_person_name is required.', null, 422);
+    }
+    if ($mobileNumber === '') {
+        apiJson(false, 'mobile_number is required.', null, 422);
+    }
+
+    $countryId = (int) ($input['country_id'] ?? 0);
+    $stateId = (int) ($input['state_id'] ?? 0);
+    $cityId = (int) ($input['city_id'] ?? 0);
+    $areaId = (int) ($input['area_id'] ?? 0);
+    $address = trim((string) ($input['address'] ?? ''));
+
+    if ($isPartially === 'yes') {
+        if ($countryId <= 0) { apiJson(false, 'country_id is required.', null, 422); }
+        if ($stateId <= 0)   { apiJson(false, 'state_id is required.', null, 422); }
+        if ($cityId <= 0)    { apiJson(false, 'city_id is required.', null, 422); }
+        if ($areaId <= 0)    { apiJson(false, 'area_id is required.', null, 422); }
+        if ($address === '') { apiJson(false, 'address is required.', null, 422); }
+    }
+
+    $mapped = [
+        'inquiry_id'       => (int) ($input['inquiry_id'] ?? 0),
+        'customer_name'    => $customerName,
+        'customer_type_id' => $customerTypeId,
+        'contact_person'   => $contactPerson,
+        'company_name'     => trim((string) ($input['company_name'] ?? '')),
+        'phone'            => $mobileNumber,
+        'gstin'            => trim((string) ($input['gst_number'] ?? ($input['gstin'] ?? ''))),
+        'whatsapp'         => trim((string) ($input['whatsapp_number'] ?? ($input['whatsapp'] ?? ''))),
+        'country_id'       => $countryId,
+        'state_id'         => $stateId,
+        'city_id'          => $cityId,
+        'area_id'          => $areaId,
+        'address'          => $address,
+        'price_list_id'    => (int) ($input['price_list_id'] ?? 0),
+        'shipping_address' => trim((string) ($input['shipping_address'] ?? '')),
+        'billing_address'  => trim((string) ($input['billing_address'] ?? '')),
+        'email'            => trim((string) ($input['email'] ?? '')),
+        'remarks'          => trim((string) ($input['remark'] ?? ($input['remarks'] ?? ''))),
+    ];
+
+    $uid = (int) ($auth['id'] ?? 0);
+    $result = saveCustomer($mapped, $id, $uid);
     if (empty($result['ok'])) {
         apiJson(false, (string) ($result['error'] ?? 'Save failed.'), null, 400);
     }
-    apiJson(true, $id > 0 ? 'Customer updated successfully.' : 'Customer added successfully.', [
-        'id' => (int) ($result['id'] ?? 0),
+    $savedId = (int) ($result['id'] ?? 0);
+
+    $conn = getDBConnection();
+    $custCols = function_exists('dbTableColumns') ? dbTableColumns($conn, 'customers') : [];
+    $extraCols = [
+        'birth_date' => 'VARCHAR(20) DEFAULT NULL',
+        'latitude'   => 'VARCHAR(50) DEFAULT NULL',
+        'longitude'  => 'VARCHAR(50) DEFAULT NULL',
+        'pincode'    => 'VARCHAR(20) DEFAULT NULL',
+        'platform'   => 'VARCHAR(50) DEFAULT NULL',
+    ];
+    foreach ($extraCols as $col => $def) {
+        if (!in_array($col, $custCols, true)) {
+            @$conn->query("ALTER TABLE customers ADD COLUMN {$col} {$def}");
+        }
+    }
+
+    $birthDate = trim((string) ($input['birth_date'] ?? ''));
+    $latitude  = trim((string) ($input['latitude'] ?? ''));
+    $longitude = trim((string) ($input['longitude'] ?? ''));
+    $pincode   = trim((string) ($input['pincode'] ?? ''));
+    $platform  = trim((string) ($input['platform'] ?? ''));
+    @$conn->query(
+        "UPDATE customers SET
+            birth_date = '" . $conn->real_escape_string($birthDate) . "',
+            latitude = '" . $conn->real_escape_string($latitude) . "',
+            longitude = '" . $conn->real_escape_string($longitude) . "',
+            pincode = '" . $conn->real_escape_string($pincode) . "',
+            platform = '" . $conn->real_escape_string($platform) . "'
+         WHERE id = " . $savedId
+    );
+
+    $res = $conn->query(
+        "SELECT c.*,
+                t.name AS customer_type_name,
+                mc.name AS country_name,
+                ms.name AS state_name,
+                mci.name AS city_name,
+                ma.name AS area_name
+         FROM customers c
+         LEFT JOIN master_customer_types t ON t.id = c.customer_type_id
+         LEFT JOIN master_countries mc ON mc.id = c.country_id
+         LEFT JOIN master_states ms ON ms.id = c.state_id
+         LEFT JOIN master_cities mci ON mci.id = c.city_id
+         LEFT JOIN master_areas ma ON ma.id = c.area_id
+         WHERE c.id = {$savedId} LIMIT 1"
+    );
+    $row = ($res && ($r = $res->fetch_assoc())) ? $r : [];
+    $idStr = static function ($v) {
+        $n = (int) ($v ?? 0);
+        return $n > 0 ? (string) $n : '';
+    };
+    $statusVal = $row['status'] ?? '';
+    $statusStr = is_numeric($statusVal) ? ((int) $statusVal === 1 ? 'active' : 'inactive') : (string) $statusVal;
+
+    apiJson(true, $id > 0 ? 'Update customer by company.' : 'Add customer by company.', [
+        'id'                  => (string) ($row['id'] ?? $savedId),
+        'client_code'         => (string) ($row['customer_code'] ?? ''),
+        'company_name'        => (string) ($row['company_name'] ?? ''),
+        'customer_name'       => (string) ($row['customer_name'] ?? ''),
+        'contact_person_name' => (string) ($row['contact_person'] ?? ''),
+        'customer_type_id'    => $idStr($row['customer_type_id'] ?? 0),
+        'customer_type_name'  => (string) ($row['customer_type_name'] ?? ''),
+        'mobile_number'       => (string) ($row['phone'] ?? ''),
+        'whatsapp_number'     => (string) ($row['whatsapp'] ?? ''),
+        'price_list_id'       => $idStr($row['price_list_id'] ?? 0),
+        'gst_number'          => (string) ($row['gstin'] ?? ''),
+        'country_id'          => $idStr($row['country_id'] ?? 0),
+        'country_name'        => (string) ($row['country_name'] ?? ''),
+        'state_id'            => $idStr($row['state_id'] ?? 0),
+        'state_name'          => (string) ($row['state_name'] ?? ''),
+        'city_id'             => $idStr($row['city_id'] ?? 0),
+        'city_name'           => (string) ($row['city_name'] ?? ''),
+        'area_id'             => $idStr($row['area_id'] ?? 0),
+        'area_name'           => (string) ($row['area_name'] ?? ''),
+        'address'             => (string) ($row['address'] ?? ''),
+        'pincode'             => (string) ($row['pincode'] ?? ''),
+        'longitude'           => (string) ($row['longitude'] ?? ''),
+        'latitude'            => (string) ($row['latitude'] ?? ''),
+        'shipping_address'    => (string) ($row['shipping_address'] ?? ''),
+        'billing_address'     => (string) ($row['billing_address'] ?? ''),
+        'email'               => (string) ($row['email'] ?? ''),
+        'birth_date'          => (string) ($row['birth_date'] ?? ''),
+        'status'              => $statusStr,
+        'platform'            => (string) ($row['platform'] ?? ''),
+        'created_by'          => $idStr($row['created_by'] ?? 0),
+        'created_at'          => (string) ($row['created_at'] ?? ''),
+        'updated_by'          => $idStr($row['updated_by'] ?? 0),
+        'updated_at'          => (string) ($row['updated_at'] ?? ''),
     ]);
 }
 
@@ -1383,14 +1729,59 @@ function apiMobileCustomerDelete(array $input)
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'customers', 'delete', 'customers', 'delete');
     require_once __DIR__ . '/customer_helper.php';
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'id is required.', null, 422);
+        apiJson(false, 'delete_id is required.', null, 422);
     }
     if (!softDeleteCustomer($id)) {
         apiJson(false, 'Customer not found or already deleted.', null, 404);
     }
-    apiJson(true, 'Customer deleted successfully.');
+    $conn = getDBConnection();
+    $res = $conn->query("SELECT * FROM customers WHERE id = {$id} LIMIT 1");
+    $row = ($res && ($r = $res->fetch_assoc())) ? $r : [];
+    $strOrNull = static function ($v) {
+        return ($v === null || $v === '') ? null : (string) $v;
+    };
+    $idStrOrNull = static function ($v) {
+        $n = (int) ($v ?? 0);
+        return $n > 0 ? (string) $n : null;
+    };
+    $uid = (int) ($auth['id'] ?? 0);
+    apiJson(true, 'Your Customer Delete Successfully.', [
+        'id'                  => (int) ($row['id'] ?? $id),
+        'price_list_id'       => $idStrOrNull($row['price_list_id'] ?? 0),
+        'gst_number'          => $strOrNull($row['gstin'] ?? null),
+        'customer_name'       => $strOrNull($row['customer_name'] ?? null),
+        'customer_type_id'    => $idStrOrNull($row['customer_type_id'] ?? 0),
+        'contact_person_name' => $strOrNull($row['contact_person'] ?? null),
+        'mobile_number'       => $strOrNull($row['phone'] ?? null),
+        'whatsapp_number'     => $strOrNull($row['whatsapp'] ?? null),
+        'client_code'         => $strOrNull($row['customer_code'] ?? null),
+        'country_id'          => $idStrOrNull($row['country_id'] ?? 0),
+        'state_id'            => $idStrOrNull($row['state_id'] ?? 0),
+        'city_id'             => $idStrOrNull($row['city_id'] ?? 0),
+        'area_id'             => $idStrOrNull($row['area_id'] ?? 0),
+        'pincode'             => $strOrNull($row['pincode'] ?? null),
+        'address'             => $strOrNull($row['address'] ?? null),
+        'longitude'           => $strOrNull($row['longitude'] ?? null),
+        'latitude'            => $strOrNull($row['latitude'] ?? null),
+        'shipping_address'    => $strOrNull($row['shipping_address'] ?? null),
+        'billing_address'     => $strOrNull($row['billing_address'] ?? null),
+        'email'               => $strOrNull($row['email'] ?? null),
+        'birth_date'          => $strOrNull($row['birth_date'] ?? null),
+        'status'              => (string) ($row['status'] ?? 'inactive'),
+        'session_id'          => null,
+        'platform'            => $strOrNull($row['platform'] ?? null),
+        'created_type'        => 'Team',
+        'created_by'          => $idStrOrNull($row['created_by'] ?? 0),
+        'updated_type'        => null,
+        'updated_by'          => $idStrOrNull($row['updated_by'] ?? 0),
+        'deleted_type'        => 'Team',
+        'deleted_by'          => $uid,
+        'created_at'          => $strOrNull($row['created_at'] ?? null),
+        'updated_at'          => $strOrNull($row['updated_at'] ?? null),
+        'deleted_at'          => $strOrNull($row['deleted_at'] ?? null),
+    ]);
 }
 
 function apiMobileFollowupReasonList(array $input)
@@ -1458,6 +1849,17 @@ function apiMobileFollowUpList(array $input)
 {
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'follow_ups', 'view', 'inquiry', 'view');
+
+    $cpRaw = $input['check_permission'] ?? ($_REQUEST['check_permission'] ?? null);
+    $hasCheckPerm = ($cpRaw === true || $cpRaw === 1 || $cpRaw === '1' || strtolower(trim((string) $cpRaw)) === 'true');
+    if (!$hasCheckPerm) {
+        apiJson(true, 'Follow-up list fetched.', [
+            'items' => [],
+            'total' => 0,
+            'page'  => 1,
+            'limit' => 10,
+        ]);
+    }
     require_once __DIR__ . '/followup_helper.php';
     require_once __DIR__ . '/inquiry_helper.php';
     require_once __DIR__ . '/master_helper.php';
@@ -2337,9 +2739,9 @@ function apiMobileVisitEnd(array $input)
     apiMobileRequireWebAccess('visits', 'edit');
     require_once __DIR__ . '/visit_helper.php';
     ensureVisitTables();
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'id is required.', null, 422);
+        apiJson(false, 'delete_id is required.', null, 422);
     }
     $row = getVisitRow($id);
     if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
@@ -2378,9 +2780,9 @@ function apiMobileVisitDelete(array $input)
     apiMobileAuth(true);
     apiMobileRequireWebAccess('visits', 'delete');
     require_once __DIR__ . '/visit_helper.php';
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'id is required.', null, 422);
+        apiJson(false, 'delete_id is required.', null, 422);
     }
     if (!softDeleteVisit($id)) {
         apiJson(false, 'Visit not found or already deleted.', null, 404);
@@ -2684,9 +3086,9 @@ function apiMobileGetTermsInfo(array $input)
 {
     apiMobileAuth(true);
     require_once __DIR__ . '/master_helper.php';
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'id is required.', null, 422);
+        apiJson(false, 'delete_id is required.', null, 422);
     }
     $conn = getDBConnection();
     $table = resolveMasterTableName('terms_conditions');
@@ -2790,9 +3192,9 @@ function apiMobileQuotationDelete(array $input)
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'quotation', 'delete', 'quotation', 'delete');
     require_once __DIR__ . '/quotation_helper.php';
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'id is required.', null, 422);
+        apiJson(false, 'delete_id is required.', null, 422);
     }
     if (!softDeleteQuotation($id)) {
         apiJson(false, 'Quotation not found or already deleted.', null, 404);
@@ -2805,9 +3207,9 @@ function apiMobileQuotationApprove(array $input)
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'quotation', 'update', 'quotation', 'edit');
     require_once __DIR__ . '/quotation_helper.php';
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'id is required.', null, 422);
+        apiJson(false, 'delete_id is required.', null, 422);
     }
     $row = getQuotationRow($id);
     if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
@@ -2920,9 +3322,9 @@ function apiMobileSalesOrderDelete(array $input)
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'sales_orders', 'delete', 'sales_orders', 'delete');
     require_once __DIR__ . '/sales_order_helper.php';
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'id is required.', null, 422);
+        apiJson(false, 'delete_id is required.', null, 422);
     }
     if (!softDeleteSalesOrder($id)) {
         apiJson(false, 'Sales order not found or already deleted.', null, 404);
@@ -2935,9 +3337,9 @@ function apiMobileSalesOrderApprove(array $input)
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'sales_orders', 'update', 'sales_orders', 'edit');
     require_once __DIR__ . '/sales_order_helper.php';
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'id is required.', null, 422);
+        apiJson(false, 'delete_id is required.', null, 422);
     }
     $status = strtolower(trim((string) ($input['status'] ?? 'approve')));
     if (in_array($status, ['approve', 'approved'], true) && function_exists('approveSalesOrder')) {
@@ -2970,9 +3372,9 @@ function apiMobileSalesOrderPdf(array $input)
 {
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'sales_orders', 'view', 'sales_orders', 'view');
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'id is required.', null, 422);
+        apiJson(false, 'delete_id is required.', null, 422);
     }
     require_once __DIR__ . '/sales_order_helper.php';
     $row = getSalesOrderRow($id);

@@ -170,6 +170,23 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
         @$conn->query("ALTER TABLE customers ADD COLUMN bank_address VARCHAR(255) DEFAULT NULL");
     }
 
+    // Unique mobile_number (phone) & company_name check
+    $idInt = (int) $id;
+    if ($phone !== '') {
+        $phEsc = $conn->real_escape_string($phone);
+        $dupPh = $conn->query("SELECT id FROM customers WHERE phone = '{$phEsc}' AND id != {$idInt} AND status != 'deleted' LIMIT 1");
+        if ($dupPh && $dupPh->num_rows > 0) {
+            return ['ok' => false, 'error' => 'Mobile number already exists.', 'id' => 0];
+        }
+    }
+    if ($companyName !== '') {
+        $coEsc = $conn->real_escape_string($companyName);
+        $dupCo = $conn->query("SELECT id FROM customers WHERE LOWER(TRIM(company_name)) = LOWER('{$coEsc}') AND id != {$idInt} AND status != 'deleted' LIMIT 1");
+        if ($dupCo && $dupCo->num_rows > 0) {
+            return ['ok' => false, 'error' => 'Company name already exists.', 'id' => 0];
+        }
+    }
+
     // Required (except customer_code, price_list, billing/shipping address, remarks)
     if ($customerTypeId <= 0) {
         return ['ok' => false, 'error' => 'Customer Type is required.', 'id' => $id];
@@ -349,8 +366,6 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
         . $sq($accountNo) . ','
         . $sq($ifscCode) . ','
         . $sq($bankAddress) . ','
-        . $sq($shippingAddress) . ','
-        . $sq($remarks) . ','
         . (int) $inquiryId . ','
         . (int) $createdBy . ','
         . (int) $createdBy . ", 'active')";

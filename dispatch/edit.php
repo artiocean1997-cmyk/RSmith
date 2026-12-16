@@ -39,6 +39,17 @@ if (!empty($_SESSION['dispatch_stock_short']) && is_array($_SESSION['dispatch_st
     unset($_SESSION['dispatch_stock_short']);
 }
 
+$formFlash = [];
+if (!empty($_SESSION['dispatch_form_flash']) && is_array($_SESSION['dispatch_form_flash'])) {
+    $formFlash = $_SESSION['dispatch_form_flash'];
+    unset($_SESSION['dispatch_form_flash']);
+}
+foreach ($formFlash as $k => $v) {
+    if (!is_array($v)) {
+        $row[$k] = $v;
+    }
+}
+
 $soId = (int) ($row['sales_order_id'] ?? 0);
 $warehouseId = (int) ($row['warehouse_id'] ?? 0);
 $existingItems = getDispatchItems($id);
@@ -82,5 +93,5 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 </main>
 <?php
-$extraJs = ['assets/js/dispatch_form.js'];
+$extraJs = ['assets/js/transport_cascade.js', 'assets/js/dispatch_form.js'];
 require_once __DIR__ . '/../includes/footer.php';

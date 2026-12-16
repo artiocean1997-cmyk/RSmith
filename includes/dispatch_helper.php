@@ -150,9 +150,10 @@ function getDispatchSalesOrderOptions()
     }
     $out = [];
     $approveId = getApproveSalesStatusId();
+    $inProductionId = function_exists('getInProductionSalesStatusId') ? getInProductionSalesStatusId() : 0;
     $partialId = getPartialDispatchSalesStatusId();
     $fullId = getFullDispatchedSalesStatusId();
-    $statusIds = array_values(array_filter([$approveId, $partialId, $fullId]));
+    $statusIds = array_values(array_filter([$approveId, $inProductionId, $partialId, $fullId]));
     $statusSql = $statusIds !== []
         ? (' AND sales_status_id IN (' . implode(',', array_map('intval', $statusIds)) . ')')
         : '';
@@ -426,6 +427,14 @@ function saveDispatch(array $data, $id = 0, $userId = 0)
     if ($warehouseId <= 0) {
         return ['ok' => false, 'error' => 'Please select a Warehouse.', 'id' => $id, 'need_stock' => false];
     }
+    $lrNo = trim((string) ($data['lr_no'] ?? ''));
+    $transportNumber = trim((string) ($data['transport_number'] ?? ''));
+    if ($lrNo === '') {
+        return ['ok' => false, 'error' => 'LR No is required.', 'id' => $id];
+    }
+    if ($transportNumber === '') {
+        return ['ok' => false, 'error' => 'Transport Number is required.', 'id' => $id];
+    }
     $so = getSalesOrderRow($soId);
     if (!$so || !dbIsStatusActive($so['status'] ?? 0)) {
         return ['ok' => false, 'error' => 'Sales Order not found.', 'id' => $id];
@@ -433,9 +442,11 @@ function saveDispatch(array $data, $id = 0, $userId = 0)
     // New dispatch only from Approve (or already partial)
     if ($id <= 0) {
         $stId = (int) ($so['sales_status_id'] ?? 0);
-        $okStatus = isSalesOrderApproveStatus($stId)
-            || $stId === getPartialDispatchSalesStatusId()
-            || $stId === getFullDispatchedSalesStatusId();
+        $okStatus = function_exists('salesOrderAllowsDispatch')
+            ? salesOrderAllowsDispatch($stId)
+            : (isSalesOrderApproveStatus($stId)
+                || $stId === getPartialDispatchSalesStatusId()
+                || $stId === getFullDispatchedSalesStatusId());
         if (!$okStatus) {
             return ['ok' => false, 'error' => 'Sales Order must be Approve before Create Dispatch.', 'id' => $id];
         }
@@ -521,7 +532,6 @@ function saveDispatch(array $data, $id = 0, $userId = 0)
     $transportBy = trim((string) ($data['transport_by'] ?? ''));
     $transporterDetail = trim((string) ($data['transporter_detail'] ?? ''));
     $vehicleNo = trim((string) ($data['vehicle_no'] ?? ''));
-    $lrNo = trim((string) ($data['lr_no'] ?? ''));
     $remarks = trim((string) ($data['remarks'] ?? ''));
     if ($id <= 0 && (isDispatchNoAuto() || $no === '')) {
         $no = generateDispatchNo($conn);
@@ -549,6 +559,7 @@ function saveDispatch(array $data, $id = 0, $userId = 0)
             "transporter_detail = '" . $conn->real_escape_string($transporterDetail) . "'",
             "vehicle_no = '" . $conn->real_escape_string($vehicleNo) . "'",
             "lr_no = '" . $conn->real_escape_string($lrNo) . "'",
+            "transport_number = '" . $conn->real_escape_string($transportNumber) . "'",
             "remarks = '" . $conn->real_escape_string($remarks) . "'",
             'updated_by = ' . $userId,
         ];
@@ -564,7 +575,7 @@ function saveDispatch(array $data, $id = 0, $userId = 0)
             $ok = $conn->query(
                 "INSERT INTO dispatch
                  (dispatch_no, dispatch_date, expected_dispatch_date, sales_order_id, warehouse_id, customer_id, customer_name,
-                  transport_by, transporter_detail, vehicle_no, lr_no, remarks, status, created_by, updated_by)
+                  transport_by, transporter_detail, vehicle_no, lr_no, transport_number, remarks, status, created_by, updated_by)
                  VALUES (
                     '" . $conn->real_escape_string($no) . "',
                     '" . $conn->real_escape_string($date) . "',
@@ -574,6 +585,7 @@ function saveDispatch(array $data, $id = 0, $userId = 0)
                     '" . $conn->real_escape_string($transporterDetail) . "',
                     '" . $conn->real_escape_string($vehicleNo) . "',
                     '" . $conn->real_escape_string($lrNo) . "',
+                    '" . $conn->real_escape_string($transportNumber) . "',
                     '" . $conn->real_escape_string($remarks) . "',
                     'active', " . $userId . ", " . $userId . "
                  )"
@@ -582,7 +594,7 @@ function saveDispatch(array $data, $id = 0, $userId = 0)
             $ok = $conn->query(
                 "INSERT INTO dispatch
                  (dispatch_no, dispatch_date, sales_order_id, customer_id, customer_name,
-                  transport_by, transporter_detail, vehicle_no, lr_no, remarks, status, created_by, updated_by)
+                  transport_by, transporter_detail, vehicle_no, lr_no, transport_number, remarks, status, created_by, updated_by)
                  VALUES (
                     '" . $conn->real_escape_string($no) . "',
                     '" . $conn->real_escape_string($date) . "',
@@ -591,6 +603,7 @@ function saveDispatch(array $data, $id = 0, $userId = 0)
                     '" . $conn->real_escape_string($transporterDetail) . "',
                     '" . $conn->real_escape_string($vehicleNo) . "',
                     '" . $conn->real_escape_string($lrNo) . "',
+                    '" . $conn->real_escape_string($transportNumber) . "',
                     '" . $conn->real_escape_string($remarks) . "',
                     'active', " . $userId . ", " . $userId . "
                  )"

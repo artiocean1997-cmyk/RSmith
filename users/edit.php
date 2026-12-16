@@ -155,6 +155,11 @@ require_once __DIR__ . '/../includes/header.php';
                            placeholder="Mobile / phone">
                 </div>
                 <div class="form-group">
+                    <label for="birth_date">Birth Date</label>
+                    <input type="date" name="birth_date" id="birth_date" class="form-control"
+                           value="<?php echo htmlspecialchars($val('birth_date')); ?>">
+                </div>
+                <div class="form-group">
                     <label for="password">Password <?php echo $id > 0 ? '' : '<span class="req">*</span>'; ?></label>
                     <?php
                     $pwdShow = '';

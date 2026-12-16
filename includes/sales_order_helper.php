@@ -140,6 +140,11 @@ function getApproveSalesStatusId()
     return getSalesStatusIdByName('Approve');
 }
 
+function getInProductionSalesStatusId()
+{
+    return getSalesStatusIdByName('In Production');
+}
+
 function getPartialDispatchSalesStatusId()
 {
     return getSalesStatusIdByName('Partial Dispatch');
@@ -173,6 +178,49 @@ function isSalesOrderApproveStatus($statusId)
 {
     $id = getApproveSalesStatusId();
     return $id > 0 && (int) $statusId === $id;
+}
+
+function isSalesOrderInProductionStatus($statusId)
+{
+    $id = getInProductionSalesStatusId();
+    return $id > 0 && (int) $statusId === $id;
+}
+
+/** Approve, In Production, or an existing dispatch status can still be dispatched. */
+function salesOrderAllowsDispatch($statusId)
+{
+    $statusId = (int) $statusId;
+    if (isSalesOrderApproveStatus($statusId) || isSalesOrderInProductionStatus($statusId)) {
+        return true;
+    }
+    $partial = getPartialDispatchSalesStatusId();
+    $full = getFullDispatchedSalesStatusId();
+    return ($partial > 0 && $statusId === $partial) || ($full > 0 && $statusId === $full);
+}
+
+/**
+ * Approve → In Production once a production order is created.
+ */
+function markSalesOrderInProduction($salesOrderId)
+{
+    $salesOrderId = (int) $salesOrderId;
+    if ($salesOrderId <= 0) {
+        return false;
+    }
+    $row = getSalesOrderRow($salesOrderId);
+    if (!$row || !isSalesOrderApproveStatus((int) ($row['sales_status_id'] ?? 0))) {
+        return false;
+    }
+    $statusId = getInProductionSalesStatusId();
+    if ($statusId <= 0) {
+        return false;
+    }
+    $conn = getDBConnection();
+    $uid = function_exists('auditUserId') ? (int) auditUserId() : 0;
+    return (bool) $conn->query(
+        'UPDATE sales_orders SET sales_status_id = ' . (int) $statusId
+        . ', updated_by = ' . $uid . ' WHERE id = ' . $salesOrderId
+    );
 }
 
 /**
@@ -978,8 +1026,8 @@ function salesOrderAjaxListJson()
             $salesStatusId = (int) ($row['sales_status_id'] ?? 0);
             $isPending = isSalesOrderPendingStatus($salesStatusId);
             $isApproved = isSalesOrderApproveStatus($salesStatusId);
+            $isInProduction = isSalesOrderInProductionStatus($salesStatusId);
             $isPartialDispatch = $salesStatusId > 0 && $salesStatusId === getPartialDispatchSalesStatusId();
-            $canDispatchAdd = !$isProductionView && function_exists('canAccess') && canAccess('dispatch', 'add');
 
             // Production role: view + print only (no customer/price on those pages)
             if (!$isProductionView && $isActive && $canEdit) {
@@ -1004,10 +1052,22 @@ function salesOrderAjaxListJson()
                 $menuItems .= '<a href="' . htmlspecialchars($approveUrl) . '" class="crm-action-item btn-so-approve" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
                     . '<i class="fa-solid fa-circle-check"></i><span>Change to Approve</span></a>';
             }
-            if ($isActive && $canDispatchAdd && ($isApproved || $isPartialDispatch)) {
-                $dispatchUrl = app_url('dispatch/add.php?sales_order_id=' . $id);
-                $menuItems .= '<a href="' . htmlspecialchars($dispatchUrl) . '" class="crm-action-item is-dispatch" role="menuitem">'
-                    . '<i class="fa-solid fa-truck"></i><span>Create Dispatch</span></a>';
+            if (!function_exists('canCreateProductionFromSalesOrder')) {
+                require_once __DIR__ . '/production_helper.php';
+            }
+            if (!$isProductionView && $isActive && ($isApproved || $isInProduction || $isPartialDispatch)
+                && canCreateProductionFromSalesOrder($row)) {
+                $prodMap = productionIdBySalesOrderMap();
+                $prodId = (int) ($prodMap[$id] ?? 0);
+                if ($prodId > 0) {
+                    $prodUrl = app_url('production/view.php?id=' . $prodId);
+                    $menuItems .= '<a href="' . htmlspecialchars($prodUrl) . '" class="crm-action-item" role="menuitem">'
+                        . '<i class="fa-solid fa-industry"></i><span>View Production</span></a>';
+                } else {
+                    $prodUrl = app_url('production/add.php?sales_order_id=' . $id);
+                    $menuItems .= '<a href="' . htmlspecialchars($prodUrl) . '" class="crm-action-item" role="menuitem">'
+                        . '<i class="fa-solid fa-industry"></i><span>Create Production</span></a>';
+                }
             }
             if ($menuItems === '') {
                 $actions = '<span class="crm-cell-empty">—</span>';
@@ -1026,14 +1086,23 @@ function salesOrderAjaxListJson()
                     . '<span class="code-badge">' . htmlspecialchars($inqNo) . '</span></a>'
                 : '<span class="crm-cell-empty">—</span>';
             $statusCell = salesStatusBadge((int) ($row['sales_status_id'] ?? 0));
-            if (!function_exists('crmRecordStatusToggleHtml')) {
-                require_once __DIR__ . '/record_status_helper.php';
+            $custName = trim((string) ($row['customer_name'] ?? ''));
+            $companyName = trim((string) ($row['company_name'] ?? ''));
+            $phoneText = trim((string) ($row['phone'] ?? ''));
+            $custParts = [];
+            if ($custName !== '') {
+                $custParts[] = '<span class="crm-name-cell">' . htmlspecialchars($custName) . '</span>';
             }
-            $recordStatusCell = crmRecordStatusToggleHtml($id, $isActive, [
-                'can_toggle' => $canDelete,
-                'activate_url' => app_url('sales_orders/restore.php?id=' . $id),
-                'deactivate_url' => app_url('sales_orders/delete.php?id=' . $id),
-            ]);
+            if ($companyName !== '') {
+                $custParts[] = '<span class="crm-company-cell">' . htmlspecialchars($companyName) . '</span>';
+            }
+            if ($phoneText !== '') {
+                $custParts[] = '<span class="crm-phone-cell"><i class="fa-solid fa-phone"></i>'
+                    . htmlspecialchars($phoneText) . '</span>';
+            }
+            $customerCell = $custParts === []
+                ? '<span class="crm-cell-empty">—</span>'
+                : '<div class="crm-customer-company-cell">' . implode(' ', $custParts) . '</div>';
 
             if ($isProductionView) {
                 $data[] = [
@@ -1043,7 +1112,6 @@ function salesOrderAjaxListJson()
                     $inqCell,
                     $statusCell,
                     '<span class="crm-badge">' . (int) ($row['item_count'] ?? 0) . '</span>',
-                    $recordStatusCell,
                     $actions,
                 ];
             } else {
@@ -1053,13 +1121,9 @@ function salesOrderAjaxListJson()
                     htmlspecialchars($qDateDisp),
                     $inqCell,
                     $statusCell,
-                    '<span class="crm-name-cell">' . htmlspecialchars((string) ($row['customer_name'] ?? '')) . '</span>',
-                    htmlspecialchars((string) (($row['company_name'] ?? '') !== '' ? $row['company_name'] : '—')),
-                    htmlspecialchars((string) (($row['phone'] ?? '') !== '' ? $row['phone'] : '—')),
+                    $customerCell,
                     '<span class="crm-badge">' . (int) ($row['item_count'] ?? 0) . '</span>',
-                    htmlspecialchars(formatCrmMoney($row['tax_total'] ?? 0, (int) ($row['country_id'] ?? 0))),
                     '<strong>' . htmlspecialchars(formatCrmMoney($row['grand_total'] ?? 0, (int) ($row['country_id'] ?? 0))) . '</strong>',
-                    $recordStatusCell,
                     $actions,
                 ];
             }

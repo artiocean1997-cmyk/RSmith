@@ -34,10 +34,10 @@
             dataSrc: 'data'
         },
         columnDefs: [
-            { orderable: false, searchable: false, targets: [0, 11, 12] },
-            { className: 'text-center', targets: [0, 8, 11, 12] },
+            { orderable: false, searchable: false, targets: [0, 8] },
+            { className: 'text-center', targets: [0, 6, 8] },
             { width: '42px', targets: 0 },
-            { width: '78px', targets: 12 }
+            { width: '78px', targets: 8 }
         ],
         language: {
             search: '',
@@ -117,12 +117,12 @@
 
     function exportQuotationExcel() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Quotation No', 'Date', 'Expiry', 'Inquiry', 'Customer', 'Company', 'Phone', 'Items', 'GST Amt', 'Total'];
+        var headers = ['Sr.', 'Quotation No', 'Date', 'Expiry', 'Inquiry', 'Customer', 'Items', 'Total'];
         var rows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var line = [];
-            for (var c = 0; c < 11; c++) { line.push(cellPlainText(d[c])); }
+            for (var c = 0; c < headers.length; c++) { line.push(cellPlainText(d[c])); }
             line[0] = String(rowIdx + 1);
             rows.push(line);
         });
@@ -146,12 +146,12 @@
 
     function printQuotationList() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Quotation No', 'Date', 'Expiry', 'Inquiry', 'Customer', 'Company', 'Phone', 'Items', 'GST Amt', 'Total'];
+        var headers = ['Sr.', 'Quotation No', 'Date', 'Expiry', 'Inquiry', 'Customer', 'Items', 'Total'];
         var bodyRows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var tds = '';
-            for (var c = 0; c < 11; c++) {
+            for (var c = 0; c < headers.length; c++) {
                 var txt = c === 0 ? String(rowIdx + 1) : cellPlainText(d[c]);
                 tds += '<td>' + jQuery('<div/>').text(txt).html() + '</td>';
             }

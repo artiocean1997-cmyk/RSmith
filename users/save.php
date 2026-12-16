@@ -21,6 +21,7 @@ $data = [
     'employee_code' => $_POST['employee_code'] ?? '',
     'email' => $_POST['email'] ?? '',
     'phone' => $_POST['phone'] ?? '',
+    'birth_date' => $_POST['birth_date'] ?? '',
     'password' => $_POST['password'] ?? '',
     'department_id' => $_POST['department_id'] ?? 0,
     'designation_id' => (int) ($_POST['designation_id'] ?? 0),

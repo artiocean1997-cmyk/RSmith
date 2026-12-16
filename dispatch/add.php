@@ -47,6 +47,7 @@ $row = [
     'transporter_detail' => '',
     'vehicle_no' => '',
     'lr_no' => '',
+    'transport_number' => '',
     'remarks' => '',
 ];
 foreach ($formFlash as $k => $v) {
@@ -64,16 +65,22 @@ if ($soId > 0) {
         exit;
     }
     $stId = (int) ($so['sales_status_id'] ?? 0);
-    $okStatus = isSalesOrderApproveStatus($stId)
-        || $stId === getPartialDispatchSalesStatusId()
-        || $stId === getFullDispatchedSalesStatusId();
+    $okStatus = function_exists('salesOrderAllowsDispatch')
+        ? salesOrderAllowsDispatch($stId)
+        : (isSalesOrderApproveStatus($stId)
+            || $stId === getPartialDispatchSalesStatusId()
+            || $stId === getFullDispatchedSalesStatusId());
     if (!$okStatus) {
         $_SESSION['dispatch_form_error'] = 'Sales Order must be Approve before Create Dispatch.';
         header('Location: ' . app_url('sales_orders/view.php?id=' . $soId));
         exit;
     }
-    $row['transport_by'] = (string) ($so['transport_by'] ?? '');
-    $row['transporter_detail'] = (string) ($so['transporter_detail'] ?? '');
+    if (!array_key_exists('transport_by', $formFlash)) {
+        $row['transport_by'] = (string) ($so['transport_by'] ?? '');
+    }
+    if (!array_key_exists('transporter_detail', $formFlash)) {
+        $row['transporter_detail'] = (string) ($so['transporter_detail'] ?? '');
+    }
 }
 
 // Second Create Dispatch: only pending (remaining) products
@@ -125,5 +132,5 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 </main>
 <?php
-$extraJs = ['assets/js/dispatch_form.js'];
+$extraJs = ['assets/js/transport_cascade.js', 'assets/js/dispatch_form.js'];
 require_once __DIR__ . '/../includes/footer.php';

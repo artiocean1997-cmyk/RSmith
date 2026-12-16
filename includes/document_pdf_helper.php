@@ -1124,6 +1124,7 @@ function crmBuildDispatchPdfHtml(array $row, array $items, array $opts = [])
     $transporterDetail = trim((string) ($row['transporter_detail'] ?? ($so['transporter_detail'] ?? '')));
     $vehicleNo = trim((string) ($row['vehicle_no'] ?? ''));
     $lrNo = trim((string) ($row['lr_no'] ?? ''));
+    $transportNumber = trim((string) ($row['transport_number'] ?? ''));
     $billing = trim((string) ($so['billing_address'] ?? ($customer['billing_address'] ?? ($customer['address'] ?? ''))));
     $shipping = trim((string) ($so['shipping_address'] ?? ($customer['shipping_address'] ?? '')));
     $remarks = trim((string) ($row['remarks'] ?? ''));
@@ -1169,6 +1170,7 @@ function crmBuildDispatchPdfHtml(array $row, array $items, array $opts = [])
         'Transporter' => $transporterDetail,
         'Vehicle No' => $vehicleNo,
         'LR No' => $lrNo,
+        'Transport Number' => $transportNumber,
     ];
     $delLines = '';
     foreach ($delRows as $lbl => $val) {

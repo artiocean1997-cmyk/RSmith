@@ -11,12 +11,14 @@
         q: ''
     };
     var isProductionView = !!window.SO_PRODUCTION_VIEW;
-    // Prod: Sr, No, Date, Inquiry, Status, Items, Action
-    // Full: Sr, No, Date, Inquiry, Status, Customer, Company, Phone, Items, GST, Total, Action
-    var actionCol = isProductionView ? 7 : 12;
-    var recordStatusCol = isProductionView ? 6 : 11;
-    var itemsCol = isProductionView ? 5 : 8;
+    // Prod: Sr, No, Date, Inquiry, Sales Status, Items, Action
+    // Full: Sr, No, Date, Inquiry, Sales Status, Customer, Items, Total, Action
+    var actionCol = isProductionView ? 6 : 8;
+    var itemsCol = isProductionView ? 5 : 6;
     var statusCol = 4;
+    var exportHeaders = isProductionView
+        ? ['Sr.', 'Sales Order No', 'Date', 'Inquiry', 'Sales Status', 'Items']
+        : ['Sr.', 'Sales Order No', 'Date', 'Inquiry', 'Sales Status', 'Customer', 'Items', 'Total'];
 
     function readFilters() {
         filterState.record_status = (jQuery('#flt_record_status').val() || 'active').toString();
@@ -41,8 +43,8 @@
             dataSrc: 'data'
         },
         columnDefs: [
-            { orderable: false, searchable: false, targets: [0, recordStatusCol, actionCol] },
-            { className: 'text-center', targets: [0, statusCol, itemsCol, recordStatusCol, actionCol] },
+            { orderable: false, searchable: false, targets: [0, actionCol] },
+            { className: 'text-center', targets: [0, statusCol, itemsCol, actionCol] },
             { width: '42px', targets: 0 },
             { width: '78px', targets: actionCol }
         ],
@@ -124,12 +126,12 @@
 
     function exportSalesOrderExcel() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Sales Order No', 'Date', 'Inquiry', 'Customer', 'Company', 'Phone', 'Items', 'GST Amt', 'Total'];
+        var headers = exportHeaders;
         var rows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var line = [];
-            for (var c = 0; c < 10; c++) { line.push(cellPlainText(d[c])); }
+            for (var c = 0; c < headers.length; c++) { line.push(cellPlainText(d[c])); }
             line[0] = String(rowIdx + 1);
             rows.push(line);
         });
@@ -153,12 +155,12 @@
 
     function printSalesOrderList() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Sales Order No', 'Date', 'Inquiry', 'Customer', 'Company', 'Phone', 'Items', 'GST Amt', 'Total'];
+        var headers = exportHeaders;
         var bodyRows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var tds = '';
-            for (var c = 0; c < 10; c++) {
+            for (var c = 0; c < headers.length; c++) {
                 var txt = c === 0 ? String(rowIdx + 1) : cellPlainText(d[c]);
                 tds += '<td>' + jQuery('<div/>').text(txt).html() + '</td>';
             }
@@ -308,7 +310,7 @@
         if (window.CrmConfirm && typeof window.CrmConfirm.open === 'function') {
             window.CrmConfirm.open({
                 title: 'Change to Approve',
-                message: 'Approve ' + name + '? Create Dispatch will become available.',
+                message: 'Approve ' + name + '? Create Production will become available.',
                 confirmText: 'Approve',
                 onConfirm: go
             });

@@ -961,11 +961,6 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{token}}",
-                "type": "text"
-              },
-              {
                 "key": "Accept",
                 "value": "application/json",
                 "type": "text"
@@ -985,7 +980,7 @@
                 "get-country"
               ]
             },
-            "description": "POST {{base_url}}api/get-country",
+            "description": "Public. No Authorization header. POST {{base_url}}api/get-country",
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -1003,11 +998,6 @@
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{token}}",
-                "type": "text"
-              },
               {
                 "key": "Accept",
                 "value": "application/json",
@@ -1028,7 +1018,7 @@
                 "get-state"
               ]
             },
-            "description": "POST {{base_url}}api/get-state",
+            "description": "Public. No Authorization header. Requires country_id.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"country_id\": 1\n}",
@@ -1046,11 +1036,6 @@
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{token}}",
-                "type": "text"
-              },
               {
                 "key": "Accept",
                 "value": "application/json",
@@ -1071,7 +1056,7 @@
                 "get-city"
               ]
             },
-            "description": "POST {{base_url}}api/get-city",
+            "description": "Public. No Authorization header. Requires state_id.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"state_id\": 1\n}",
@@ -1089,11 +1074,6 @@
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{token}}",
-                "type": "text"
-              },
               {
                 "key": "Accept",
                 "value": "application/json",
@@ -1114,7 +1094,7 @@
                 "get-area"
               ]
             },
-            "description": "POST {{base_url}}api/get-area",
+            "description": "Public. No Authorization header. Requires city_id.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"city_id\": 1\n}",

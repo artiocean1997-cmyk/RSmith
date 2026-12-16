@@ -896,14 +896,23 @@ function quotationAjaxListJson()
                     . '<span class="code-badge">' . htmlspecialchars($inqNo) . '</span></a>'
                 : '<span class="crm-cell-empty">—</span>';
 
-            if (!function_exists('crmRecordStatusToggleHtml')) {
-                require_once __DIR__ . '/record_status_helper.php';
+            $custName = trim((string) ($row['customer_name'] ?? ''));
+            $companyName = trim((string) ($row['company_name'] ?? ''));
+            $phoneText = trim((string) ($row['phone'] ?? ''));
+            $custParts = [];
+            if ($custName !== '') {
+                $custParts[] = '<span class="crm-name-cell">' . htmlspecialchars($custName) . '</span>';
             }
-            $recordStatusCell = crmRecordStatusToggleHtml($id, $isActive, [
-                'can_toggle' => $canDelete,
-                'activate_url' => app_url('quotation/restore.php?id=' . $id),
-                'deactivate_url' => app_url('quotation/delete.php?id=' . $id),
-            ]);
+            if ($companyName !== '') {
+                $custParts[] = '<span class="crm-company-cell">' . htmlspecialchars($companyName) . '</span>';
+            }
+            if ($phoneText !== '') {
+                $custParts[] = '<span class="crm-phone-cell"><i class="fa-solid fa-phone"></i>'
+                    . htmlspecialchars($phoneText) . '</span>';
+            }
+            $customerCell = $custParts === []
+                ? '<span class="crm-cell-empty">—</span>'
+                : '<div class="crm-customer-company-cell">' . implode(' ', $custParts) . '</div>';
 
             $data[] = [
                 '<span class="crm-sr">' . ($sr++) . '</span>',
@@ -911,13 +920,9 @@ function quotationAjaxListJson()
                 htmlspecialchars($qDateDisp),
                 htmlspecialchars($qExpiryDisp),
                 $inqCell,
-                '<span class="crm-name-cell">' . htmlspecialchars((string) ($row['customer_name'] ?? '')) . '</span>',
-                htmlspecialchars((string) (($row['company_name'] ?? '') !== '' ? $row['company_name'] : '—')),
-                htmlspecialchars((string) (($row['phone'] ?? '') !== '' ? $row['phone'] : '—')),
+                $customerCell,
                 '<span class="crm-badge">' . (int) ($row['item_count'] ?? 0) . '</span>',
-                htmlspecialchars(formatCrmMoney($row['tax_total'] ?? 0, (int) ($row['country_id'] ?? 0))),
                 '<strong>' . htmlspecialchars(formatCrmMoney($row['grand_total'] ?? 0, (int) ($row['country_id'] ?? 0))) . '</strong>',
-                $recordStatusCell,
                 $actions,
             ];
         }

@@ -69,7 +69,7 @@ if (isset($_GET['msg'])) {
             </div>
             <div>
                 <h1>Sales order</h1>
-                <p><?php echo $isProductionView ? 'Pending orders for production — products &amp; qty only' : 'Pending → Approve → Create Dispatch'; ?></p>
+                <p><?php echo $isProductionView ? 'Pending orders for production — products &amp; qty only' : 'Pending → Approve → In Production'; ?></p>
             </div>
         </div>
     </div>
@@ -118,13 +118,9 @@ if (isset($_GET['msg'])) {
                         <th>Items</th>
                         <?php else: ?>
                         <th>Customer</th>
-                        <th>Company</th>
-                        <th>Phone</th>
                         <th>Items</th>
-                        <th>GST Amt</th>
                         <th>Total</th>
                         <?php endif; ?>
-                        <th>Status</th>
                         <th>Action</th>
                     </tr>
                 </thead>

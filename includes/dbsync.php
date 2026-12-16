@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 96; // inquiry status change history
+    return 99; // sales status In Production
 }
 
 /**
@@ -1243,6 +1243,7 @@ function getDbSchemaSql()
                 transporter_detail TEXT DEFAULT NULL,
                 vehicle_no VARCHAR(50) DEFAULT NULL,
                 lr_no VARCHAR(50) DEFAULT NULL,
+                transport_number VARCHAR(80) NOT NULL DEFAULT '',
                 remarks TEXT DEFAULT NULL,
                 dispatch_qty_total DECIMAL(14,2) NOT NULL DEFAULT 0.00,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
@@ -1279,6 +1280,52 @@ function getDbSchemaSql()
                 deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_dispatch_items_dispatch (dispatch_id),
                 INDEX idx_dispatch_items_so_item (sales_order_item_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'production_orders' =>
+            "CREATE TABLE IF NOT EXISTS production_orders (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                production_no VARCHAR(40) NOT NULL,
+                sales_order_id INT NOT NULL DEFAULT 0,
+                sales_order_no VARCHAR(40) NOT NULL DEFAULT '',
+                customer_id INT NOT NULL DEFAULT 0,
+                customer_name VARCHAR(150) NOT NULL DEFAULT '',
+                transfer_date DATE NOT NULL,
+                due_date DATE NOT NULL,
+                remarks TEXT DEFAULT NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                UNIQUE KEY uq_production_no (production_no),
+                INDEX idx_production_status (status),
+                INDEX idx_production_sales_order (sales_order_id),
+                INDEX idx_production_transfer (transfer_date),
+                INDEX idx_production_due (due_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'production_order_items' =>
+            "CREATE TABLE IF NOT EXISTS production_order_items (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                production_id INT NOT NULL,
+                sales_order_item_id INT NOT NULL DEFAULT 0,
+                product_id INT NOT NULL DEFAULT 0,
+                variant_id INT NOT NULL DEFAULT 0,
+                product_name VARCHAR(200) DEFAULT NULL,
+                qty DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                unit VARCHAR(40) DEFAULT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_production_items_production (production_id),
+                INDEX idx_production_items_so_item (sales_order_item_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'packing_slips' =>
@@ -2512,6 +2559,56 @@ function dbDropColumnIfExists(mysqli $conn, $table, $column, array &$log)
 }
 
 /**
+ * Give existing Sales / Production / Dispatch roles access to the Production module.
+ */
+function dbSeedProductionPermissions(mysqli $conn, array &$log)
+{
+    if (!dbTableExists($conn, 'role_permissions') || !dbTableExists($conn, 'roles')) {
+        return;
+    }
+    $roles = $conn->query(
+        "SELECT id FROM roles
+         WHERE status = 'active'
+           AND (
+                code IN ('PRODUCTION', 'PRODUCTION_MANAGER', 'PROD_MANAGER')
+                OR name IN ('Sales Person', 'Production', 'Dispatch')
+                OR LOWER(name) LIKE '%production%'
+           )"
+    );
+    if (!$roles) {
+        return;
+    }
+    $added = 0;
+    while ($role = $roles->fetch_assoc()) {
+        $roleId = (int) ($role['id'] ?? 0);
+        if ($roleId <= 0) {
+            continue;
+        }
+        $exists = $conn->query(
+            "SELECT id FROM role_permissions
+             WHERE role_id = {$roleId} AND module_key = 'production' AND department_id = 0
+               AND deleted_at IS NULL
+             LIMIT 1"
+        );
+        if ($exists && $exists->fetch_assoc()) {
+            continue;
+        }
+        $ok = $conn->query(
+            "INSERT INTO role_permissions
+                (role_id, module_key, department_id, can_view, can_add, can_edit, can_delete,
+                 can_personal_data, can_all_data, created_by, updated_by)
+             VALUES ({$roleId}, 'production', 0, 1, 1, 1, 0, 0, 1, 0, 0)"
+        );
+        if ($ok) {
+            $added++;
+        }
+    }
+    if ($added > 0) {
+        $log[] = ['type' => 'ok', 'msg' => 'Production permission added for ' . $added . ' role(s)'];
+    }
+}
+
+/**
  * Run full DB sync: rename → create → alter → optional seed
  *
  * @return array{ok:bool,log:array,tables:array}
@@ -2843,7 +2940,7 @@ function syncDatabase($conn = null, $withSeed = true)
         'master_expo_marketing_sliders', 'master_product_combos', 'master_warehouses',
         'vendors', 'purchase_orders', 'inwards', 'stock_transfers', 'share_product_stock',
         'attendance', 'attendance_punches', 'expenses', 'leave_applications',
-        'sales_orders', 'price_list', 'dispatch', 'packing_slips', 'visits', 'complains',
+        'sales_orders', 'price_list', 'dispatch', 'production_orders', 'production_order_items', 'packing_slips', 'visits', 'complains',
         'master_countries', 'master_states', 'master_cities', 'master_areas', 'master_branches',
         'master_departments', 'master_designations',
         'master_inquiry_statuses', 'master_follow_up_statuses', 'master_follow_up_reasons', 'master_follow_up_through',
@@ -3143,6 +3240,8 @@ function syncDatabase($conn = null, $withSeed = true)
     // Dispatch — warehouse + expected date + variant on items
     dbAddColumnIfMissing($conn, 'dispatch', 'warehouse_id', 'INT NOT NULL DEFAULT 0 AFTER sales_order_id', $log);
     dbAddColumnIfMissing($conn, 'dispatch', 'expected_dispatch_date', 'DATE NULL DEFAULT NULL AFTER dispatch_date', $log);
+    dbAddColumnIfMissing($conn, 'dispatch', 'transport_number', "VARCHAR(80) NOT NULL DEFAULT '' AFTER lr_no", $log);
+    dbSeedProductionPermissions($conn, $log);
     dbAddColumnIfMissing($conn, 'dispatch_items', 'variant_id', 'INT NOT NULL DEFAULT 0 AFTER product_id', $log);
 
     // Packing slip — carton / weight / remaining tracking

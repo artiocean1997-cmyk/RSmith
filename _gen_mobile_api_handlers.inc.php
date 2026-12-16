@@ -134,7 +134,7 @@ function apiMobileVerifyAppKey(array $input)
 
 function apiMobileLocationList($type, array $input)
 {
-    apiMobileAuth(true);
+    // Public lookup (country → area). Used before login on registration / profile forms.
     require_once __DIR__ . '/master_helper.php';
     ensureMasterTables();
     $map = [

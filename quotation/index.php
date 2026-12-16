@@ -113,12 +113,8 @@ if (isset($_GET['msg'])) {
                         <th>Expiry</th>
                         <th>Inquiry</th>
                         <th>Customer</th>
-                        <th>Company</th>
-                        <th>Phone</th>
                         <th>Items</th>
-                        <th>GST Amt</th>
                         <th>Total</th>
-                        <th>Status</th>
                         <th>Action</th>
                     </tr>
                 </thead>

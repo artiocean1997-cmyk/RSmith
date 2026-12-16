@@ -63,6 +63,8 @@ $dispatchNo = dspVal($row['dispatch_no'] ?? '');
 $dispatchDate = dspDate($row['dispatch_date'] ?? '');
 $transportBy = dspVal($row['transport_by'] ?? ($so['transport_by'] ?? ''));
 $transporterDetail = dspVal($row['transporter_detail'] ?? ($so['transporter_detail'] ?? ''));
+$lrNo = dspVal($row['lr_no'] ?? '');
+$transportNumber = dspVal($row['transport_number'] ?? '');
 $gstin = dspVal($so['gstin'] ?? ($customer['gstin'] ?? ''));
 
 $custName = dspVal($so['company_name'] ?? ($customer['company_name'] ?? ($row['customer_name'] ?? '')));
@@ -156,6 +158,12 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="dsp-view-line">
                     <span class="lbl">Transporter Detail</span><span class="val"> : <?php echo htmlspecialchars($transporterDetail); ?></span>
+                </div>
+                <div class="dsp-view-line">
+                    <span class="lbl">LR No</span><span class="val"> : <?php echo htmlspecialchars($lrNo); ?></span>
+                </div>
+                <div class="dsp-view-line">
+                    <span class="lbl">Transport Number</span><span class="val"> : <?php echo htmlspecialchars($transportNumber); ?></span>
                 </div>
             </div>
             <div class="dsp-view-col">
