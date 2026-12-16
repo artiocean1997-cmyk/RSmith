@@ -47,6 +47,7 @@ $areas = getMasterSelectOptions('areas');
 
 $createdByName = getInquiryUserName((int) ($row['created_by'] ?? 0)) ?: '—';
 $assignToName = getInquiryUserName((int) ($row['assign_to'] ?? 0)) ?: '—';
+$statusHistory = getInquiryStatusHistory($id, 100);
 $assignHistory = isAdmin() ? getInquiryAssignHistory(['inquiry_id' => $id], 50) : [];
 $assignHistoryUsers = $assignHistory !== [] ? getInquiryUserOptions() : [];
 
@@ -244,6 +245,72 @@ require_once __DIR__ . '/../includes/header.php';
                     <span class="crm-view-value"><?php echo htmlspecialchars($assignToName); ?></span>
                 </div>
             </div>
+        </section>
+
+        <section class="data-card data-card-pad crm-view-card crm-view-card-wide">
+            <h2 class="crm-view-section-title">
+                <i class="fa-solid fa-clock-rotate-left"></i> Inquiry Status History
+                <?php if ($statusHistory !== []): ?>
+                <span class="fu-count-badge">(<?php echo count($statusHistory); ?>)</span>
+                <?php endif; ?>
+            </h2>
+            <?php if ($statusHistory === []): ?>
+                <p class="crm-view-empty">No inquiry status changes yet.</p>
+            <?php else: ?>
+                <div class="table-wrap">
+                    <table class="data-table w-full">
+                        <thead>
+                            <tr>
+                                <th>Date/Time</th>
+                                <th>From Status</th>
+                                <th>To Status</th>
+                                <th>Changed By</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($statusHistory as $h):
+                            $when = (string) ($h['created_at'] ?? '');
+                            $whenShow = $when !== '' ? date('d-m-Y h:i A', strtotime($when)) : '—';
+                            $fromId = (int) ($h['from_status_id'] ?? 0);
+                            $toId = (int) ($h['to_status_id'] ?? 0);
+                            $fromName = trim((string) ($h['from_status_name'] ?? ''));
+                            $toName = trim((string) ($h['to_status_name'] ?? ''));
+                            $byName = trim((string) ($h['changed_by_name'] ?? ''));
+                            $byUser = trim((string) ($h['changed_by_username'] ?? ''));
+                            if ($byName !== '' && $byUser !== '') {
+                                $byLabel = $byName . ' (' . $byUser . ')';
+                            } elseif ($byName !== '') {
+                                $byLabel = $byName;
+                            } elseif ($byUser !== '') {
+                                $byLabel = $byUser;
+                            } else {
+                                $byId = (int) ($h['changed_by'] ?? 0);
+                                $byLabel = $byId > 0 ? ('#' . $byId) : '—';
+                            }
+                            ?>
+                            <tr>
+                                <td><?php echo htmlspecialchars($whenShow); ?></td>
+                                <td><?php
+                                    if ($fromId > 0 && isset(getInquiryStatusRows()[$fromId])) {
+                                        echo inquiryStatusBadge($fromId);
+                                    } else {
+                                        echo htmlspecialchars($fromId > 0 ? ($fromName !== '' ? $fromName : ('#' . $fromId)) : '—');
+                                    }
+                                ?></td>
+                                <td><?php
+                                    if ($toId > 0 && isset(getInquiryStatusRows()[$toId])) {
+                                        echo inquiryStatusBadge($toId);
+                                    } else {
+                                        echo htmlspecialchars($toId > 0 ? ($toName !== '' ? $toName : ('#' . $toId)) : '—');
+                                    }
+                                ?></td>
+                                <td><?php echo htmlspecialchars($byLabel); ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
         </section>
 
         <section id="inquiryFollowUpSection" class="data-card data-card-pad crm-view-card crm-view-card-wide">
@@ -513,10 +580,17 @@ require_once __DIR__ . '/../includes/header.php';
             fd.append('ajax', '1');
             var btn = form.querySelector('button[type="submit"]');
             if (btn) btn.disabled = true;
+            var statusSelect = form.querySelector('[name="inquiry_status_id"]');
+            var chosenStatus = statusSelect ? parseInt(statusSelect.value, 10) || 0 : 0;
+            var currentStatus = <?php echo (int) ($row['inquiry_status_id'] ?? 0); ?>;
             fetch(fuUrl, { method: 'POST', body: fd })
                 .then(function (r) { return r.json(); })
                 .then(function (d) {
                     if (d.ok) {
+                        if (chosenStatus > 0 && chosenStatus !== currentStatus) {
+                            window.location.reload();
+                            return;
+                        }
                         form.reset();
                         form.querySelector('[name="follow_up_date"]').value = new Date().toISOString().slice(0, 10);
                         var now = new Date();

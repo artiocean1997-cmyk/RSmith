@@ -1084,38 +1084,27 @@
         }
 
         function toggleFuRespStatus() {
-            var isNext = jQuery('#fuRespAction').val() === 'Next Follow-up';
             var $wrap = jQuery('#fuRespStatusWrap');
             var $status = jQuery('#fuRespStatus');
-            if (isNext) {
-                $wrap.prop('hidden', false);
-                $status.prop('required', true);
-                var lastId = parseInt(_fuCurrentInq.lastFuStatusId || _fuCurrentInq.followUpStatusId || 0, 10) || 0;
-                var cur = parseInt($status.val(), 10) || 0;
-                if (lastId > 0 && cur <= 0) {
-                    setFuRespStatusValue(lastId, true);
-                }
-                // Action select close pachhi focus status par jai ne open thatu — bandh rakho
-                setTimeout(function () {
-                    try {
-                        if ($status.data('select2')) {
-                            $status.select2('close');
-                        }
-                    } catch (e) { /* ignore */ }
-                    var $s2 = $status.next('.select2-container').find('.select2-selection');
-                    if ($s2.length) {
-                        $s2.blur();
-                    }
-                    $status.blur();
-                    if (document.activeElement && document.activeElement.blur) {
-                        document.activeElement.blur();
-                    }
-                }, 0);
-            } else {
-                $wrap.prop('hidden', true);
-                $status.prop('required', false);
-                setFuRespStatusValue(0, true);
+            $wrap.prop('hidden', false);
+            $status.prop('required', true);
+            var lastId = parseInt(_fuCurrentInq.lastFuStatusId || _fuCurrentInq.followUpStatusId || 0, 10) || 0;
+            var cur = parseInt($status.val(), 10) || 0;
+            if (lastId > 0 && cur <= 0) {
+                setFuRespStatusValue(lastId, true);
             }
+            setTimeout(function () {
+                try {
+                    if ($status.data('select2')) {
+                        $status.select2('close');
+                    }
+                } catch (e) { /* ignore */ }
+                var $s2 = $status.next('.select2-container').find('.select2-selection');
+                if ($s2.length) {
+                    $s2.blur();
+                }
+                $status.blur();
+            }, 0);
         }
 
         function openFuResponseModal(fuId, statusId) {
@@ -1154,8 +1143,7 @@
 
         jQuery('#fuResponseForm').on('submit', function (e) {
             e.preventDefault();
-            var actionVal = jQuery('#fuRespAction').val();
-            if (actionVal === 'Next Follow-up' && parseInt(jQuery('#fuRespStatus').val(), 10) <= 0) {
+            if (parseInt(jQuery('#fuRespStatus').val(), 10) <= 0) {
                 toast('error', 'Please select Follow-Up Status.');
                 return;
             }

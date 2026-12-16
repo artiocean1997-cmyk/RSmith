@@ -518,11 +518,16 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
 
     $convertedStatusId = getConvertedInquiryStatusId();
     if ($convertedStatusId > 0) {
+        $fromStatusId = (int) ($row['inquiry_status_id'] ?? 0);
         $conn->query(
             'UPDATE inquiries SET customer_id = ' . (int) $customerId
             . ', inquiry_status_id = ' . (int) $convertedStatusId
             . ' WHERE id = ' . (int) $inquiryId
         );
+        if (!function_exists('logInquiryStatusHistory')) {
+            require_once __DIR__ . '/inquiry_helper.php';
+        }
+        logInquiryStatusHistory($inquiryId, $fromStatusId, $convertedStatusId, $userId, $conn);
     } else {
         $conn->query(
             'UPDATE inquiries SET customer_id = ' . (int) $customerId . ' WHERE id = ' . (int) $inquiryId

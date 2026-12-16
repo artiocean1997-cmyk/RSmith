@@ -122,9 +122,10 @@ folders.push({
     }),
     req('Add Current Location', 'POST', 'add-current-location', {
       body: {
-        latitude: '22.3039',
-        longitude: '70.8022',
-        address: 'Rajkot, Gujarat',
+        tracking_latitude: '22.2540347',
+        tracking_longitude: '70.7894086',
+        platform: 'android',
+        tracking_address: 'ALPHA ONE COMPLEX, Samrat Industrial Area, Rajkot, Gujarat, 360004, India',
       },
     }),
     req('Role Permission List', 'POST', 'role-permission/list', { body: {} }),
@@ -296,6 +297,12 @@ folders.push({
         ],
       },
     }),
+    req('Inquiry Update Status', 'POST', 'inquiry/update-status', {
+      body: {
+        id: '1',
+        inquiry_status_id: '2',
+      },
+    }),
     deleteReq('Inquiry Delete', 'inquiry/delete'),
   ],
 });
@@ -322,10 +329,12 @@ folders.push({
     }),
     req('Follow Up Response Add', 'POST', 'follow-up/response-add', {
       body: {
-        follow_up_id: 1,
-        response: 'Customer interested',
-        follow_up_status_id: 1,
-        next_follow_up_date: '2026-12-12',
+        edit_id: 1,
+        platform: 'android',
+        response_date_time: '2026-12-15 18:14:00',
+        response_details: 'test',
+        followup_action: 'End Follow-up',
+        status_id: '1',
       },
     }),
     req('Follow Up Status Update', 'POST', 'follow-up/update-status', {

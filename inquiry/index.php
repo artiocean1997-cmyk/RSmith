@@ -418,9 +418,9 @@ $assignUsers = getInquiryUserOptions();
                     <option value="End Follow up">End Follow up</option>
                 </select>
             </div>
-            <div class="form-group" id="fuRespStatusWrap" hidden>
+            <div class="form-group" id="fuRespStatusWrap">
                 <label for="fuRespStatus">Follow-Up Status <span class="req">*</span></label>
-                <select id="fuRespStatus" name="follow_up_status_id" class="form-control">
+                <select id="fuRespStatus" name="follow_up_status_id" class="form-control" required>
                     <option value="0">Select Status</option>
                     <?php foreach ($fuStatuses as $k => $v): ?>
                         <option value="<?php echo (int) $k; ?>"><?php echo htmlspecialchars((string) $v); ?></option>

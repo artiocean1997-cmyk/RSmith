@@ -19,6 +19,7 @@
  *     GET|POST  /api/permissions
  *     GET|POST  /api/inquiry/list
  *     POST      /api/inquiry/add_edit
+ *     POST      /api/inquiry/update-status
  *     GET|POST  /api/inquiry_status/list
  *     GET|POST  /api/follow_up_status/list
  *     GET|POST  /api/source_of_inquiry/list
@@ -886,11 +887,39 @@ function apiLoginDataPayload(array $user, $apiRole, $roleName, $token, array $in
  */
 function apiNormalizeInquiryInput(array $input)
 {
-    if (!isset($input['phone']) && isset($input['mobileNo'])) {
+    if ((!array_key_exists('id', $input) || $input['id'] === '' || $input['id'] === null || (int) $input['id'] <= 0)
+        && isset($input['edit_id']) && $input['edit_id'] !== '' && (int) $input['edit_id'] > 0) {
+        $input['id'] = $input['edit_id'];
+    }
+    if ((!isset($input['phone']) || trim((string) $input['phone']) === '') && isset($input['mobile_no'])) {
+        $input['phone'] = $input['mobile_no'];
+    }
+    if ((!isset($input['phone']) || trim((string) $input['phone']) === '') && isset($input['mobileNo'])) {
         $input['phone'] = $input['mobileNo'];
     }
-    if (!isset($input['whatsapp']) && isset($input['whatsappNo'])) {
+    if ((!isset($input['whatsapp']) || trim((string) $input['whatsapp']) === '') && isset($input['whatsapp_no'])) {
+        $input['whatsapp'] = $input['whatsapp_no'];
+    }
+    if ((!isset($input['whatsapp']) || trim((string) $input['whatsapp']) === '') && isset($input['whatsappNo'])) {
         $input['whatsapp'] = $input['whatsappNo'];
+    }
+    if (!array_key_exists('follow_up_status_id', $input) && array_key_exists('followup_status_id', $input)) {
+        $input['follow_up_status_id'] = $input['followup_status_id'];
+    }
+    if (!array_key_exists('inquiry_source_id', $input) && array_key_exists('source_of_inquiry_id', $input)) {
+        $input['inquiry_source_id'] = $input['source_of_inquiry_id'];
+    }
+    if (!array_key_exists('assign_to', $input) && array_key_exists('inquiry_assigned_to', $input)) {
+        $input['assign_to'] = $input['inquiry_assigned_to'];
+    }
+    if (!array_key_exists('created_by', $input) && array_key_exists('inquiry_created_by', $input)) {
+        $input['created_by'] = $input['inquiry_created_by'];
+    }
+    if ((!isset($input['follow_up_date']) || trim((string) $input['follow_up_date']) === '') && isset($input['followup_date'])) {
+        $input['follow_up_date'] = $input['followup_date'];
+    }
+    if (!array_key_exists('follow_up_details', $input) && array_key_exists('followup_details', $input)) {
+        $input['follow_up_details'] = $input['followup_details'];
     }
     if (isset($input['products']) && is_string($input['products'])) {
         $decodedProducts = json_decode($input['products'], true);
@@ -917,6 +946,12 @@ function apiNormalizeInquiryInput(array $input)
     return $input;
 }
 
+function apiInquiryIdOut($value)
+{
+    $id = (int) $value;
+    return $id > 0 ? (string) $id : '';
+}
+
 function apiInquiryPayload($inquiryId)
 {
     $inquiryId = (int) $inquiryId;
@@ -927,36 +962,42 @@ function apiInquiryPayload($inquiryId)
     if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
         return null;
     }
-    $products = function_exists('getInquiryProducts') ? getInquiryProducts($inquiryId) : [];
-    $attachment = trim((string) ($row['attachment'] ?? ''));
+    $fuDate = trim((string) ($row['follow_up_date'] ?? ''));
+    if (strlen($fuDate) >= 10) {
+        $fuDate = substr($fuDate, 0, 10);
+    }
+    $fuDetails = function_exists('inquiryLatestFollowUpDetails')
+        ? inquiryLatestFollowUpDetails($inquiryId)
+        : '';
+    $platform = function_exists('normalizeApiPlatform')
+        ? normalizeApiPlatform($row['platform'] ?? 'web')
+        : (string) ($row['platform'] ?? 'web');
+
     return [
-        'id'                  => (int) ($row['id'] ?? 0),
-        'inquiry_no'          => (string) ($row['inquiry_no'] ?? ''),
-        'inquiry_date'        => (string) ($row['inquiry_date'] ?? ''),
-        'customer_name'       => (string) ($row['customer_name'] ?? ''),
-        'contact_person_name' => (string) ($row['contact_person_name'] ?? ''),
-        'company_name'        => (string) ($row['company_name'] ?? ''),
-        'email'               => (string) ($row['email'] ?? ''),
-        'website'             => (string) ($row['website'] ?? ''),
-        'phone'               => (string) ($row['phone'] ?? ''),
-        'mobileNo'            => (string) ($row['phone'] ?? ''),
-        'whatsapp'            => (string) ($row['whatsapp'] ?? ''),
-        'whatsappNo'          => (string) ($row['whatsapp'] ?? ''),
-        'country_id'          => (int) ($row['country_id'] ?? 0),
-        'state_id'            => (int) ($row['state_id'] ?? 0),
-        'city_id'             => (int) ($row['city_id'] ?? 0),
-        'area_id'             => (int) ($row['area_id'] ?? 0),
-        'address'             => (string) ($row['address'] ?? ''),
-        'requirement_details' => (string) ($row['requirement_details'] ?? ''),
-        'attachment_url'      => function_exists('inquiryAttachmentUrl') ? inquiryAttachmentUrl($attachment) : '',
-        'inquiry_status_id'   => (int) ($row['inquiry_status_id'] ?? 0),
-        'follow_up_status_id' => (int) ($row['follow_up_status_id'] ?? 0),
-        'inquiry_source_id'   => (int) ($row['inquiry_source_id'] ?? 0),
-        'follow_up_date'      => (string) ($row['follow_up_date'] ?? ''),
-        'created_by'          => (int) ($row['created_by'] ?? 0),
-        'assign_to'           => (int) ($row['assign_to'] ?? 0),
-        'customer_id'         => (int) ($row['customer_id'] ?? 0),
-        'products'            => $products,
+        'edit_id'              => (string) $inquiryId,
+        'id'                   => (string) $inquiryId,
+        'inquiry_no'           => (string) ($row['inquiry_no'] ?? ''),
+        'inquiry_date'         => (string) ($row['inquiry_date'] ?? ''),
+        'customer_name'        => (string) ($row['customer_name'] ?? ''),
+        'contact_person_name'  => (string) ($row['contact_person_name'] ?? ''),
+        'mobile_no'            => (string) ($row['phone'] ?? ''),
+        'whatsapp_no'          => (string) ($row['whatsapp'] ?? ''),
+        'email'                => (string) ($row['email'] ?? ''),
+        'website'              => (string) ($row['website'] ?? ''),
+        'inquiry_status_id'    => apiInquiryIdOut($row['inquiry_status_id'] ?? 0),
+        'followup_status_id'   => apiInquiryIdOut($row['follow_up_status_id'] ?? 0),
+        'source_of_inquiry_id' => apiInquiryIdOut($row['inquiry_source_id'] ?? 0),
+        'address'              => (string) ($row['address'] ?? ''),
+        'country_id'           => apiInquiryIdOut($row['country_id'] ?? 0),
+        'state_id'             => apiInquiryIdOut($row['state_id'] ?? 0),
+        'city_id'              => apiInquiryIdOut($row['city_id'] ?? 0),
+        'area_id'              => apiInquiryIdOut($row['area_id'] ?? 0),
+        'inquiry_created_by'   => apiInquiryIdOut($row['created_by'] ?? 0),
+        'inquiry_assigned_to'  => apiInquiryIdOut($row['assign_to'] ?? 0),
+        'requirement_details'  => (string) ($row['requirement_details'] ?? ''),
+        'followup_date'        => $fuDate,
+        'followup_details'     => $fuDetails,
+        'platform'             => $platform,
     ];
 }
 
@@ -972,6 +1013,7 @@ function apiHandleIndex()
             'login'                    => app_url('api/login'),
             'logout'                   => app_url('api/logout'),
             'inquiry_add_edit'         => app_url('api/inquiry/add_edit'),
+            'inquiry_update_status'    => app_url('api/inquiry/update-status'),
             'inquiry_list'             => app_url('api/inquiry/list'),
             'inquiry_status_list'      => app_url('api/inquiry_status/list'),
             'follow_up_status_list'    => app_url('api/follow_up_status/list'),
@@ -1243,6 +1285,13 @@ function apiHandleInquiryAddEdit(array $input)
         }
     }
     $inquiryNoIn = trim((string) ($input['inquiry_no'] ?? ''));
+    if ($id > 0 && $inquiryNoIn === '') {
+        $byId = getInquiryRow($id);
+        if ($byId && dbIsStatusActive($byId['status'] ?? 0)) {
+            $inquiryNoIn = trim((string) ($byId['inquiry_no'] ?? ''));
+            $input['inquiry_no'] = $inquiryNoIn;
+        }
+    }
     $existing = null;
     $hasId = $id > 0;
     $hasNo = $inquiryNoIn !== '';
@@ -1336,6 +1385,16 @@ function apiHandleInquiryAddEdit(array $input)
     }
 
     $savedId = (int) ($result['id'] ?? $id);
+    if ($savedId > 0 && array_key_exists('follow_up_details', $input) && function_exists('saveInquiryLatestFollowUpDetails')) {
+        saveInquiryLatestFollowUpDetails($savedId, (string) $input['follow_up_details'], $userId);
+    }
+    if ($savedId > 0 && isset($input['platform']) && trim((string) $input['platform']) !== '') {
+        $plat = normalizeApiPlatform($input['platform']);
+        $conn = getDBConnection();
+        $conn->query(
+            "UPDATE inquiries SET platform = '" . $conn->real_escape_string($plat) . "' WHERE id = " . $savedId
+        );
+    }
     $payload = apiInquiryPayload($savedId);
     if (!is_array($payload)) {
         $payload = ['id' => $savedId];
@@ -1409,6 +1468,54 @@ function apiHandleInquiryRestore(array $input)
     apiJson(true, 'Inquiry restored successfully.');
 }
 
+/** POST /api/inquiry/update-status — Change inquiry_status_id on an inquiry. */
+function apiHandleInquiryUpdateStatus(array $input)
+{
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        apiJson(false, 'Method not allowed. Use POST.', null, 405);
+    }
+
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+    apiCheckAppPermission($authUser, 'inquiry', 'update');
+
+    require_once __DIR__ . '/includes/inquiry_helper.php';
+    ensureInquiryTables();
+
+    $id = (int) ($input['id'] ?? ($input['inquiry_id'] ?? 0));
+    $statusId = (int) ($input['inquiry_status_id'] ?? ($input['status_id'] ?? 0));
+    if ($id <= 0 || $statusId <= 0) {
+        apiJson(false, 'id and inquiry_status_id are required.', null, 422);
+    }
+
+    $result = updateInquiryStatusField($id, 'inquiry_status_id', $statusId);
+    if (empty($result['ok'])) {
+        $err = (string) ($result['error'] ?? 'Could not update status.');
+        $http = 400;
+        if (stripos($err, 'not found') !== false) {
+            $http = 404;
+        } elseif (stripos($err, 'Access denied') !== false) {
+            $http = 403;
+        } elseif (stripos($err, 'Invalid') !== false) {
+            $http = 422;
+        }
+        apiJson(false, $err, null, $http);
+    }
+
+    $rows = getInquiryStatusRows();
+    $statusRow = $rows[$statusId] ?? [];
+    $row = getInquiryRow($id);
+
+    apiJson(true, 'Inquiry status updated successfully.', [
+        'id'                   => (string) $id,
+        'inquiry_no'           => (string) ($row['inquiry_no'] ?? ''),
+        'inquiry_status_id'    => (string) $statusId,
+        'inquiry_status_name'  => (string) ($statusRow['name'] ?? ''),
+        'inquiry_status_color' => (string) ($statusRow['color'] ?? ''),
+        'inquiry_text_color'   => (string) ($statusRow['text_color'] ?? ''),
+    ]);
+}
+
 /* ==========================================================================
  * 6. Central Router Dispatch
  * ========================================================================== */
@@ -1419,6 +1526,8 @@ $input = apiReadInput();
 // Flutter-friendly aliases → existing Ocean handlers
 $apiActionAliases = [
     'get_inquiry_status'       => 'inquiry_status_list',
+    'update_inquiry_status'    => 'inquiry_update_status',
+    'inquiry_status_update'    => 'inquiry_update_status',
     'get_followup_status'      => 'follow_up_status_list',
     'get_follow_up_status'     => 'follow_up_status_list',
     'get_source_of_inquiry'    => 'source_of_inquiry_list',
@@ -1484,6 +1593,10 @@ switch ($action) {
 
     case 'inquiry_add_edit':
         apiHandleInquiryAddEdit($input);
+        break;
+
+    case 'inquiry_update_status':
+        apiHandleInquiryUpdateStatus($input);
         break;
 
     case 'inquiry_delete':

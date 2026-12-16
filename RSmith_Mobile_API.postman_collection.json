@@ -53,7 +53,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"username\": \"demouser\",\n  \"password\": \"your_password\",\n  \"device_brand\": \"motorola\",\n  \"device_model\": \"moto g73 5G\",\n  \"device_id\": \"U1TNS34.82-12-7-26\",\n  \"device_sdk\": \"34\",\n  \"device_version_code\": \"14\",\n  \"device_host\": \"ilclbld280\",\n  \"device_serial\": \"unknown\"\n}",
+          "raw": "{\n  \"username\": \"ADMIN\",\n  \"password\": \"your_password\",\n  \"device_details\": \"postman\",\n  \"device_token\": \"\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -101,10 +101,10 @@
                 "login"
               ]
             },
-            "description": "POST login — saves token inside data.token.\nRequired: username, password\nOptional: device_brand, device_model, device_id, device_sdk, device_version_code, device_host, device_serial, device_token, app_version",
+            "description": "POST login — saves token.\nRequired: username, password\nOptional: device_details, device_token",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"demouser\",\n  \"password\": \"your_password\",\n  \"device_brand\": \"motorola\",\n  \"device_model\": \"moto g73 5G\",\n  \"device_id\": \"U1TNS34.82-12-7-26\",\n  \"device_sdk\": \"34\",\n  \"device_version_code\": \"14\",\n  \"device_host\": \"ilclbld280\",\n  \"device_serial\": \"unknown\"\n}",
+              "raw": "{\n  \"username\": \"ADMIN\",\n  \"password\": \"your_password\",\n  \"device_details\": \"android-app\",\n  \"device_token\": \"fcm_token_here\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -309,7 +309,7 @@
             "description": "POST {{base_url}}api/add-current-location",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"latitude\": \"22.3039\",\n  \"longitude\": \"70.8022\",\n  \"address\": \"Rajkot, Gujarat\"\n}",
+              "raw": "{\n  \"tracking_latitude\": \"22.2540347\",\n  \"tracking_longitude\": \"70.7894086\",\n  \"platform\": \"android\",\n  \"tracking_address\": \"ALPHA ONE COMPLEX, Samrat Industrial Area, Rajkot, Gujarat, 360004, India\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1619,6 +1619,50 @@
           "response": []
         },
         {
+          "name": "Inquiry Update Status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}api/inquiry/update-status",
+              "host": [
+                "{{base_url}}api"
+              ],
+              "path": [
+                "inquiry",
+                "update-status"
+              ]
+            },
+            "description": "POST {{base_url}}api/inquiry/update-status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"1\",\n  \"inquiry_status_id\": \"2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Inquiry Delete",
           "request": {
             "method": "POST",
@@ -1789,7 +1833,7 @@
             "description": "POST {{base_url}}api/follow-up/response-add",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"follow_up_id\": 1,\n  \"response\": \"Customer interested\",\n  \"follow_up_status_id\": 1,\n  \"next_follow_up_date\": \"2026-12-12\"\n}",
+              "raw": "{\n  \"edit_id\": 1,\n  \"platform\": \"android\",\n  \"response_date_time\": \"2026-12-15 18:14:00\",\n  \"response_details\": \"test\",\n  \"followup_action\": \"End Follow-up\",\n  \"status_id\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

@@ -592,7 +592,7 @@
             closeSettingsMenu();
         }
 
-        var delBtn = e.target.closest('#mastersTable .btn-delete[data-ajax="1"]');
+        var delBtn = e.target.closest('#mastersTable .btn-delete[data-ajax="1"], body > .crm-action-dropdown.is-row-hover-float .btn-delete[data-ajax="1"]');
         if (delBtn) {
             e.preventDefault();
             e.stopPropagation();
@@ -612,7 +612,7 @@
             return;
         }
 
-        var restoreBtn = e.target.closest('#mastersTable .btn-restore[data-ajax="1"]');
+        var restoreBtn = e.target.closest('#mastersTable .btn-restore[data-ajax="1"], body > .crm-action-dropdown.is-row-hover-float .btn-restore[data-ajax="1"]');
         if (!restoreBtn) return;
         e.preventDefault();
         e.stopPropagation();
@@ -635,4 +635,5 @@
             );
         }
     }, true);
+
 })();

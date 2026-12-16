@@ -307,11 +307,13 @@ function getMastersConfig()
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Status'],
                 ['key' => 'color', 'label' => 'Color'],
+                ['key' => 'text_color', 'label' => 'Text Color'],
                 ['key' => 'is_default', 'label' => 'Default'],
             ],
             'fields' => [
                 ['name' => 'name', 'label' => 'Status Name', 'type' => 'text', 'required' => true, 'span' => 2],
-                ['name' => 'color', 'label' => 'Color', 'type' => 'color', 'required' => false, 'span' => 1],
+                ['name' => 'color', 'label' => 'Color', 'type' => 'color', 'required' => false, 'span' => 1, 'help' => 'Badge background color'],
+                ['name' => 'text_color', 'label' => 'Text Color', 'type' => 'color', 'required' => false, 'span' => 1, 'help' => 'Badge text color'],
                 ['name' => 'is_default', 'label' => 'Default for new Sales Order', 'type' => 'checkbox', 'required' => false, 'span' => 1],
             ],
             'filters' => [

@@ -347,19 +347,36 @@ function apiMobileAddCurrentLocation(array $input)
 {
     $auth = apiMobileAuth(true);
     $uid = (int) ($auth['id'] ?? 0);
-    $lat = trim((string) ($input['latitude'] ?? ''));
-    $lng = trim((string) ($input['longitude'] ?? ''));
-    $address = trim((string) ($input['address'] ?? ''));
+    $lat = trim((string) ($input['tracking_latitude'] ?? ($input['latitude'] ?? '')));
+    $lng = trim((string) ($input['tracking_longitude'] ?? ($input['longitude'] ?? '')));
+    $address = trim((string) ($input['tracking_address'] ?? ($input['address'] ?? '')));
+    $platform = strtolower(trim((string) ($input['platform'] ?? '')));
     if ($lat === '' || $lng === '') {
-        apiJson(false, 'latitude and longitude are required.', null, 422);
+        apiJson(false, 'tracking_latitude and tracking_longitude are required.', null, 422);
+    }
+    if (!is_numeric($lat) || !is_numeric($lng)) {
+        apiJson(false, 'tracking_latitude and tracking_longitude must be numeric.', null, 422);
+    }
+    if (strlen($address) > 500) {
+        $address = substr($address, 0, 500);
+    }
+    if (strlen($platform) > 20) {
+        $platform = substr($platform, 0, 20);
     }
     $conn = getDBConnection();
+    if (!function_exists('dbTableColumns')) {
+        require_once __DIR__ . '/dbsync.php';
+    }
+    $platformSql = '';
+    if (in_array('last_location_platform', dbTableColumns($conn, 'users'), true)) {
+        $platformSql = ", last_location_platform = '" . $conn->real_escape_string($platform) . "'";
+    }
     $ok = $conn->query(
         "UPDATE users SET
             last_latitude = '" . $conn->real_escape_string($lat) . "',
             last_longitude = '" . $conn->real_escape_string($lng) . "',
             last_location_address = '" . $conn->real_escape_string($address) . "',
-            last_location_at = NOW(),
+            last_location_at = NOW()" . $platformSql . ",
             updated_by = " . $uid . "
          WHERE id = " . $uid
     );
@@ -367,9 +384,11 @@ function apiMobileAddCurrentLocation(array $input)
         apiJson(false, 'Failed to save location.', null, 500);
     }
     apiJson(true, 'Location saved successfully.', [
-        'latitude'  => $lat,
-        'longitude' => $lng,
-        'address'   => $address,
+        'tracking_latitude'  => $lat,
+        'tracking_longitude' => $lng,
+        'tracking_address'   => $address,
+        'platform'           => $platform,
+        'address'            => $address,
     ]);
 }
 
@@ -1930,6 +1949,13 @@ function apiMobileFollowUpAddEdit(array $input)
             apiJson(false, 'Update failed.', null, 400);
         }
         if ($followupType === 'inquiry' && $inquiryId > 0) {
+            $fromStatusId = 0;
+            if ($inqStatusId > 0) {
+                $cur = $conn->query('SELECT inquiry_status_id FROM inquiries WHERE id = ' . (int) $inquiryId . ' LIMIT 1');
+                if ($cur && ($cr = $cur->fetch_assoc())) {
+                    $fromStatusId = (int) ($cr['inquiry_status_id'] ?? 0);
+                }
+            }
             $inqSets = [
                 "follow_up_date = '" . $conn->real_escape_string($fuDate) . "'",
                 'updated_by = ' . (int) ($auth['id'] ?? 0),
@@ -1941,6 +1967,12 @@ function apiMobileFollowUpAddEdit(array $input)
                 $inqSets[] = 'follow_up_status_id = ' . (int) $statusId;
             }
             $conn->query('UPDATE inquiries SET ' . implode(', ', $inqSets) . ' WHERE id = ' . (int) $inquiryId);
+            if ($inqStatusId > 0) {
+                if (!function_exists('logInquiryStatusHistory')) {
+                    require_once __DIR__ . '/inquiry_helper.php';
+                }
+                logInquiryStatusHistory($inquiryId, $fromStatusId, $inqStatusId, (int) ($auth['id'] ?? 0), $conn);
+            }
         }
         $savedId = $id;
         $msg = 'Update Follow successfully.';
@@ -2084,8 +2116,18 @@ function apiMobileFollowUpResponseAdd(array $input)
     if ($responseDetails === '') {
         apiJson(false, 'response_details is required.', null, 422);
     }
-    if ($followupAction === 'Next Follow-up' && $statusId <= 0) {
-        apiJson(false, 'status_id is required for Next Follow-up.', null, 422);
+    $actionKey = strtolower(preg_replace('/[\s_-]+/', ' ', $followupAction));
+    $needsStatus = (strpos($actionKey, 'next') !== false || strpos($actionKey, 'end') !== false);
+    if ($needsStatus && $statusId <= 0) {
+        apiJson(false, 'status_id is required.', null, 422);
+    }
+    if ($statusId > 0) {
+        if (!function_exists('getFollowUpStatusRows')) {
+            require_once __DIR__ . '/inquiry_helper.php';
+        }
+        if (!isset(getFollowUpStatusRows()[$statusId])) {
+            apiJson(false, 'Invalid status_id.', null, 422);
+        }
     }
 
     // Parse response_date_time → DATETIME

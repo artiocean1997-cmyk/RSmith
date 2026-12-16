@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 93; // expo management image + url
+    return 96; // inquiry status change history
 }
 
 /**
@@ -350,8 +350,9 @@ function getDbSchemaSql()
                 working_end_time TIME NOT NULL DEFAULT '19:00:00',
                 last_latitude VARCHAR(40) DEFAULT NULL,
                 last_longitude VARCHAR(40) DEFAULT NULL,
-                last_location_address VARCHAR(255) DEFAULT NULL,
+                last_location_address VARCHAR(500) DEFAULT NULL,
                 last_location_at DATETIME NULL DEFAULT NULL,
+                last_location_platform VARCHAR(20) DEFAULT NULL,
                 device_brand VARCHAR(100) DEFAULT NULL,
                 device_model VARCHAR(150) DEFAULT NULL,
                 device_id VARCHAR(150) DEFAULT NULL,
@@ -1080,6 +1081,7 @@ function getDbSchemaSql()
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(100) NOT NULL,
                 color VARCHAR(20) DEFAULT NULL,
+                text_color VARCHAR(20) DEFAULT NULL,
                 is_default TINYINT(1) NOT NULL DEFAULT 0,
                 sort_order INT NOT NULL DEFAULT 0,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
@@ -1849,6 +1851,25 @@ function getDbSchemaSql()
                 INDEX idx_inq_assign_hist_by (transferred_by)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
+        'inquiry_status_history' =>
+            "CREATE TABLE IF NOT EXISTS inquiry_status_history (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                inquiry_id INT NOT NULL DEFAULT 0,
+                inquiry_no VARCHAR(40) DEFAULT NULL,
+                from_status_id INT NOT NULL DEFAULT 0,
+                to_status_id INT NOT NULL DEFAULT 0,
+                changed_by INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_inq_status_hist_inq (inquiry_id),
+                INDEX idx_inq_status_hist_created (created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
         'app_configurations' =>
             "CREATE TABLE IF NOT EXISTS app_configurations (
                 id INT PRIMARY KEY DEFAULT 1,
@@ -2230,6 +2251,7 @@ function dbIsSchemaCurrent(mysqli $conn)
         || !dbTableExists($conn, 'master_follow_up_reasons')
         || !dbTableExists($conn, 'master_follow_up_through')
         || !dbTableExists($conn, 'inquiry_follow_ups')
+        || !dbTableExists($conn, 'inquiry_status_history')
         || !dbTableExists($conn, 'quotation')
         || !dbTableExists($conn, 'quotation_items')
         || !dbTableExists($conn, 'sales_orders')
@@ -2732,8 +2754,12 @@ function syncDatabase($conn = null, $withSeed = true)
     // Users — last known mobile location
     dbAddColumnIfMissing($conn, 'users', 'last_latitude', 'VARCHAR(40) DEFAULT NULL AFTER address', $log);
     dbAddColumnIfMissing($conn, 'users', 'last_longitude', 'VARCHAR(40) DEFAULT NULL AFTER last_latitude', $log);
-    dbAddColumnIfMissing($conn, 'users', 'last_location_address', 'VARCHAR(255) DEFAULT NULL AFTER last_longitude', $log);
+    dbAddColumnIfMissing($conn, 'users', 'last_location_address', 'VARCHAR(500) DEFAULT NULL AFTER last_longitude', $log);
     dbAddColumnIfMissing($conn, 'users', 'last_location_at', 'DATETIME NULL DEFAULT NULL AFTER last_location_address', $log);
+    dbAddColumnIfMissing($conn, 'users', 'last_location_platform', 'VARCHAR(20) DEFAULT NULL AFTER last_location_at', $log);
+    if (dbTableExists($conn, 'users') && in_array('last_location_address', dbTableColumns($conn, 'users'), true)) {
+        $conn->query('ALTER TABLE users MODIFY last_location_address VARCHAR(500) DEFAULT NULL');
+    }
     // Mobile device info (updated on each successful login)
     dbAddColumnIfMissing($conn, 'users', 'device_brand', 'VARCHAR(100) DEFAULT NULL AFTER last_location_at', $log);
     dbAddColumnIfMissing($conn, 'users', 'device_model', 'VARCHAR(150) DEFAULT NULL AFTER device_brand', $log);
@@ -3148,6 +3174,7 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
     dbAddColumnIfMissing($conn, 'master_inquiry_statuses', 'text_color', 'VARCHAR(20) DEFAULT NULL AFTER color', $log);
     dbAddColumnIfMissing($conn, 'master_follow_up_statuses', 'text_color', 'VARCHAR(20) DEFAULT NULL AFTER color', $log);
+    dbAddColumnIfMissing($conn, 'master_sales_statuses', 'text_color', 'VARCHAR(20) DEFAULT NULL AFTER color', $log);
 
     // role_permissions: personal_data + all_data scope columns
     dbAddColumnIfMissing($conn, 'role_permissions', 'can_personal_data', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER can_delete', $log);

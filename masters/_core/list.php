@@ -194,7 +194,7 @@ foreach (getActiveMasterRows('products', 'name ASC') as $r) {
 
     <div class="data-card data-card-pad crm-dt-shell">
         <div class="table-wrap crm-dt-wrap">
-            <table id="mastersTable" class="display data-table crm-dt-table w-full<?php echo !empty($master['list_class']) ? ' ' . htmlspecialchars((string) $master['list_class']) : ''; ?>">
+            <table id="mastersTable" class="display data-table crm-dt-table w-full<?php echo !empty($master['list_class']) ? ' ' . htmlspecialchars((string) $master['list_class']) : ''; ?>" data-row-hover-actions="1">
                 <thead>
                     <tr>
                         <th>Sr.</th>

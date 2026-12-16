@@ -509,9 +509,9 @@ function fuListFormatDt($date, $time = '')
                     <option value="End Follow up">End Follow up</option>
                 </select>
             </div>
-            <div class="form-group" id="fuBoardRespStatusWrap" hidden>
+            <div class="form-group" id="fuBoardRespStatusWrap">
                 <label for="fuBoardRespStatus">Follow-Up Status <span class="req">*</span></label>
-                <select id="fuBoardRespStatus" name="follow_up_status_id" class="form-control">
+                <select id="fuBoardRespStatus" name="follow_up_status_id" class="form-control" required>
                     <option value="0">Select Status</option>
                     <?php foreach ($fuStatusOptions as $sid => $sname): ?>
                         <option value="<?php echo (int) $sid; ?>"><?php echo htmlspecialchars((string) $sname); ?></option>
@@ -706,10 +706,25 @@ jQuery(function ($) {
         document.body.classList.remove('confirm-modal-open');
     }
 
+    function setBoardRespStatus(statusId) {
+        var $status = $('#fuBoardRespStatus');
+        var id = parseInt(statusId, 10) || 0;
+        $status.val(id > 0 ? String(id) : '0');
+        if ($status.data('select2')) {
+            $status.trigger('change.select2');
+            try { $status.select2('close'); } catch (e) { /* ignore */ }
+        }
+    }
+
     function toggleStatus() {
-        var show = $('#fuBoardRespAction').val() === 'Next Follow-up';
-        $('#fuBoardRespStatusWrap').prop('hidden', !show);
-        $('#fuBoardRespStatus').prop('required', show);
+        var $status = $('#fuBoardRespStatus');
+        $('#fuBoardRespStatusWrap').prop('hidden', false);
+        $status.prop('required', true);
+        var lastId = parseInt(_fuCtx.statusId || 0, 10) || 0;
+        var cur = parseInt($status.val(), 10) || 0;
+        if (lastId > 0 && cur <= 0) {
+            setBoardRespStatus(lastId);
+        }
     }
 
     function readRowCtx($row) {
@@ -758,7 +773,10 @@ jQuery(function ($) {
         $('#fuBoardRespFuId').val(_fuCtx.fuId);
         $('#fuBoardRespText').val('');
         $('#fuBoardRespAction').val('');
-        $('#fuBoardRespStatus').val(_fuCtx.statusId > 0 ? String(_fuCtx.statusId) : '0');
+        if ($('#fuBoardRespAction').data('select2')) {
+            $('#fuBoardRespAction').trigger('change.select2');
+        }
+        setBoardRespStatus(_fuCtx.statusId);
         toggleStatus();
         $respModal.prop('hidden', false).attr('aria-hidden', 'false');
         document.body.classList.add('confirm-modal-open');
@@ -833,8 +851,7 @@ jQuery(function ($) {
 
     $('#fuBoardResponseForm').on('submit', function (e) {
         e.preventDefault();
-        var actionVal = $('#fuBoardRespAction').val();
-        if (actionVal === 'Next Follow-up' && parseInt($('#fuBoardRespStatus').val(), 10) <= 0) {
+        if (parseInt($('#fuBoardRespStatus').val(), 10) <= 0) {
             toast('error', 'Please select Follow-Up Status.');
             return;
         }

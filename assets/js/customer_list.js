@@ -492,10 +492,25 @@
         document.body.classList.remove('confirm-modal-open');
     }
 
+    function setCustFuRespStatus(statusId) {
+        var $status = jQuery('#custFuRespStatus');
+        var id = parseInt(statusId, 10) || 0;
+        $status.val(id > 0 ? String(id) : '0');
+        if ($status.data('select2')) {
+            $status.trigger('change.select2');
+            try { $status.select2('close'); } catch (e) { /* ignore */ }
+        }
+    }
+
     function toggleCustFuRespStatus() {
-        var show = jQuery('#custFuRespAction').val() === 'Next Follow-up';
-        jQuery('#custFuRespStatusWrap').prop('hidden', !show);
-        jQuery('#custFuRespStatus').prop('required', show);
+        var $status = jQuery('#custFuRespStatus');
+        jQuery('#custFuRespStatusWrap').prop('hidden', false);
+        $status.prop('required', true);
+        var lastId = parseInt(_custFuCtx.lastFuStatusId || _custFuCtx.followUpStatusId || 0, 10) || 0;
+        var cur = parseInt($status.val(), 10) || 0;
+        if (lastId > 0 && cur <= 0) {
+            setCustFuRespStatus(lastId);
+        }
     }
 
     function openCustFuResponse(fuId, statusId) {
@@ -505,8 +520,17 @@
         jQuery('#custFuRespCustomerId').val(_custFuCtx.id || 0);
         jQuery('#custFuRespFuId').val(fuId);
         jQuery('#custFuRespText').val('');
-        jQuery('#custFuRespAction').val('');
-        jQuery('#custFuRespStatus').val(statusId > 0 ? String(statusId) : '0');
+        var $action = jQuery('#custFuRespAction');
+        $action.val('');
+        if ($action.data('select2')) {
+            $action.trigger('change.select2');
+        }
+        var lastStatus = parseInt(statusId, 10) || 0;
+        if (lastStatus <= 0) {
+            lastStatus = parseInt(_custFuCtx.followUpStatusId || 0, 10) || 0;
+        }
+        _custFuCtx.lastFuStatusId = lastStatus;
+        setCustFuRespStatus(lastStatus);
         toggleCustFuRespStatus();
         $custFuRespModal.prop('hidden', false).attr('aria-hidden', 'false');
         document.body.classList.add('confirm-modal-open');
@@ -587,8 +611,7 @@
 
         jQuery('#custFuResponseForm').on('submit', function (e) {
             e.preventDefault();
-            var actionVal = jQuery('#custFuRespAction').val();
-            if (actionVal === 'Next Follow-up' && parseInt(jQuery('#custFuRespStatus').val(), 10) <= 0) {
+            if (parseInt(jQuery('#custFuRespStatus').val(), 10) <= 0) {
                 custFuToast('error', 'Please select Follow-Up Status.');
                 return;
             }

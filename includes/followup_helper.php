@@ -197,6 +197,13 @@ function addFollowUp(array $data)
     $id = (int) $conn->insert_id;
 
     if ($ok && $id > 0 && $followupType === 'inquiry' && $inquiryId > 0) {
+        $fromStatusId = 0;
+        if ($inqStatusId > 0) {
+            $cur = $conn->query('SELECT inquiry_status_id FROM inquiries WHERE id = ' . (int) $inquiryId . ' LIMIT 1');
+            if ($cur && ($cr = $cur->fetch_assoc())) {
+                $fromStatusId = (int) ($cr['inquiry_status_id'] ?? 0);
+            }
+        }
         $sets = [
             "follow_up_date = '" . $conn->real_escape_string($date) . "'",
             'updated_by = ' . (int) $createdBy,
@@ -208,6 +215,12 @@ function addFollowUp(array $data)
             $sets[] = 'inquiry_status_id = ' . (int) $inqStatusId;
         }
         $conn->query('UPDATE inquiries SET ' . implode(', ', $sets) . ' WHERE id = ' . (int) $inquiryId);
+        if ($inqStatusId > 0) {
+            if (!function_exists('logInquiryStatusHistory')) {
+                require_once __DIR__ . '/inquiry_helper.php';
+            }
+            logInquiryStatusHistory($inquiryId, $fromStatusId, $inqStatusId, $createdBy, $conn);
+        }
     }
 
     return $ok ? $id : 0;

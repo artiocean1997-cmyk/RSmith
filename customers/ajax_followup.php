@@ -141,8 +141,8 @@ if ($action === 'add_response') {
     $fuStatusId = (int) ($_POST['follow_up_status_id'] ?? 0);
     $userId = (int) ($_SESSION['user_id'] ?? 0);
 
-    if ($followUpAction === 'Next Follow-up' && $fuStatusId <= 0) {
-        jsonResponse(['ok' => false, 'error' => 'Follow-Up Status is required for Next Follow-up.'], 400);
+    if ($fuStatusId <= 0) {
+        jsonResponse(['ok' => false, 'error' => 'Follow-Up Status is required.'], 400);
     }
 
     $conn = getDBConnection();

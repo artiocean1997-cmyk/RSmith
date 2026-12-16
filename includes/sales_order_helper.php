@@ -40,9 +40,9 @@ function ensureSalesOrderTables($conn = null)
 }
 
 /**
- * Active sales statuses keyed by id: [id => ['name'=>..., 'color'=>...]]
+ * Active sales statuses keyed by id: [id => ['name'=>..., 'color'=>..., 'text_color'=>...]]
  *
- * @return array<int, array{name:string,color:string}>
+ * @return array<int, array{name:string,color:string,text_color:string}>
  */
 function getSalesStatusRows()
 {
@@ -55,14 +55,18 @@ function getSalesStatusRows()
     if (!function_exists('dbTableExists') || !dbTableExists($conn, 'master_sales_statuses')) {
         return $cache;
     }
+    $cols = function_exists('dbTableColumns') ? dbTableColumns($conn, 'master_sales_statuses') : [];
+    $hasTextColor = in_array('text_color', $cols, true);
+    $select = $hasTextColor ? 'id, name, color, text_color' : 'id, name, color';
     $res = $conn->query(
-        "SELECT id, name, color FROM master_sales_statuses WHERE status = 'active' ORDER BY sort_order ASC, name ASC"
+        "SELECT {$select} FROM master_sales_statuses WHERE status = 'active' ORDER BY sort_order ASC, name ASC"
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $cache[(int) $row['id']] = [
                 'name' => (string) ($row['name'] ?? ''),
                 'color' => (string) ($row['color'] ?? ''),
+                'text_color' => (string) ($row['text_color'] ?? ''),
             ];
         }
     }

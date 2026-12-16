@@ -14433,8 +14433,9 @@ table.dataTable thead > tr > th.sorting_desc_disabled {
     box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
     z-index: 60;
 }
-/* Portal mode: fixed so table overflow does not clip the ul menu */
-.crm-action-dropdown.is-portal {
+/* Portal mode: fixed on body so table overflow / transform cannot clip the menu */
+.crm-action-dropdown.is-portal,
+body > .crm-action-dropdown.is-portal {
     position: fixed !important;
     z-index: 10060 !important;
 }
@@ -14511,6 +14512,39 @@ table.dataTable thead > tr > th.sorting_desc_disabled {
 }
 .crm-dt-table tbody tr.crm-dt-row:hover td.crm-col-action {
     overflow: visible;
+}
+/* Shared: row-hover Action float (crm_action_menu.js) — all crm-dt-table lists */
+table[data-row-hover-actions="1"] tbody tr:hover {
+    background: #f8f1e8;
+}
+/* Never auto-open Active/Inactive status menu on row hover */
+table[data-row-hover-actions="1"] tbody tr:hover .crm-status-menu .crm-action-dropdown,
+table[data-row-hover-actions="1"] tbody tr:hover .js-crm-status-menu .crm-action-dropdown,
+table[data-row-hover-actions="1"] tbody tr:hover .crm-status-dropdown {
+    display: none !important;
+}
+/* Shared floating Action menu at cursor (clone portal on body) */
+body > .crm-action-dropdown.is-row-hover-float {
+    position: fixed !important;
+    z-index: 10060 !important;
+    display: flex !important;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 6px;
+    min-width: 148px;
+    list-style: none;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+    pointer-events: none;
+}
+body > .crm-action-dropdown.is-row-hover-float.is-clickable {
+    pointer-events: auto;
+}
+body > .crm-action-dropdown.is-row-hover-float[hidden] {
+    display: none !important;
 }
 .crm-cell-empty {
     color: #cbd5e1;

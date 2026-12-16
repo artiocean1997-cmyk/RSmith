@@ -379,13 +379,15 @@ function seedSalesDocumentMasters($conn = null): array
     ensureMasterTables($conn);
     $counts = ['sales_statuses' => 0, 'packing_types' => 0];
     $salesRows = [
-        ['name' => 'Pending', 'color' => '#0f172a', 'is_default' => 1, 'sort' => 1],
-        ['name' => 'Approve', 'color' => '#e11d48', 'is_default' => 0, 'sort' => 2],
-        ['name' => 'Partial Dispatch', 'color' => '#ea5e20', 'is_default' => 0, 'sort' => 3],
-        ['name' => 'Full Dispatched', 'color' => '#0891B2', 'is_default' => 0, 'sort' => 4],
-        ['name' => 'Closed', 'color' => '#64748B', 'is_default' => 0, 'sort' => 5],
+        ['name' => 'Pending', 'color' => '#E2E8F0', 'text_color' => '#0f172a', 'is_default' => 1, 'sort' => 1],
+        ['name' => 'Approve', 'color' => '#FFE4E6', 'text_color' => '#e11d48', 'is_default' => 0, 'sort' => 2],
+        ['name' => 'Partial Dispatch', 'color' => '#FFEDD5', 'text_color' => '#ea5e20', 'is_default' => 0, 'sort' => 3],
+        ['name' => 'Full Dispatched', 'color' => '#CFFAFE', 'text_color' => '#0891B2', 'is_default' => 0, 'sort' => 4],
+        ['name' => 'Closed', 'color' => '#F1F5F9', 'text_color' => '#64748B', 'is_default' => 0, 'sort' => 5],
     ];
     if (dbTableExists($conn, 'master_sales_statuses')) {
+        $hasSalesTextColor = function_exists('dbTableColumns')
+            && in_array('text_color', dbTableColumns($conn, 'master_sales_statuses'), true);
         // Migrate legacy names → new workflow statuses
         $renames = [
             'Open' => 'Pending',
@@ -414,11 +416,16 @@ function seedSalesDocumentMasters($conn = null): array
         $conn->query("UPDATE master_sales_statuses SET is_default = 0 WHERE status = 'active'");
         foreach ($salesRows as $row) {
             $nameEsc = $conn->real_escape_string((string) $row['name']);
+            $colorEsc = $conn->real_escape_string((string) $row['color']);
+            $textEsc = $conn->real_escape_string((string) ($row['text_color'] ?? $row['color']));
             $ex = $conn->query("SELECT id FROM master_sales_statuses WHERE name = '{$nameEsc}' LIMIT 1");
             if ($ex && ($er = $ex->fetch_assoc())) {
+                $setText = $hasSalesTextColor
+                    ? ", text_color = '{$textEsc}'"
+                    : '';
                 $conn->query(
                     "UPDATE master_sales_statuses SET
-                        color = '" . $conn->real_escape_string((string) $row['color']) . "',
+                        color = '{$colorEsc}'{$setText},
                         is_default = " . (!empty($row['is_default']) ? 1 : 0) . ",
                         sort_order = " . (int) $row['sort'] . ",
                         status = 'active', deleted_at = NULL, deleted_by = 0
@@ -426,11 +433,19 @@ function seedSalesDocumentMasters($conn = null): array
                 );
                 continue;
             }
-            $ok = $conn->query(
-                "INSERT INTO master_sales_statuses (name, color, is_default, sort_order, status)
-                 VALUES ('{$nameEsc}', '" . $conn->real_escape_string((string) $row['color']) . "', "
-                . (!empty($row['is_default']) ? 1 : 0) . ', ' . (int) $row['sort'] . ", 'active')"
-            );
+            if ($hasSalesTextColor) {
+                $ok = $conn->query(
+                    "INSERT INTO master_sales_statuses (name, color, text_color, is_default, sort_order, status)
+                     VALUES ('{$nameEsc}', '{$colorEsc}', '{$textEsc}', "
+                    . (!empty($row['is_default']) ? 1 : 0) . ', ' . (int) $row['sort'] . ", 'active')"
+                );
+            } else {
+                $ok = $conn->query(
+                    "INSERT INTO master_sales_statuses (name, color, is_default, sort_order, status)
+                     VALUES ('{$nameEsc}', '{$colorEsc}', "
+                    . (!empty($row['is_default']) ? 1 : 0) . ', ' . (int) $row['sort'] . ", 'active')"
+                );
+            }
             if ($ok) {
                 $counts['sales_statuses']++;
             }

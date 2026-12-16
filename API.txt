@@ -773,6 +773,7 @@ static String get getFollowupStatus => "${baseURL}get-followup-status";
 static String get getFollowupReason => "${baseURL}get-followup-reason";
 static String get getTeamPersonList => "${baseURL}team-person/list";
 static String get addEditInquiry => "${baseURL}inquiry/add_edit";
+static String get updateInquiryStatus => "${baseURL}inquiry/update-status";
 static String get visitList => "${baseURL}visit/list";
 static String get visitDelete => "${baseURL}visit/delete";
 static String get visitStart => "${baseURL}visit/start";

@@ -1213,6 +1213,10 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $oldCreatedBy = (int) ($existing['created_by'] ?? 0);
         $oldAssignTo = (int) ($existing['assign_to'] ?? 0);
         $newCreatedBy = $canEditCreatedBy ? $createdBy : $oldCreatedBy;
+        $oldStatusId = (int) ($existing['inquiry_status_id'] ?? 0);
+        if ($oldStatusId !== (int) $statusId) {
+            logInquiryStatusHistory($id, $oldStatusId, (int) $statusId, $updatedBy, $conn);
+        }
         if ($oldAssignTo !== $assignTo || $oldCreatedBy !== $newCreatedBy) {
             logInquiryAssignHistory([
                 'batch_id' => '',
@@ -1297,6 +1301,9 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
     $newId = (int) $conn->insert_id;
     if ($ok && $newId > 0) {
         saveInquiryProducts($newId, $data);
+        if ((int) $statusId > 0) {
+            logInquiryStatusHistory($newId, 0, (int) $statusId, $updatedBy, $conn);
+        }
         if ($assignTo > 0 || $createdBy > 0) {
             logInquiryAssignHistory([
                 'batch_id' => '',
@@ -1343,6 +1350,70 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         }
     }
     return ['ok' => $ok, 'error' => $err, 'id' => $newId, 'inquiry_no' => $inquiryNo];
+}
+
+/**
+ * Latest active follow-up note for an inquiry.
+ */
+function inquiryLatestFollowUpDetails($inquiryId)
+{
+    $inquiryId = (int) $inquiryId;
+    if ($inquiryId <= 0) {
+        return '';
+    }
+    $conn = getDBConnection();
+    if (!dbTableExists($conn, 'inquiry_follow_ups')) {
+        return '';
+    }
+    $res = $conn->query(
+        'SELECT follow_up_details, notes FROM inquiry_follow_ups
+         WHERE inquiry_id = ' . $inquiryId . " AND status = 'active'
+         ORDER BY id DESC LIMIT 1"
+    );
+    $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
+    if (!$row) {
+        return '';
+    }
+    $details = trim((string) ($row['follow_up_details'] ?? ''));
+    if ($details === '') {
+        $details = trim((string) ($row['notes'] ?? ''));
+    }
+    return $details;
+}
+
+/**
+ * Write follow-up details onto the latest active follow-up of an inquiry.
+ */
+function saveInquiryLatestFollowUpDetails($inquiryId, $details, $userId = 0)
+{
+    $inquiryId = (int) $inquiryId;
+    if ($inquiryId <= 0) {
+        return false;
+    }
+    $conn = getDBConnection();
+    if (!dbTableExists($conn, 'inquiry_follow_ups')) {
+        return false;
+    }
+    $details = trim((string) $details);
+    $userId = (int) $userId;
+    if ($userId <= 0) {
+        $userId = (int) auditUserId();
+    }
+    $res = $conn->query(
+        'SELECT id FROM inquiry_follow_ups
+         WHERE inquiry_id = ' . $inquiryId . " AND status = 'active'
+         ORDER BY id DESC LIMIT 1"
+    );
+    $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
+    if (!$row) {
+        return false;
+    }
+    $esc = $conn->real_escape_string($details);
+    return (bool) $conn->query(
+        "UPDATE inquiry_follow_ups
+         SET follow_up_details = '{$esc}', notes = '{$esc}', updated_by = " . $userId . '
+         WHERE id = ' . (int) $row['id']
+    );
 }
 
 /**
@@ -1699,10 +1770,18 @@ function updateInquiryStatusField($id, $field, $statusId)
     $conn = getDBConnection();
     ensureInquiryTables($conn);
     $sql = 'UPDATE inquiries SET `' . $field . '` = ' . (int) $statusId
+        . ', updated_by = ' . (int) auditUserId()
         . ' WHERE id = ' . (int) $id . " AND status = 'active'";
     $ok = $conn->query($sql);
     if (!$ok) {
         return ['ok' => false, 'error' => 'Could not update status.'];
+    }
+
+    if ($field === 'inquiry_status_id') {
+        $oldStatusId = (int) ($row['inquiry_status_id'] ?? 0);
+        if ($oldStatusId !== $statusId) {
+            logInquiryStatusHistory($id, $oldStatusId, $statusId, (int) auditUserId(), $conn);
+        }
     }
 
     $badge = $field === 'follow_up_status_id'
@@ -1715,6 +1794,83 @@ function updateInquiryStatusField($id, $field, $statusId)
         'badge'     => $badge,
         'field'     => $field,
     ];
+}
+
+/**
+ * Record one inquiry status change. Skips when from and to are the same.
+ */
+function logInquiryStatusHistory($inquiryId, $fromStatusId, $toStatusId, $changedBy = 0, $conn = null)
+{
+    $inquiryId = (int) $inquiryId;
+    $fromStatusId = (int) $fromStatusId;
+    $toStatusId = (int) $toStatusId;
+    if ($inquiryId <= 0 || $fromStatusId === $toStatusId) {
+        return false;
+    }
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    if (!dbTableExists($conn, 'inquiry_status_history')) {
+        ensureInquiryTables($conn);
+    }
+    if ($changedBy <= 0) {
+        $changedBy = (int) auditUserId();
+    }
+    $inquiryNo = '';
+    $res = $conn->query('SELECT inquiry_no FROM inquiries WHERE id = ' . $inquiryId . ' LIMIT 1');
+    if ($res && ($inq = $res->fetch_assoc())) {
+        $inquiryNo = trim((string) ($inq['inquiry_no'] ?? ''));
+    }
+    $sql = 'INSERT INTO inquiry_status_history
+        (inquiry_id, inquiry_no, from_status_id, to_status_id, changed_by, status, created_by, updated_by)
+        VALUES ('
+        . $inquiryId . ','
+        . inquirySqlQuote($conn, $inquiryNo) . ','
+        . $fromStatusId . ','
+        . $toStatusId . ','
+        . (int) $changedBy . ", 'active',"
+        . (int) $changedBy . ','
+        . (int) $changedBy . ')';
+    return (bool) $conn->query($sql);
+}
+
+/**
+ * Newest inquiry status changes first.
+ *
+ * @return array<int,array<string,mixed>>
+ */
+function getInquiryStatusHistory($inquiryId, $limit = 100)
+{
+    $conn = getDBConnection();
+    $inquiryId = (int) $inquiryId;
+    if ($inquiryId <= 0 || !dbTableExists($conn, 'inquiry_status_history')) {
+        return [];
+    }
+    $limit = (int) $limit;
+    if ($limit <= 0) {
+        $limit = 100;
+    }
+    $out = [];
+    $res = $conn->query(
+        'SELECT h.*,
+                fs.name AS from_status_name,
+                ts.name AS to_status_name,
+                u.full_name AS changed_by_name,
+                u.username AS changed_by_username
+         FROM inquiry_status_history h
+         LEFT JOIN master_inquiry_statuses fs ON fs.id = h.from_status_id
+         LEFT JOIN master_inquiry_statuses ts ON ts.id = h.to_status_id
+         LEFT JOIN users u ON u.id = h.changed_by
+         WHERE h.inquiry_id = ' . $inquiryId . " AND h.status = 'active'
+         ORDER BY h.id DESC
+         LIMIT " . $limit
+    );
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $out[] = $row;
+        }
+    }
+    return $out;
 }
 
 /**
