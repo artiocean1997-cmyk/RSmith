@@ -199,12 +199,15 @@ function getMastersConfig()
             'sortable'        => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Status'],
+                ['key' => 'sales_type', 'label' => 'Sales Type'],
                 ['key' => 'color', 'label' => 'Color'],
                 ['key' => 'text_color', 'label' => 'Text Color'],
                 ['key' => 'is_default', 'label' => 'Default'],
             ],
             'fields' => [
-                ['name' => 'name', 'label' => 'Status Name', 'type' => 'text', 'required' => true, 'span' => 2],
+                ['name' => 'name', 'label' => 'Status Name', 'type' => 'text', 'required' => true, 'span' => 1],
+                ['name' => 'sales_type', 'label' => 'Sales Type', 'type' => 'select', 'required' => true, 'span' => 1,
+                    'options' => ['quotation' => 'Quotation', 'order' => 'Order'], 'default' => 'order'],
                 ['name' => 'color', 'label' => 'Color', 'type' => 'color', 'required' => false, 'span' => 1, 'help' => 'Badge background color'],
                 ['name' => 'text_color', 'label' => 'Text Color', 'type' => 'color', 'required' => false, 'span' => 1, 'help' => 'Badge text color'],
                 ['name' => 'is_default', 'label' => 'Default for new Inquiry', 'type' => 'checkbox', 'required' => false, 'span' => 1,
@@ -227,12 +230,15 @@ function getMastersConfig()
             'sortable'        => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Status'],
+                ['key' => 'sales_type', 'label' => 'Sales Type'],
                 ['key' => 'color', 'label' => 'Color'],
                 ['key' => 'text_color', 'label' => 'Text Color'],
                 ['key' => 'is_default', 'label' => 'Default'],
             ],
             'fields' => [
-                ['name' => 'name', 'label' => 'Status Name', 'type' => 'text', 'required' => true, 'span' => 2],
+                ['name' => 'name', 'label' => 'Status Name', 'type' => 'text', 'required' => true, 'span' => 1],
+                ['name' => 'sales_type', 'label' => 'Sales Type', 'type' => 'select', 'required' => true, 'span' => 1,
+                    'options' => ['quotation' => 'Quotation', 'order' => 'Order'], 'default' => 'order'],
                 ['name' => 'color', 'label' => 'Color', 'type' => 'color', 'required' => false, 'span' => 1, 'help' => 'Badge background color'],
                 ['name' => 'text_color', 'label' => 'Text Color', 'type' => 'color', 'required' => false, 'span' => 1, 'help' => 'Badge text color'],
                 ['name' => 'is_default', 'label' => 'Default for new Inquiry', 'type' => 'checkbox', 'required' => false, 'span' => 1,
@@ -306,12 +312,15 @@ function getMastersConfig()
             'sortable'        => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Status'],
+                ['key' => 'sales_type', 'label' => 'Sales Type'],
                 ['key' => 'color', 'label' => 'Color'],
                 ['key' => 'text_color', 'label' => 'Text Color'],
                 ['key' => 'is_default', 'label' => 'Default'],
             ],
             'fields' => [
-                ['name' => 'name', 'label' => 'Status Name', 'type' => 'text', 'required' => true, 'span' => 2],
+                ['name' => 'name', 'label' => 'Status Name', 'type' => 'text', 'required' => true, 'span' => 1],
+                ['name' => 'sales_type', 'label' => 'Sales Type', 'type' => 'select', 'required' => true, 'span' => 1,
+                    'options' => ['quotation' => 'Quotation', 'order' => 'Order'], 'default' => 'order'],
                 ['name' => 'color', 'label' => 'Color', 'type' => 'color', 'required' => false, 'span' => 1, 'help' => 'Badge background color'],
                 ['name' => 'text_color', 'label' => 'Text Color', 'type' => 'color', 'required' => false, 'span' => 1, 'help' => 'Badge text color'],
                 ['name' => 'is_default', 'label' => 'Default for new Sales Order', 'type' => 'checkbox', 'required' => false, 'span' => 1],
@@ -331,6 +340,7 @@ function getMastersConfig()
             'color'           => '#0D9488',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Warehouse'],
                 ['key' => 'address', 'label' => 'Address'],
@@ -376,6 +386,7 @@ function getMastersConfig()
             'color'           => '#0284C7',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Unit'],
             ],
@@ -632,6 +643,7 @@ function getMastersConfig()
             'color'           => '#7C3AED',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Category Name'],
             ],
@@ -653,6 +665,7 @@ function getMastersConfig()
             'color'           => '#DB2777',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'product_category_id', 'label' => 'Category', 'fk_table' => 'product_categories'],
                 ['key' => 'name', 'label' => 'Subcategory Name'],
@@ -677,6 +690,8 @@ function getMastersConfig()
             'icon'            => 'fa-percent',
             'color'           => '#D97706',
             'name_field'      => 'name',
+            'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Tax Name'],
                 ['key' => 'rate', 'label' => 'Rate (%)'],
@@ -700,6 +715,7 @@ function getMastersConfig()
             'color'           => '#059669',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Variant Name'],
             ],
@@ -781,6 +797,7 @@ function getMastersConfig()
             'color'           => '#6366F1',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Category'],
             ],
@@ -860,6 +877,7 @@ function getMastersConfig()
             'color'           => '#14B8A6',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Leave Type'],
                 ['key' => 'days_allowed', 'label' => 'Days Allowed'],

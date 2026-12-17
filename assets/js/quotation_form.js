@@ -45,12 +45,13 @@
         $table.toggleClass('is-gst-off', !show);
         $table.toggleClass('is-gst-igst', show && igst);
         $table.toggleClass('is-gst-cgst', show && !igst);
-        var span = !show ? 5 : (igst ? 7 : 8);
-        $table.find('.js-gst-totals-span').attr('colspan', span);
-        jQuery('#quoItemsEmptyRow td').attr('colspan', !show ? 7 : (igst ? 9 : 10));
+        jQuery('#quoItemsEmptyRow td').attr('colspan', show ? 15 : 13);
+        jQuery('.js-gst-summary, .js-tcs-row').toggle(show);
         if (!show) {
             jQuery('#apply_gst').prop('checked', false);
-            jQuery('#apply_gst_foot, #apply_gst_foot_igst').prop('checked', false);
+            jQuery('#apply_gst_foot').prop('checked', false);
+            jQuery('#quoTcsApply').prop('checked', false);
+            jQuery('#quoTcsAmount').val('0.00').prop('readonly', true);
             jQuery('#gstin').val('');
         }
         jQuery('#quoItemsBody .quo-item-row').each(function () {
@@ -121,7 +122,7 @@
             $gstin.val('');
             if (force) {
                 jQuery('#apply_gst').prop('checked', false);
-                jQuery('#apply_gst_foot, #apply_gst_foot_igst').prop('checked', false);
+                jQuery('#apply_gst_foot').prop('checked', false);
                 jQuery('#apply_gst').triggerHandler('change');
             }
             return;
@@ -139,7 +140,7 @@
                 $apply.prop('checked', gstin !== '');
                 $apply.triggerHandler('change');
             }
-            jQuery('#apply_gst_foot, #apply_gst_foot_igst').prop('checked', gstin !== '');
+            jQuery('#apply_gst_foot').prop('checked', gstin !== '');
         }
     }
 
@@ -214,24 +215,45 @@
     function money(n) {
         n = parseFloat(n);
         if (isNaN(n) || !isFinite(n)) n = 0;
-        return n.toFixed(2);
+        return (Math.round(n * 100) / 100).toFixed(2);
     }
 
-    function currentCurrencySymbol() {
-        var $opt = jQuery('#customer_id option:selected');
-        var sym = ($opt.attr('data-currency-symbol') || '').trim();
-        return sym || '₹';
+    function moneyInt(n) {
+        n = parseFloat(n);
+        if (isNaN(n) || !isFinite(n)) n = 0;
+        return String(Math.round(n));
     }
 
-    function moneyLabel(n) {
-        return currentCurrencySymbol() + ' ' + money(n);
+    function qtyText(n) {
+        n = parseFloat(n);
+        if (isNaN(n) || !isFinite(n)) n = 0;
+        var s = n.toFixed(2);
+        return s.replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
     }
 
-    function syncCurrencyUi() {
-        var sym = currentCurrencySymbol();
-        jQuery('.js-currency-rate-head').text('Rate (' + sym + ')');
-        jQuery('.js-currency-amount-head').text('Amount (' + sym + ')');
+    function gstText(n) {
+        n = parseFloat(n);
+        if (isNaN(n) || !isFinite(n)) n = 0;
+        if (Math.abs(n - Math.round(n)) < 0.001) return String(Math.round(n));
+        return money(n);
     }
+
+    function round2(n) {
+        n = parseFloat(n);
+        if (isNaN(n) || !isFinite(n)) n = 0;
+        return Math.round(n * 100) / 100;
+    }
+
+    function discountPart(base, pct, amount) {
+        base = Math.max(0, base);
+        pct = Math.max(0, Math.min(100, pct || 0));
+        if (pct > 0) return round2(base * pct / 100);
+        amount = Math.max(0, amount || 0);
+        if (amount > base) amount = base;
+        return round2(amount);
+    }
+
+    function syncCurrencyUi() {}
 
     function isGstEnabled() {
         if (!customerIsIndia()) return false;
@@ -241,36 +263,91 @@
 
     function recalcRow($row) {
         var qty = parseFloat($row.find('.quo-qty').val()) || 0;
-        var rate = parseFloat($row.find('.quo-rate').val()) || 0;
-        var amount = qty * rate;
+        if (qty <= 0) qty = 1;
+        var price = Math.max(0, parseFloat($row.find('.quo-price').val()) || 0);
+        var flat = Math.max(0, parseFloat($row.find('.quo-disc-flat').val()) || 0);
+        var pct = Math.max(0, Math.min(100, parseFloat($row.find('.quo-disc-pct').val()) || 0));
+        var rate = round2(price - flat - (price * pct / 100));
+        if (rate < 0) rate = 0;
+        var amount = Math.round(qty * rate);
+        $row.find('.quo-rate').val(money(rate));
         $row.find('.quo-amount').val(money(amount));
-        var gstRate = parseFloat($row.find('.quo-gst-rate').val()) || 0;
-        var taxAmt = isGstEnabled() ? (amount * gstRate / 100) : 0;
-        var half = Math.round((taxAmt / 2) * 100) / 100;
-        var igst = customerIsIgst();
-        $row.find('.quo-tax-amount').val(money(taxAmt));
-        $row.find('.quo-cgst-amount').val(money(igst ? 0 : half));
-        $row.find('.quo-sgst-amount').val(money(igst ? 0 : (Math.round((taxAmt - half) * 100) / 100)));
-        $row.find('.quo-igst-amount').val(money(igst ? taxAmt : 0));
+        if (!customerIsIndia()) {
+            $row.find('.quo-gst-rate').val('0');
+        }
+        return amount;
     }
 
     function recalcTotal() {
-        var subtotal = 0;
-        var taxTotal = 0;
+        var rows = [];
+        var amountSum = 0;
+        var qtySum = 0;
         jQuery('#quoItemsBody .quo-item-row').each(function () {
-            subtotal += parseFloat(jQuery(this).find('.quo-amount').val()) || 0;
-            taxTotal += parseFloat(jQuery(this).find('.quo-tax-amount').val()) || 0;
+            var $row = jQuery(this);
+            var amount = recalcRow($row);
+            rows.push($row);
+            amountSum += amount;
+            qtySum += parseFloat($row.find('.quo-qty').val()) || 0;
         });
-        var transport = parseFloat(jQuery('#quoTransportCharges').val()) || 0;
-        var freight = parseFloat(jQuery('#quoFreightCharges').val()) || 0;
-        var igst = customerIsIgst();
-        var half = Math.round((taxTotal / 2) * 100) / 100;
-        jQuery('#quoSubtotal').text(moneyLabel(subtotal));
-        jQuery('#quoTaxTotal').text(moneyLabel(taxTotal));
-        jQuery('#quoCgstTotal').text(moneyLabel(igst ? 0 : half));
-        jQuery('#quoSgstTotal').text(moneyLabel(igst ? 0 : (Math.round((taxTotal - half) * 100) / 100)));
-        jQuery('#quoIgstTotal').text(moneyLabel(igst ? taxTotal : 0));
-        jQuery('#quoGrandTotal').text(moneyLabel(Math.round(subtotal + taxTotal + transport + freight)));
+        var cashPct = parseFloat(jQuery('#quoCashDiscPct').val()) || 0;
+        var cashAmt = discountPart(amountSum, cashPct, parseFloat(jQuery('#quoCashDiscAmt').val()) || 0);
+        if (cashPct > 0) jQuery('#quoCashDiscAmt').val(money(cashAmt));
+        var addPct = parseFloat(jQuery('#quoAddDiscPct').val()) || 0;
+        var addAmt = discountPart(amountSum, addPct, parseFloat(jQuery('#quoAddDiscAmt').val()) || 0);
+        if (cashAmt + addAmt > amountSum) addAmt = round2(Math.max(0, amountSum - cashAmt));
+        if (addPct > 0) jQuery('#quoAddDiscAmt').val(money(addAmt));
+        var headerDisc = round2(cashAmt + addAmt);
+        var shares = [];
+        var used = 0;
+        var last = rows.length - 1;
+        rows.forEach(function ($row, i) {
+            var amt = parseFloat($row.find('.quo-amount').val()) || 0;
+            var share = 0;
+            if (headerDisc > 0 && amountSum > 0) {
+                if (i === last) share = round2(headerDisc - used);
+                else {
+                    share = round2(amt / amountSum * headerDisc);
+                    used += share;
+                }
+            }
+            shares.push(share);
+        });
+        var taxableSum = 0;
+        var gstSum = 0;
+        var subSum = 0;
+        var gstOn = isGstEnabled();
+        rows.forEach(function ($row, i) {
+            var amt = parseFloat($row.find('.quo-amount').val()) || 0;
+            var taxable = round2(Math.max(0, amt - shares[i]));
+            var gstRate = gstOn ? (parseFloat($row.find('.quo-gst-rate').val()) || 0) : 0;
+            var gstAmt = (gstOn && gstRate > 0) ? round2(taxable * gstRate / 100) : 0;
+            var lineSub = round2(taxable + gstAmt);
+            $row.find('.quo-taxable').val(money(taxable));
+            $row.find('.quo-gst-amount').val(money(gstAmt));
+            $row.find('.quo-line-sub').val(money(lineSub));
+            taxableSum += taxable;
+            gstSum += gstAmt;
+            subSum += lineSub;
+        });
+        taxableSum = round2(taxableSum);
+        gstSum = gstOn ? round2(gstSum) : 0;
+        var transport = Math.max(0, parseFloat(jQuery('#quoTransportCharges').val()) || 0);
+        var freight = Math.max(0, parseFloat(jQuery('#quoFreightCharges').val()) || 0);
+        var tcsOn = jQuery('#quoTcsApply').is(':checked') && customerIsIndia();
+        var tcs = tcsOn ? Math.max(0, parseFloat(jQuery('#quoTcsAmount').val()) || 0) : 0;
+        if (!tcsOn) jQuery('#quoTcsAmount').val(money(0));
+        var raw = round2(taxableSum + gstSum + tcs + transport + freight);
+        var grand = Math.round(raw);
+        var roundOff = round2(grand - raw);
+        jQuery('#quoSumQty').text(qtyText(qtySum));
+        jQuery('#quoSumAmount').text(money(amountSum));
+        jQuery('#quoSumTaxable').text(money(taxableSum));
+        jQuery('#quoSumGst').text(money(gstSum));
+        jQuery('#quoSumSub').text(money(subSum));
+        jQuery('#quoTaxableTotal').val(money(taxableSum));
+        jQuery('#quoGstTotal').val(money(gstSum));
+        jQuery('#quoRoundOff').val(money(Math.abs(roundOff)));
+        jQuery('#quoGrandTotal').val(moneyInt(grand));
     }
 
     function syncEmptyRow() {
@@ -279,13 +356,7 @@
     }
 
     function bindRow($row) {
-        $row.on('input change', '.quo-qty', function () {
-            recalcRow($row);
-            recalcTotal();
-        });
-        $row.on('input change', '.quo-rate', function () {
-            jQuery(this).data('touched', true);
-            recalcRow($row);
+        $row.on('input change', '.quo-qty, .quo-price, .quo-disc-flat, .quo-disc-pct', function () {
             recalcTotal();
         });
         $row.on('click', '.quo-remove-item', function () {
@@ -295,13 +366,26 @@
         });
     }
 
-    jQuery('#apply_gst, #apply_gst_foot, #apply_gst_foot_igst').on('change', function () {
+    jQuery('#apply_gst, #apply_gst_foot').on('change', function () {
         var checked = jQuery(this).is(':checked');
         jQuery('#apply_gst').prop('checked', checked);
-        jQuery('#apply_gst_foot, #apply_gst_foot_igst').prop('checked', checked);
-        jQuery('#quoItemsBody .quo-item-row').each(function () {
-            recalcRow(jQuery(this));
-        });
+        jQuery('#apply_gst_foot').prop('checked', checked);
+        recalcTotal();
+    });
+
+    jQuery('#quoCashDiscAmt').on('input', function () {
+        jQuery('#quoCashDiscPct').val('');
+    });
+    jQuery('#quoAddDiscAmt').on('input', function () {
+        jQuery('#quoAddDiscPct').val('');
+    });
+    jQuery('#quoCashDiscPct, #quoCashDiscAmt, #quoAddDiscPct, #quoAddDiscAmt, #quoTcsAmount').on('input change', function () {
+        recalcTotal();
+    });
+    jQuery('#quoTcsApply').on('change', function () {
+        var on = jQuery(this).is(':checked');
+        jQuery('#quoTcsAmount').prop('readonly', !on);
+        if (!on) jQuery('#quoTcsAmount').val('0.00');
         recalcTotal();
     });
 
@@ -327,10 +411,28 @@
         var label = jQuery.trim($opt.text() || '');
         var hsn = $opt.attr('data-hsn') || '';
         var unit = $opt.attr('data-unit') || '';
+        var desc = $opt.attr('data-description') || '';
         var price = parseFloat($opt.attr('data-price')) || 0;
         var gstRate = parseFloat($opt.attr('data-gst-rate')) || 0;
         var tpl = document.getElementById('quoItemRowTpl');
         if (!tpl) {
+            productAddLock = false;
+            return;
+        }
+
+        var isDup = false;
+        jQuery('#quoItemsBody .quo-item-row').each(function () {
+            var rPid = String(jQuery(this).find('input[name="product_id[]"]').val() || '');
+            var rVid = String(jQuery(this).find('input[name="variant_id[]"]').val() || '');
+            if (rPid === String(pid) && rVid === String(vid)) {
+                isDup = true;
+                return false;
+            }
+        });
+        if (isDup) {
+            if (window.toastr) {
+                toastr.warning('This product is already added.');
+            }
             productAddLock = false;
             return;
         }
@@ -342,11 +444,14 @@
         $row.find('input[name="product_id[]"]').val(pid);
         $row.find('input[name="variant_id[]"]').val(vid);
         $row.find('.quo-prod-name').text(label);
+        $row.find('.quo-desc').val(desc);
         $row.find('.quo-hsn').val(hsn);
         $row.find('.quo-unit').val(unit);
         $row.find('.quo-qty').val('1');
-        $row.find('.quo-rate').val(money(price));
-        $row.find('.quo-gst-rate').val(money(gstRate));
+        $row.find('.quo-price').val(money(price));
+        $row.find('.quo-disc-flat').val('0.00');
+        $row.find('.quo-disc-pct').val('0.00');
+        $row.find('.quo-gst-rate').val(customerIsIndia() ? gstText(gstRate) : '0');
         bindRow($row);
         recalcRow($row);
         syncEmptyRow();
@@ -356,12 +461,13 @@
         setTimeout(function () { productAddLock = false; }, 0);
     }
 
-    // Select2 fires select + change — lock prevents double-add
-    jQuery('#quoProductPicker').on('change', function () {
-        addProductFromPicker(jQuery(this));
-    });
-    jQuery(document).on('select2:select', '#quoProductPicker', function () {
-        addProductFromPicker(jQuery(this));
+    jQuery('#quoProductAddBtn').on('click', function () {
+        var $picker = jQuery('#quoProductPicker');
+        if (!$picker.val()) {
+            if (window.toastr) toastr.error('Select an item first.');
+            return;
+        }
+        addProductFromPicker($picker);
     });
 
     // CKEditor 5 v49 — Remarks + Terms & Conditions

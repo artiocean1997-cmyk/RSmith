@@ -901,6 +901,26 @@ function saveSalesOrder(array $data, $id = 0, $userId = 0)
 
     $total = saveSalesOrderItems($id, $data, $actingUserId);
 
+    if (!$isUpdate && $quotationId > 0 && $id > 0 && dbTableExists($conn, 'quotation')) {
+        if (!function_exists('quotationResolveStatusId')) {
+            require_once __DIR__ . '/quotation_helper.php';
+        }
+        $orderStatusId = quotationResolveStatusId($conn, 'order generat');
+        if ($orderStatusId > 0) {
+            $qCols = dbTableColumns($conn, 'quotation');
+            $qSets = ['updated_by = ' . (int) $actingUserId];
+            if (in_array('is_approved', $qCols, true)) {
+                $qSets[] = 'is_approved = ' . (int) $orderStatusId;
+            }
+            if (in_array('sales_status_id', $qCols, true)) {
+                $qSets[] = 'sales_status_id = ' . (int) $orderStatusId;
+            }
+            $conn->query(
+                'UPDATE quotation SET ' . implode(', ', $qSets) . ' WHERE id = ' . (int) $quotationId
+            );
+        }
+    }
+
     if ($gstin !== '' && $customerId > 0) {
         $conn->query(
             "UPDATE customers SET gstin = '" . $conn->real_escape_string($gstin) . "', updated_by = " . $actingUserId
@@ -1003,7 +1023,7 @@ function salesOrderAjaxListJson()
     $whereBaseSql = implode(' AND ', $whereBase !== [] ? $whereBase : ['1=1']);
     [$recordsTotal, $recordsFiltered, $res] = crmDtQuery(
         $conn,
-        'q.*, i.inquiry_no, (SELECT COUNT(*) FROM sales_order_items qi WHERE qi.sales_order_id = q.id) AS item_count',
+        'q.*, i.inquiry_no, (SELECT quo.quotation_no FROM quotation quo WHERE quo.id = q.quotation_id LIMIT 1) AS quotation_no, (SELECT COUNT(*) FROM sales_order_items qi WHERE qi.sales_order_id = q.id) AS item_count',
         $joinFrom . ' WHERE ' . $whereSql,
         'q.id DESC',
         $dt,
@@ -1081,9 +1101,18 @@ function salesOrderAjaxListJson()
             $qDate = (string) ($row['sales_order_date'] ?? '');
             $qDateDisp = ($qDate !== '' && strtotime($qDate)) ? date('d-m-Y', strtotime($qDate)) : '—';
             $inqNo = trim((string) ($row['inquiry_no'] ?? ''));
-            $inqCell = $inqNo !== ''
-                ? '<a class="crm-link" href="' . htmlspecialchars(app_url('inquiry/view.php?id=' . (int) $row['inquiry_id'])) . '">'
-                    . '<span class="code-badge">' . htmlspecialchars($inqNo) . '</span></a>'
+            $quoNo = trim((string) ($row['quotation_no'] ?? ''));
+            $refBadges = [];
+            if ($quoNo !== '') {
+                $refBadges[] = '<a class="crm-link" href="' . htmlspecialchars(app_url('quotation/view.php?id=' . (int) ($row['quotation_id'] ?? 0))) . '">'
+                    . '<span class="code-badge">' . htmlspecialchars($quoNo) . '</span></a>';
+            }
+            if ($inqNo !== '') {
+                $refBadges[] = '<a class="crm-link" href="' . htmlspecialchars(app_url('inquiry/view.php?id=' . (int) $row['inquiry_id'])) . '">'
+                    . '<span class="code-badge">' . htmlspecialchars($inqNo) . '</span></a>';
+            }
+            $inqCell = $refBadges !== []
+                ? '<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">' . implode('', $refBadges) . '</div>'
                 : '<span class="crm-cell-empty">—</span>';
             $statusCell = salesStatusBadge((int) ($row['sales_status_id'] ?? 0));
             $custName = trim((string) ($row['customer_name'] ?? ''));

@@ -340,6 +340,9 @@
             return;
         }
         $table.addClass('is-drag-enabled');
+        $table.off('click.srBlock mousedown.srBlock').on('click.srBlock mousedown.srBlock', 'td:first-child, .crm-sr-cell, .crm-drag-handle', function (e) {
+            e.stopPropagation();
+        });
         masterSortable = Sortable.create(tbody, {
             animation: 150,
             handle: '.crm-drag-handle',
@@ -347,11 +350,16 @@
             ghostClass: 'crm-row-ghost',
             chosenClass: 'crm-row-chosen',
             dragClass: 'crm-row-drag',
+            onChoose: function () {
+                if (window.CrmActionMenu && typeof window.CrmActionMenu.hideRowHover === 'function') {
+                    window.CrmActionMenu.hideRowHover();
+                }
+            },
             onEnd: function () {
                 var info = table.page.info();
                 var pageIds = [];
                 $table.find('tbody tr').each(function () {
-                    var id = this.getAttribute('data-id');
+                    var id = this.getAttribute('data-id') || jQuery(this).find('.crm-sr-cell').attr('data-id');
                     if (id) pageIds.push(String(id));
                 });
                 var allIds = collectOrderedIds();

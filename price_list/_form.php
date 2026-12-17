@@ -70,6 +70,67 @@ $fmt = static function ($n) {
                 </div>
                 <div class="col-md-3">
                     <div class="form-group">
+                        <label for="flt_product_id">Product (Variant)</label>
+                        <select id="flt_product_id" class="form-control js-select2" data-placeholder="Select product">
+                            <option value="">All Products</option>
+                            <?php
+                            $connPl = function_exists('getDBConnection') ? getDBConnection() : null;
+                            if ($connPl) {
+                                $pvRes = @$connPl->query(
+                                    "SELECT p.id AS pid, p.name AS pname, p.product_category_id, p.product_subcategory_id, v.id AS vid, v.name AS vname, v.code AS vcode
+                                     FROM master_products p
+                                     LEFT JOIN master_product_variants v ON v.product_id = p.id AND v.status = 'active'
+                                     WHERE p.status = 'active'
+                                     ORDER BY p.name ASC, v.id ASC"
+                                );
+                                if ($pvRes) {
+                                    while ($pvr = $pvRes->fetch_assoc()) {
+                                        $pId = (int) ($pvr['pid'] ?? 0);
+                                        $vId = (int) ($pvr['vid'] ?? 0);
+                                        $catId = (int) ($pvr['product_category_id'] ?? 0);
+                                        $subId = (int) ($pvr['product_subcategory_id'] ?? 0);
+                                        $lbl = trim((string) ($pvr['pname'] ?? ''));
+                                        if ($vId > 0 && trim((string) ($pvr['vname'] ?? '')) !== '') {
+                                            $lbl .= ' - ' . trim((string) $pvr['vname']);
+                                        }
+                                        if (trim((string) ($pvr['vcode'] ?? '')) !== '') {
+                                            $lbl .= ' (' . trim((string) $pvr['vcode']) . ')';
+                                        }
+                                        echo '<option value="' . $pId . '" data-variant-id="' . $vId . '" data-cat-id="' . $catId . '" data-sub-id="' . $subId . '">' . htmlspecialchars($lbl) . '</option>';
+                                    }
+                                }
+                            }
+                            ?>
+                        </select>
+                        <script>
+                        (function () {
+                            if (!window.jQuery) return;
+                            var $ = window.jQuery;
+                            var $allOpts = $('#flt_product_id option').clone();
+                            function filterPlProducts() {
+                                var cid = String($('#flt_product_category_id').val() || '');
+                                var sid = String($('#flt_product_subcategory_id').val() || '');
+                                var $sel = $('#flt_product_id');
+                                $sel.empty();
+                                $allOpts.each(function () {
+                                    var $o = $(this);
+                                    var v = $o.val();
+                                    if (!v) { $sel.append($o.clone()); return; }
+                                    var oc = String($o.attr('data-cat-id') || '');
+                                    var os = String($o.attr('data-sub-id') || '');
+                                    if ((cid === '' || oc === cid) && (sid === '' || os === sid)) {
+                                        $sel.append($o.clone());
+                                    }
+                                });
+                                $sel.val('').trigger('change.select2');
+                            }
+                            $(document).on('change', '#flt_product_category_id, #flt_product_subcategory_id', filterPlProducts);
+                        })();
+                        </script>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="form-group">
                         <label for="pl_bulk_discount">Enter Discount (in %) <span class="req">*</span></label>
                         <div class="pl-discount-apply">
                             <input type="number" id="pl_bulk_discount" class="form-control" min="0" max="100" step="0.01" value="0" placeholder="0">

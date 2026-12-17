@@ -135,11 +135,14 @@ if ($inqId > 0 && function_exists('getInquiryRow')) {
             }
             $quotationItems[] = [
                 'product_id' => $pid,
+                'description' => isset($opts[$pid]) ? (string) ($opts[$pid]['description'] ?? '') : '',
                 'hsn' => isset($opts[$pid]) ? (string) ($opts[$pid]['hsn'] ?? '') : '',
                 'unit' => isset($opts[$pid]) ? (string) ($opts[$pid]['unit'] ?? '') : '',
                 'qty' => $qty,
+                'price' => $rate,
                 'rate' => $rate,
-                'amount' => round($qty * $rate, 2),
+                'gst_rate' => isset($opts[$pid]) ? (float) ($opts[$pid]['gst_rate'] ?? 0) : 0,
+                'amount' => round($qty * $rate, 0),
                 'requirements' => (string) ($ip['requirements'] ?? ''),
             ];
         }

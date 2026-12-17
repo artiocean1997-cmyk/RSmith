@@ -54,6 +54,13 @@ if (($master['key'] ?? '') === 'expense_subcategories') {
     }
 }
 
+if (($master['key'] ?? '') === 'sales_statuses') {
+    $ssCols = function_exists('dbTableColumns') ? dbTableColumns($conn, $master['table']) : [];
+    if (!in_array('sales_type', $ssCols, true)) {
+        @$conn->query("ALTER TABLE `{$master['table']}` ADD COLUMN sales_type VARCHAR(30) DEFAULT 'order'");
+    }
+}
+
 // Auto-fill gst_rate from product_tax_id for products master
 if (!empty($data['product_tax_id'])) {
     $taxRow = $conn->query("SELECT rate FROM master_product_tax WHERE id = " . (int) $data['product_tax_id'])->fetch_assoc();

@@ -18029,6 +18029,119 @@ body.quo-print-page .quo-footer { display: none; }
     margin-top: 6px;
     color: #64748b;
 }
+.quo-pd-add-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+.quo-pd-add-row .select2-container {
+    flex: 1 1 auto;
+    width: auto !important;
+}
+.quo-pd-add-row .btn-primary {
+    min-width: 76px;
+    height: 38px;
+}
+#quoItemsTable {
+    table-layout: auto;
+    min-width: 1480px;
+}
+#quoItemsTable .quo-th-product,
+#quoItemsTable .quo-td-product { width: auto; min-width: 180px; }
+#quoItemsTable .quo-th-desc,
+#quoItemsTable .quo-td-desc { min-width: 140px; }
+#quoItemsTable .quo-th-qty,
+#quoItemsTable .quo-th-price,
+#quoItemsTable .quo-th-dflat,
+#quoItemsTable .quo-th-dpct,
+#quoItemsTable .quo-th-rate,
+#quoItemsTable .quo-th-amount,
+#quoItemsTable .quo-th-taxable,
+#quoItemsTable .quo-th-gst,
+#quoItemsTable .quo-th-gstamt,
+#quoItemsTable .quo-th-sub,
+#quoItemsTable .quo-td-qty,
+#quoItemsTable .quo-td-price,
+#quoItemsTable .quo-td-dflat,
+#quoItemsTable .quo-td-dpct,
+#quoItemsTable .quo-td-rate,
+#quoItemsTable .quo-td-amount,
+#quoItemsTable .quo-td-taxable,
+#quoItemsTable .quo-td-gst,
+#quoItemsTable .quo-td-gstamt,
+#quoItemsTable .quo-td-sub {
+    text-align: right;
+}
+#quoItemsTable .form-control[readonly] {
+    background: #f1f3f5;
+    color: #334155;
+}
+#quoItemsTable .quo-qty,
+#quoItemsTable .quo-price,
+#quoItemsTable .quo-disc-flat,
+#quoItemsTable .quo-disc-pct,
+#quoItemsTable .quo-rate,
+#quoItemsTable .quo-amount,
+#quoItemsTable .quo-taxable,
+#quoItemsTable .quo-gst-rate,
+#quoItemsTable .quo-gst-amount,
+#quoItemsTable .quo-line-sub {
+    text-align: right;
+    min-width: 72px;
+}
+#quoItemsTable tfoot td {
+    background: #f3f4f6;
+    font-weight: 600;
+    text-align: right;
+    color: #334155;
+}
+.quo-disc-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px 16px;
+    margin-top: 16px;
+}
+.quo-bill-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 18px 28px;
+    margin-top: 14px;
+    align-items: end;
+}
+.quo-charge-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 16px;
+}
+.quo-summary-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+.quo-summary-row label {
+    margin: 0;
+    font-weight: 600;
+    color: #334155;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+.quo-summary-row .form-control {
+    width: 140px;
+    max-width: 46%;
+    text-align: right;
+    background: #eceff3;
+}
+.quo-summary-grand .form-control {
+    font-weight: 700;
+}
+@media (max-width: 1100px) {
+    .quo-disc-grid { grid-template-columns: 1fr 1fr; }
+    .quo-bill-layout { grid-template-columns: 1fr; }
+}
 .crm-form {
     padding-bottom: 24px;
 }

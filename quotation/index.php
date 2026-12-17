@@ -112,6 +112,7 @@ if (isset($_GET['msg'])) {
                         <th>Date</th>
                         <th>Expiry</th>
                         <th>Inquiry</th>
+                        <th>Sales Status</th>
                         <th>Customer</th>
                         <th>Items</th>
                         <th>Total</th>

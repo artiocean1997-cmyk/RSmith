@@ -295,7 +295,7 @@ if (!function_exists('masterFieldValue')) {
                     $connProdVar = getDBConnection();
                     $pvCols = dbTableColumns($connProdVar, 'master_product_variants');
                     $sel = 'id, name, code, price, sort_order';
-                    foreach (['description', 'weight', 'min_stock_qty', 'max_stock_qty', 'including_gst'] as $extraCol) {
+                    foreach (['variant_id', 'description', 'weight', 'min_stock_qty', 'max_stock_qty', 'including_gst'] as $extraCol) {
                         if (in_array($extraCol, $pvCols, true)) {
                             $sel .= ', `' . $extraCol . '`';
                         }
@@ -313,6 +313,7 @@ if (!function_exists('masterFieldValue')) {
                 if ($productVariants === []) {
                     $productVariants[] = [
                         'id' => 0,
+                        'variant_id' => 0,
                         'name' => 'Without Variant',
                         'code' => '',
                         'description' => '',
@@ -328,12 +329,6 @@ if (!function_exists('masterFieldValue')) {
                 };
             ?>
             <div class="form-section mt-20">
-                <div class="section-head-flex">
-                    <h3 class="m-0"><i class="fa-solid fa-cubes"></i> Product Variants</h3>
-                    <button type="button" class="btn-secondary btn-sm" id="prodAddVariantBtn">
-                        <i class="fa-solid fa-plus"></i> Add Variant
-                    </button>
-                </div>
                 <div class="table-wrap prod-variants-wrap">
                     <table class="data-table prod-variants-grid" id="prodVariantsGrid">
                         <thead>
@@ -354,6 +349,7 @@ if (!function_exists('masterFieldValue')) {
                             <tr class="prod-var-row">
                                 <td>
                                     <input type="hidden" name="variant_id[]" value="<?php echo (int) ($pv['id'] ?? 0); ?>">
+                                    <input type="hidden" name="variant_master_id[]" value="<?php echo (int) ($pv['variant_id'] ?? 0); ?>">
                                     <input type="text" name="variant_name[]" class="form-control" maxlength="150" required
                                            placeholder="Variant Name"
                                            value="<?php echo htmlspecialchars((string) ($pv['name'] ?? '')); ?>">
@@ -537,8 +533,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!id || !name) return;
 
         var existing = false;
-        varBody.querySelectorAll('input[name="variant_name[]"]').forEach(function (inp) {
-            if (String(inp.value || '').trim().toLowerCase() === name.toLowerCase()) {
+        varBody.querySelectorAll('.prod-var-row').forEach(function (row) {
+            var mid = row.querySelector('input[name="variant_master_id[]"]');
+            var inp = row.querySelector('input[name="variant_name[]"]');
+            if (mid && String(mid.value || '') === id) {
+                existing = true;
+            }
+            if (inp && String(inp.value || '').trim().toLowerCase() === name.toLowerCase()) {
                 existing = true;
             }
         });
@@ -563,6 +564,10 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         if (!target) return;
         var nameInp = target.querySelector('input[name="variant_name[]"]');
+        var masterInp = target.querySelector('input[name="variant_master_id[]"]');
+        if (masterInp) {
+            masterInp.value = id;
+        }
         if (nameInp) {
             nameInp.value = name;
             nameInp.focus();
@@ -588,6 +593,7 @@ document.addEventListener('DOMContentLoaded', function () {
     <tr class="prod-var-row">
         <td>
             <input type="hidden" name="variant_id[]" value="0">
+            <input type="hidden" name="variant_master_id[]" value="0">
             <input type="text" name="variant_name[]" class="form-control" maxlength="150" required placeholder="Variant Name" value="">
         </td>
         <td>

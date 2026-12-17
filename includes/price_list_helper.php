@@ -394,6 +394,9 @@ function savePriceListItems($priceListId, array $data, $userId = 0)
     $conn->query('DELETE FROM price_list_items WHERE price_list_id = ' . $priceListId);
     $productMap = getPriceListProductOptions();
     $itemCols = dbTableColumns($conn, 'price_list_items');
+    if (!in_array('variant_id', $itemCols, true)) {
+        @$conn->query("ALTER TABLE price_list_items ADD COLUMN variant_id INT DEFAULT 0");
+    }
     $hasBase = in_array('base_price', $itemCols, true);
     $hasGstCol = in_array('gst_rate', $itemCols, true);
     $hasDisc = in_array('discount_percent', $itemCols, true);

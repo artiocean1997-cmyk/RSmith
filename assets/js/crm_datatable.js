@@ -245,4 +245,10 @@
         styleSearch: styleSearch,
         renumberSr: renumberSr
     };
+
+    if ($) {
+        $(document).on('mouseenter mouseover click mousedown contextmenu', 'table.dataTable tbody tr td:first-child, .crm-sr-cell, .crm-drag-handle', function (e) {
+            e.stopPropagation();
+        });
+    }
 })(window, window.jQuery);

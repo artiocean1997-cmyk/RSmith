@@ -516,6 +516,7 @@ function productImportRun(array $csvRows)
         $seenV = [];
         $variantPost = [
             'variant_id'            => [],
+            'variant_master_id'     => [],
             'variant_name'          => [],
             'variant_code'          => [],
             'variant_description'   => [],
@@ -544,6 +545,7 @@ function productImportRun(array $csvRows)
             }
 
             $variantPost['variant_id'][] = 0;
+            $variantPost['variant_master_id'][] = (int) ($vmRes['id'] ?? 0);
             $variantPost['variant_name'][] = $vn;
             $variantPost['variant_code'][] = (string) ($v['variant_code'] ?? '');
             $variantPost['variant_description'][] = (string) ($v['variant_description'] ?? '');

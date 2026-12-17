@@ -1160,6 +1160,10 @@ function masterNameExists(array $config, $name, $excludeId = 0, array $data = []
     if ($excludeId > 0) {
         $where[] = 't.id <> ' . $excludeId;
     }
+    if (($config['key'] ?? '') === 'sales_statuses' && in_array('sales_type', $cols, true)) {
+        $st = trim((string) ($data['sales_type'] ?? 'order'));
+        $where[] = "IFNULL(t.sales_type, 'order') = '" . $conn->real_escape_string($st) . "'";
+    }
 
     foreach (masterNameUniqueScopeColumns($config) as $scopeCol) {
         $scopeCol = preg_replace('/[^a-z0-9_]/', '', (string) $scopeCol);
@@ -1793,8 +1797,10 @@ function saveProductVariantsGrid($conn, $productId, array $post)
     $hasMin = in_array('min_stock_qty', $cols, true);
     $hasMax = in_array('max_stock_qty', $cols, true);
     $hasInc = in_array('including_gst', $cols, true);
+    $hasMasterId = in_array('variant_id', $cols, true);
 
     $ids    = is_array($post['variant_id'] ?? null) ? $post['variant_id'] : [];
+    $masterIds = is_array($post['variant_master_id'] ?? null) ? $post['variant_master_id'] : [];
     $names  = is_array($post['variant_name'] ?? null) ? $post['variant_name'] : [];
     $codes  = is_array($post['variant_code'] ?? null) ? $post['variant_code'] : [];
     $prices = is_array($post['variant_price'] ?? null) ? $post['variant_price'] : [];
@@ -1810,6 +1816,27 @@ function saveProductVariantsGrid($conn, $productId, array $post)
     $sortPos = 1;
     $firstPrice = null;
     $firstCode = '';
+    $nameToMasterId = [];
+    $idToMasterName = [];
+    if ($hasMasterId && dbTableExists($conn, 'master_product_variant_masters')) {
+        $mRes = $conn->query(
+            "SELECT id, name FROM master_product_variant_masters WHERE status = 'active'"
+        );
+        if ($mRes) {
+            while ($mr = $mRes->fetch_assoc()) {
+                $mid = (int) ($mr['id'] ?? 0);
+                $mname = trim((string) ($mr['name'] ?? ''));
+                if ($mid <= 0 || $mname === '') {
+                    continue;
+                }
+                $idToMasterName[$mid] = $mname;
+                $mkey = strtolower($mname);
+                if (!isset($nameToMasterId[$mkey])) {
+                    $nameToMasterId[$mkey] = $mid;
+                }
+            }
+        }
+    }
 
     foreach ($names as $i => $rawName) {
         $name = trim((string) $rawName);
@@ -1817,6 +1844,14 @@ function saveProductVariantsGrid($conn, $productId, array $post)
             continue;
         }
         $vid   = isset($ids[$i]) ? (int) $ids[$i] : 0;
+        $postedMaster = isset($masterIds[$i]) ? (int) $masterIds[$i] : 0;
+        $masterId = $nameToMasterId[strtolower($name)] ?? 0;
+        if ($masterId <= 0 && $postedMaster > 0) {
+            $postedName = $idToMasterName[$postedMaster] ?? '';
+            if ($postedName !== '' && strtolower($postedName) === strtolower($name)) {
+                $masterId = $postedMaster;
+            }
+        }
         $code  = isset($codes[$i]) ? trim((string) $codes[$i]) : '';
         $price = isset($prices[$i]) ? (float) $prices[$i] : 0.0;
         if ($price < 0) {
@@ -1836,6 +1871,7 @@ function saveProductVariantsGrid($conn, $productId, array $post)
         }
         $rowsToSave[] = [
             'id' => $vid,
+            'variant_id' => $masterId,
             'name' => $name,
             'code' => $code,
             'price' => $price,
@@ -1900,6 +1936,9 @@ function saveProductVariantsGrid($conn, $productId, array $post)
             if ($hasInc) {
                 $sets[] = "including_gst = {$incSql}";
             }
+            if ($hasMasterId) {
+                $sets[] = 'variant_id = ' . (int) $r['variant_id'];
+            }
             $conn->query(
                 'UPDATE master_product_variants SET ' . implode(', ', $sets)
                 . ' WHERE id = ' . (int) $r['id'] . " AND product_id = {$productId}"
@@ -1948,6 +1987,12 @@ function saveProductVariantsGrid($conn, $productId, array $post)
                 }
                 array_splice($insCols, $pos, 0, ['including_gst']);
                 array_splice($insVals, $pos, 0, [(string) $incSql]);
+            }
+            if ($hasMasterId) {
+                $pos = array_search('product_id', $insCols, true);
+                $pos = $pos === false ? 1 : $pos + 1;
+                array_splice($insCols, $pos, 0, ['variant_id']);
+                array_splice($insVals, $pos, 0, [(string) (int) $r['variant_id']]);
             }
             $conn->query(
                 'INSERT INTO master_product_variants (' . implode(', ', $insCols) . ') VALUES (' . implode(', ', $insVals) . ')'
@@ -2403,7 +2448,7 @@ function masterAjaxListJson(array $config)
 
             $isActive = dbIsStatusActive($row['status'] ?? 1);
 
-            if ($sortable && $isActive) {
+            if ($isActive) {
                 $item = [
                     '<span class="crm-sr-cell" data-id="' . $id . '">'
                     . '<i class="fa-solid fa-arrows-up-down-left-right crm-drag-handle" title="Drag to reorder" aria-hidden="true"></i>'

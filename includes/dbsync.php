@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 100; // customers.company_name removed
+    return 105; // quotation item price, discounts, taxable, tcs, round off
 }
 
 /**
@@ -658,6 +658,7 @@ function getDbSchemaSql()
             "CREATE TABLE IF NOT EXISTS master_product_variants (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 product_id INT NOT NULL DEFAULT 0,
+                variant_id INT NOT NULL DEFAULT 0,
                 name VARCHAR(150) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
                 description VARCHAR(255) DEFAULT NULL,
@@ -675,7 +676,8 @@ function getDbSchemaSql()
                 deleted_at DATETIME NULL DEFAULT NULL,
                 deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_product_variants_status (status),
-                INDEX idx_product_variants_product (product_id)
+                INDEX idx_product_variants_product (product_id),
+                INDEX idx_product_variants_master (variant_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'master_inquiry_statuses' =>
@@ -1034,6 +1036,14 @@ function getDbSchemaSql()
                 tax_total DECIMAL(14,2) NOT NULL DEFAULT 0.00,
                 transport_charges DECIMAL(14,2) NOT NULL DEFAULT 0.00,
                 freight_charges DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                cash_discount_percentage DECIMAL(8,2) NOT NULL DEFAULT 0.00,
+                cash_discount_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                additional_discount_percentage DECIMAL(8,2) NOT NULL DEFAULT 0.00,
+                additional_discount_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                taxable_total DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                is_tcs_applicable TINYINT(1) NOT NULL DEFAULT 0,
+                tcs_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                round_off DECIMAL(14,2) NOT NULL DEFAULT 0.00,
                 grand_total DECIMAL(14,2) NOT NULL DEFAULT 0.00,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
@@ -1057,13 +1067,19 @@ function getDbSchemaSql()
                 product_id INT NOT NULL DEFAULT 0,
                 variant_id INT NOT NULL DEFAULT 0,
                 product_name VARCHAR(200) DEFAULT NULL,
+                description VARCHAR(500) DEFAULT NULL,
                 hsn VARCHAR(40) DEFAULT NULL,
                 unit VARCHAR(40) DEFAULT NULL,
                 qty DECIMAL(12,2) NOT NULL DEFAULT 1.00,
+                price DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                discount_flat DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                discount_percentage DECIMAL(8,2) NOT NULL DEFAULT 0.00,
                 rate DECIMAL(12,2) NOT NULL DEFAULT 0.00,
                 amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
                 gst_rate DECIMAL(5,2) NOT NULL DEFAULT 0.00,
                 tax_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                taxable_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                line_subtotal DECIMAL(14,2) NOT NULL DEFAULT 0.00,
                 sort_order INT NOT NULL DEFAULT 0,
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
@@ -3173,6 +3189,33 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'master_products', 'video_link', 'VARCHAR(500) DEFAULT NULL AFTER attachment', $log);
     dbAddColumnIfMissing($conn, 'master_products', 'min_stock_qty', 'DECIMAL(14,3) NOT NULL DEFAULT 0.000 AFTER product_tax_id', $log);
     dbAddColumnIfMissing($conn, 'master_products', 'max_stock_qty', 'DECIMAL(14,3) NOT NULL DEFAULT 0.000 AFTER min_stock_qty', $log);
+    dbAddColumnIfMissing($conn, 'master_product_variants', 'variant_id', 'INT NOT NULL DEFAULT 0 AFTER product_id', $log);
+    if (dbTableExists($conn, 'master_product_variants') && in_array('variant_id', dbTableColumns($conn, 'master_product_variants'), true)) {
+        $varIdx = $conn->query("SHOW INDEX FROM master_product_variants WHERE Key_name = 'idx_product_variants_master'");
+        if ($varIdx && $varIdx->num_rows === 0) {
+            $okIdx = $conn->query('ALTER TABLE master_product_variants ADD INDEX idx_product_variants_master (variant_id)');
+            $log[] = [
+                'type' => $okIdx ? 'ok' : 'error',
+                'msg'  => ($okIdx ? 'Added index' : 'Failed index') . ' master_product_variants.idx_product_variants_master'
+                    . ($okIdx ? '' : (': ' . $conn->error)),
+            ];
+        }
+        if (dbTableExists($conn, 'master_product_variant_masters')) {
+            $okFill = $conn->query(
+                "UPDATE master_product_variants v
+                 INNER JOIN master_product_variant_masters m
+                    ON m.status = 'active'
+                   AND LOWER(TRIM(m.name)) = LOWER(TRIM(v.name))
+                 SET v.variant_id = m.id
+                 WHERE v.variant_id = 0"
+            );
+            $log[] = [
+                'type' => $okFill ? 'ok' : 'error',
+                'msg'  => ($okFill ? 'Backfilled' : 'Failed backfill') . ' master_product_variants.variant_id from variant name'
+                    . ($okFill ? '' : (': ' . $conn->error)),
+            ];
+        }
+    }
     dbAddColumnIfMissing($conn, 'master_product_variants', 'description', 'VARCHAR(255) DEFAULT NULL AFTER code', $log);
     dbAddColumnIfMissing($conn, 'master_product_variants', 'weight', 'DECIMAL(12,3) NOT NULL DEFAULT 0.000 AFTER description', $log);
     dbAddColumnIfMissing($conn, 'master_product_variants', 'min_stock_qty', 'DECIMAL(14,3) NOT NULL DEFAULT 0.000 AFTER price', $log);
@@ -3182,6 +3225,44 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'quotation_items', 'unit', 'VARCHAR(40) DEFAULT NULL AFTER hsn', $log);
     dbAddColumnIfMissing($conn, 'quotation_items', 'variant_id', 'INT NOT NULL DEFAULT 0 AFTER product_id', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'apply_gst', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER gstin', $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'is_approved', 'INT NOT NULL DEFAULT 0', $log);
+    if (dbTableExists($conn, 'quotation') && in_array('is_approved', dbTableColumns($conn, 'quotation'), true)) {
+        $okApproveCol = $conn->query('ALTER TABLE quotation MODIFY is_approved INT NOT NULL DEFAULT 0');
+        if (!$okApproveCol) {
+            $log[] = ['type' => 'error', 'msg' => 'Failed quotation.is_approved type: ' . $conn->error];
+        }
+    }
+    if (
+        dbTableExists($conn, 'quotation')
+        && dbTableExists($conn, 'sales_orders')
+        && dbTableExists($conn, 'master_sales_statuses')
+        && in_array('is_approved', dbTableColumns($conn, 'quotation'), true)
+    ) {
+        $ogRes = $conn->query(
+            "SELECT id FROM master_sales_statuses
+             WHERE status = 'active' AND LOWER(TRIM(name)) LIKE '%order generat%'
+             ORDER BY (IFNULL(sales_type, '') = 'quotation') DESC, id ASC
+             LIMIT 1"
+        );
+        $ogId = ($ogRes && ($ogRow = $ogRes->fetch_assoc())) ? (int) ($ogRow['id'] ?? 0) : 0;
+        if ($ogId > 0) {
+            $sets = ['q.is_approved = ' . $ogId];
+            if (in_array('sales_status_id', dbTableColumns($conn, 'quotation'), true)) {
+                $sets[] = 'q.sales_status_id = ' . $ogId;
+            }
+            $okFill = $conn->query(
+                'UPDATE quotation q
+                 INNER JOIN sales_orders s ON s.quotation_id = q.id AND s.status = \'active\'
+                 SET ' . implode(', ', $sets) . '
+                 WHERE q.is_approved <> ' . $ogId
+            );
+            $log[] = [
+                'type' => $okFill ? 'ok' : 'error',
+                'msg'  => ($okFill ? 'Set' : 'Failed') . ' quotation.is_approved for existing generated orders'
+                    . ($okFill ? '' : (': ' . $conn->error)),
+            ];
+        }
+    }
     dbAddColumnIfMissing($conn, 'customers', 'gstin', 'VARCHAR(30) DEFAULT NULL AFTER contact_person', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'gstin', 'VARCHAR(30) DEFAULT NULL AFTER company_name', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'transport_by', 'VARCHAR(150) DEFAULT NULL AFTER shipping_address', $log);
@@ -3220,6 +3301,20 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'quotation', 'tax_total', "DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER subtotal", $log);
     dbAddColumnIfMissing($conn, 'quotation', 'transport_charges', "DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER tax_total", $log);
     dbAddColumnIfMissing($conn, 'quotation', 'freight_charges', "DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER transport_charges", $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'cash_discount_percentage', "DECIMAL(8,2) NOT NULL DEFAULT 0.00 AFTER freight_charges", $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'cash_discount_amount', "DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER cash_discount_percentage", $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'additional_discount_percentage', "DECIMAL(8,2) NOT NULL DEFAULT 0.00 AFTER cash_discount_amount", $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'additional_discount_amount', "DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER additional_discount_percentage", $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'taxable_total', "DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER additional_discount_amount", $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'is_tcs_applicable', "TINYINT(1) NOT NULL DEFAULT 0 AFTER taxable_total", $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'tcs_amount', "DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER is_tcs_applicable", $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'round_off', "DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER tcs_amount", $log);
+    dbAddColumnIfMissing($conn, 'quotation_items', 'description', 'VARCHAR(500) DEFAULT NULL AFTER product_name', $log);
+    dbAddColumnIfMissing($conn, 'quotation_items', 'price', "DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER unit", $log);
+    dbAddColumnIfMissing($conn, 'quotation_items', 'discount_flat', "DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER price", $log);
+    dbAddColumnIfMissing($conn, 'quotation_items', 'discount_percentage', "DECIMAL(8,2) NOT NULL DEFAULT 0.00 AFTER discount_flat", $log);
+    dbAddColumnIfMissing($conn, 'quotation_items', 'taxable_amount', "DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER tax_amount", $log);
+    dbAddColumnIfMissing($conn, 'quotation_items', 'line_subtotal', "DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER taxable_amount", $log);
     dbDropColumnIfExists($conn, 'company_settings', 'tax_type', $log);
     // Removed Quotation Remarks Master
     if (dbTableExists($conn, 'master_quotation_remarks')) {

@@ -187,6 +187,14 @@
         ));
     }
 
+    function isSrDragTarget(el) {
+        return !!(el && el.closest && el.closest('td.crm-col-sr, .crm-sr-cell, .crm-drag-handle'));
+    }
+
+    function isRowDragging() {
+        return !!document.querySelector('tr.crm-row-chosen, tr.crm-row-drag, tr.sortable-chosen');
+    }
+
     function moveRowHoverActions(menu, clientX, clientY) {
         if (!menu) return;
         var sourceDd = menu.querySelector('.crm-action-dropdown');
@@ -239,7 +247,10 @@
         document.addEventListener('mousemove', function (e) {
             var tr = e.target && e.target.closest ? e.target.closest('table[data-row-hover-actions="1"] tbody tr') : null;
             if (!tr) return;
-            if (isStatusTarget(e.target)) return;
+            if (isStatusTarget(e.target) || isSrDragTarget(e.target) || isRowDragging()) {
+                hideRowHoverActions();
+                return;
+            }
             if (hoverOnMenu) return;
 
             clearHoverClose();

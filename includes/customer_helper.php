@@ -205,9 +205,6 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
     if ($phone === '') {
         return ['ok' => false, 'error' => 'Phone is required.', 'id' => $id];
     }
-    if ($whatsapp === '') {
-        return ['ok' => false, 'error' => 'WhatsApp is required.', 'id' => $id];
-    }
     if ($email === '') {
         return ['ok' => false, 'error' => 'Email is required.', 'id' => $id];
     }

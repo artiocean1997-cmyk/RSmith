@@ -3038,51 +3038,74 @@ function apiMobileGetProductVariantList(array $input)
     apiMobileRequireWebAccess('masters', 'view');
     $conn = getDBConnection();
     $items = [];
+    if (!dbTableExists($conn, 'master_product_variants')) {
+        apiJson(true, 'Product list.', $items);
+    }
+
+    $vCols = dbTableColumns($conn, 'master_product_variants');
+    $hasMasterId = in_array('variant_id', $vCols, true);
+    $hasWeight = in_array('weight', $vCols, true);
+    $hasInc = in_array('including_gst', $vCols, true);
+    $sel = 'v.id AS line_id, v.name AS variant_name, v.code AS variant_code, v.price AS variant_price';
+    if ($hasMasterId) {
+        $sel .= ', v.variant_id AS master_variant_id';
+    }
+    if ($hasWeight) {
+        $sel .= ', v.weight AS product_weight';
+    }
+    if ($hasInc) {
+        $sel .= ', v.including_gst';
+    }
+
     $res = $conn->query(
-        "SELECT p.id AS product_id, p.name AS product_name, p.hsn AS hsn_code, p.price AS prod_price,
-                p.gst_rate AS prod_gst, p.code AS prod_code,
+        "SELECT {$sel},
+                p.id AS product_id, p.name AS product_name, p.hsn AS hsn_code, p.code AS prod_code,
                 c.name AS product_category, sc.name AS product_sub_category,
-                pt.name AS product_tax_name, pt.rate AS tax_rate,
-                v.id AS variant_id, v.name AS variant_name, v.code AS variant_code, v.price AS variant_price
-         FROM master_products p
+                pt.name AS product_tax_name, pt.rate AS tax_rate
+         FROM master_product_variants v
+         INNER JOIN master_products p ON p.id = v.product_id AND p.status = 'active'
          LEFT JOIN master_product_categories c ON c.id = p.product_category_id
          LEFT JOIN master_product_subcategories sc ON sc.id = p.product_subcategory_id
          LEFT JOIN master_product_tax pt ON pt.id = p.product_tax_id
-         LEFT JOIN master_product_variants v ON v.product_id = p.id AND v.status = 'active'
-         WHERE p.status = 'active'
+         WHERE v.status = 'active'
          ORDER BY p.id DESC, v.id ASC"
     );
+    $numStr = static function ($n) {
+        $s = rtrim(rtrim(number_format((float) $n, 3, '.', ''), '0'), '.');
+        return $s === '' ? '0' : $s;
+    };
     if ($res) {
         while ($r = $res->fetch_assoc()) {
+            $lineId = (int) ($r['line_id'] ?? 0);
+            if ($lineId <= 0) {
+                continue;
+            }
             $pId = (int) ($r['product_id'] ?? 0);
-            $vId = (int) ($r['variant_id'] ?? 0);
+            $masterVariantId = (int) ($r['master_variant_id'] ?? 0);
             $pName = trim((string) ($r['product_name'] ?? ''));
             $vName = trim((string) ($r['variant_name'] ?? ''));
             $pCode = trim((string) (($r['variant_code'] ?? '') !== '' ? $r['variant_code'] : ($r['prod_code'] ?? '')));
-            $price = (float) ($vId > 0 ? ($r['variant_price'] ?? 0) : ($r['prod_price'] ?? 0));
-            $taxVal = (string) ($r['tax_rate'] ?? ($r['prod_gst'] ?? '0'));
-            $fullProd = implode(' - ', array_filter([$pName, $vName, $pCode], static function ($x) { return $x !== ''; }));
+            $price = (float) ($r['variant_price'] ?? 0);
+            $fullProd = implode(' - ', array_filter([$pName, $vName, $pCode], static function ($x) {
+                return $x !== '';
+            }));
 
             $items[] = [
-                'id'                       => (string) ($vId > 0 ? $vId : $pId),
-                'product_variant_id'       => $vId,
-                'product_variant_price_id' => $vId,
+                'id'                       => (string) $lineId,
+                'product_variant_id'       => $masterVariantId,
+                'product_variant_price_id' => $lineId,
                 'product_id'               => $pId,
                 'product'                  => $fullProd !== '' ? $fullProd : $pName,
                 'variant_name'             => $vName,
                 'product_category'         => (string) ($r['product_category'] ?? ''),
                 'product_sub_category'     => (string) ($r['product_sub_category'] ?? ''),
                 'product_tax_name'         => (string) ($r['product_tax_name'] ?? ''),
-                'product_tax_value'        => $taxVal,
+                'product_tax_value'        => $numStr($r['tax_rate'] ?? 0),
                 'hsn_code'                 => (string) ($r['hsn_code'] ?? ''),
                 'price'                    => $price,
-                'base_price'               => $price,
-                'gst_amount'               => 0,
-                'original_price'           => $price,
-                'discounted_selling_price' => $price,
-                'product_weight'           => '0',
+                'product_weight'           => $numStr($r['product_weight'] ?? 0),
                 'product_code'             => $pCode,
-                'including_gst'            => '0',
+                'including_gst'            => !empty($r['including_gst']) ? '1' : '0',
             ];
         }
     }
@@ -3161,6 +3184,7 @@ function apiMobileProductAddEdit(array $input)
     if (!empty($input['variants']) && is_array($input['variants'])) {
         $post = [
             'variant_id' => [],
+            'variant_master_id' => [],
             'variant_name' => [],
             'variant_code' => [],
             'variant_price' => [],
@@ -3172,6 +3196,7 @@ function apiMobileProductAddEdit(array $input)
                 continue;
             }
             $post['variant_id'][] = (int) ($v['id'] ?? 0);
+            $post['variant_master_id'][] = (int) ($v['variant_master_id'] ?? 0);
             $post['variant_name'][] = (string) ($v['name'] ?? '');
             $post['variant_code'][] = (string) ($v['code'] ?? '');
             $post['variant_price'][] = (float) ($v['price'] ?? 0);
@@ -3199,51 +3224,129 @@ function apiMobileGetProductAndVariant(array $input)
         $priceListId = getCustomerPriceListId($customerId);
     }
     $options = getSalesOrderProductOptions($priceListId);
+    $conn = getDBConnection();
+    $productMeta = [];
+    if (dbTableExists($conn, 'master_products')) {
+        $metaRes = $conn->query(
+            "SELECT p.id,
+                    p.product_category_id, p.product_subcategory_id, p.gst_rate,
+                    c.name AS product_category,
+                    sc.name AS product_sub_category,
+                    pt.name AS product_tax_name, pt.rate AS tax_rate
+             FROM master_products p
+             LEFT JOIN master_product_categories c ON c.id = p.product_category_id
+             LEFT JOIN master_product_subcategories sc ON sc.id = p.product_subcategory_id
+             LEFT JOIN master_product_tax pt ON pt.id = p.product_tax_id
+             WHERE p.status = 'active'"
+        );
+        if ($metaRes) {
+            while ($mr = $metaRes->fetch_assoc()) {
+                $taxRate = $mr['tax_rate'];
+                if ($taxRate === null || $taxRate === '') {
+                    $taxRate = $mr['gst_rate'] ?? 0;
+                }
+                $productMeta[(int) $mr['id']] = [
+                    'product_category_id'    => (int) ($mr['product_category_id'] ?? 0),
+                    'product_subcategory_id' => (int) ($mr['product_subcategory_id'] ?? 0),
+                    'product_category'       => (string) ($mr['product_category'] ?? ''),
+                    'product_sub_category'   => (string) ($mr['product_sub_category'] ?? ''),
+                    'product_tax_name'       => (string) ($mr['product_tax_name'] ?? ''),
+                    'product_tax_value'      => (float) $taxRate,
+                ];
+            }
+        }
+    }
+    $variantRows = [];
+    if (dbTableExists($conn, 'master_product_variants')) {
+        $vCols = dbTableColumns($conn, 'master_product_variants');
+        $vSel = 'id, name, code, price';
+        if (in_array('variant_id', $vCols, true)) {
+            $vSel .= ', variant_id';
+        }
+        if (in_array('weight', $vCols, true)) {
+            $vSel .= ', weight';
+        }
+        if (in_array('including_gst', $vCols, true)) {
+            $vSel .= ', including_gst';
+        }
+        $vRes = $conn->query(
+            "SELECT {$vSel} FROM master_product_variants WHERE status = 'active'"
+        );
+        if ($vRes) {
+            while ($vr = $vRes->fetch_assoc()) {
+                $variantRows[(int) ($vr['id'] ?? 0)] = $vr;
+            }
+        }
+    }
+    $numStr = static function ($n) {
+        $s = rtrim(rtrim(number_format((float) $n, 3, '.', ''), '0'), '.');
+        return $s === '' ? '0' : $s;
+    };
     $catId = (int) ($input['product_category_id'] ?? 0);
     $subId = (int) ($input['product_subcategory_id'] ?? 0);
     $search = strtolower(trim((string) ($input['search'] ?? '')));
     $data = [];
     foreach ($options as $pid => $op) {
-        if ($catId > 0 && (int) ($op['product_category_id'] ?? 0) !== $catId) {
+        $pid = (int) $pid;
+        $meta = $productMeta[$pid] ?? [
+            'product_category_id'    => (int) ($op['product_category_id'] ?? 0),
+            'product_subcategory_id' => (int) ($op['product_subcategory_id'] ?? 0),
+            'product_category'       => '',
+            'product_sub_category'   => '',
+            'product_tax_name'       => '',
+            'product_tax_value'      => (float) ($op['gst_rate'] ?? 0),
+        ];
+        if ($catId > 0 && (int) $meta['product_category_id'] !== $catId) {
             continue;
         }
-        if ($subId > 0 && (int) ($op['product_subcategory_id'] ?? 0) !== $subId) {
+        if ($subId > 0 && (int) $meta['product_subcategory_id'] !== $subId) {
             continue;
-        }
-        if ($search !== '') {
-            $hay = strtolower((string) ($op['label'] ?? $op['name'] ?? ''));
-            if (strpos($hay, $search) === false) {
-                continue;
-            }
         }
         $variants = !empty($op['variants']) && is_array($op['variants']) ? $op['variants'] : [];
-        if ($variants !== []) {
-            foreach ($variants as $v) {
-                $vPrice = (float) ($v['price'] ?? 0);
-                if ($vPrice <= 0) {
-                    $vPrice = (float) ($op['price'] ?? 0);
-                }
-                $data[] = [
-                    'product_id' => (int) $pid,
-                    'variant_id' => (int) ($v['id'] ?? 0),
-                    'label' => (string) ($v['label'] ?? ''),
-                    'name' => (string) ($op['name'] ?? ''),
-                    'hsn' => (string) ($op['hsn'] ?? ''),
-                    'unit' => (string) ($op['unit'] ?? ''),
-                    'price' => $vPrice,
-                    'gst_rate' => (float) ($op['gst_rate'] ?? 0),
-                ];
+        foreach ($variants as $v) {
+            $lineId = (int) ($v['id'] ?? 0);
+            if ($lineId <= 0) {
+                continue;
             }
-        } else {
+            $row = $variantRows[$lineId] ?? [];
+            $pName = trim((string) ($op['name'] ?? ''));
+            $vName = trim((string) ($row['name'] ?? ($v['name'] ?? '')));
+            $pCode = trim((string) ($row['code'] ?? ($v['code'] ?? '')));
+            if ($pCode === '') {
+                $pCode = trim((string) ($op['code'] ?? ''));
+            }
+            $fullProd = implode(' - ', array_filter([$pName, $vName, $pCode], static function ($x) {
+                return $x !== '';
+            }));
+            if ($search !== '') {
+                $hay = strtolower($fullProd . ' ' . $pName . ' ' . $vName);
+                if (strpos($hay, $search) === false) {
+                    continue;
+                }
+            }
+            $price = (float) ($v['price'] ?? 0);
+            if ($price <= 0) {
+                $price = (float) ($row['price'] ?? 0);
+            }
+            if ($price <= 0) {
+                $price = (float) ($op['price'] ?? 0);
+            }
             $data[] = [
-                'product_id' => (int) $pid,
-                'variant_id' => 0,
-                'label' => (string) ($op['label'] ?? ''),
-                'name' => (string) ($op['name'] ?? ''),
-                'hsn' => (string) ($op['hsn'] ?? ''),
-                'unit' => (string) ($op['unit'] ?? ''),
-                'price' => (float) ($op['price'] ?? 0),
-                'gst_rate' => (float) ($op['gst_rate'] ?? 0),
+                'id'                       => (string) $lineId,
+                'product_variant_id'       => (int) ($row['variant_id'] ?? 0),
+                'product_variant_price_id' => $lineId,
+                'product_id'               => $pid,
+                'product'                  => $fullProd !== '' ? $fullProd : $pName,
+                'variant_name'             => $vName,
+                'product_category'         => (string) $meta['product_category'],
+                'product_sub_category'     => (string) $meta['product_sub_category'],
+                'product_tax_name'         => (string) $meta['product_tax_name'],
+                'product_tax_value'        => $numStr($meta['product_tax_value']),
+                'hsn_code'                 => (string) ($op['hsn'] ?? ''),
+                'price'                    => $price,
+                'product_weight'           => $numStr($row['weight'] ?? 0),
+                'product_code'             => $pCode,
+                'including_gst'            => !empty($row['including_gst']) ? '1' : '0',
             ];
         }
     }
@@ -3579,10 +3682,20 @@ function apiMobileQuotationDetail(array $input)
 
     foreach ($rawItems as $it) {
         $qty = (float) ($it['qty'] ?? 0);
-        $rate = (float) ($it['rate'] ?? ($it['price'] ?? 0));
-        $discPct = (float) ($it['discount_pct'] ?? ($it['discount_percentage'] ?? 0));
-        $discAmt = (float) ($it['discount_amount'] ?? 0);
-        $taxable = (float) ($it['taxable_amount'] ?? ($it['amount'] ?? ($qty * $rate)));
+        $listPrice = (float) ($it['price'] ?? 0);
+        $rate = (float) ($it['rate'] ?? 0);
+        if ($listPrice <= 0) {
+            $listPrice = $rate;
+        }
+        if ($rate <= 0) {
+            $rate = $listPrice;
+        }
+        $discPct = (float) ($it['discount_percentage'] ?? ($it['discount_pct'] ?? 0));
+        $discAmt = (float) ($it['discount_flat'] ?? ($it['discount_amount'] ?? 0));
+        $taxable = (float) ($it['taxable_amount'] ?? 0);
+        if ($taxable <= 0 && $listPrice <= 0) {
+            $taxable = (float) ($it['amount'] ?? ($qty * $rate));
+        }
         $gstPct = $isIndia ? (float) ($it['gst_rate'] ?? ($it['gst_pct'] ?? 0)) : 0.0;
         $gstAmt = $isIndia ? (float) ($it['tax_amount'] ?? ($it['gst_amount'] ?? 0)) : 0.0;
         $sub = $taxable + $gstAmt;
@@ -3616,7 +3729,7 @@ function apiMobileQuotationDetail(array $input)
             'product_variant_id'        => $idStr($it['variant_id'] ?? ($it['product_variant_id'] ?? 0)),
             'variant_name'              => $vName,
             'product_variant_price_id'  => $idStr($it['product_variant_price_id'] ?? 0),
-            'price'                     => (string) $rate,
+            'price'                     => (string) $listPrice,
             'product_weight'            => (string) ($it['product_weight'] ?? '0'),
             'inner_pack_qty'            => (string) ($it['inner_pack_qty'] ?? '0'),
             'outer_pack_qty'            => (string) ($it['outer_pack_qty'] ?? '0'),
@@ -3658,7 +3771,18 @@ function apiMobileQuotationDetail(array $input)
 
     $transportCharge = (float) ($row['transport_charges'] ?? 0);
     $packingCharge = (float) ($row['freight_charges'] ?? 0);
-    $grandTotal = round($totalTaxable + $totalGst + $transportCharge + $packingCharge);
+    $storedGrand = (float) ($row['grand_total'] ?? 0);
+    $grandTotal = $storedGrand > 0
+        ? $storedGrand
+        : round($totalTaxable + $totalGst + $transportCharge + $packingCharge);
+    $storedTaxable = (float) ($row['taxable_total'] ?? 0);
+    if ($storedTaxable > 0) {
+        $totalTaxable = $storedTaxable;
+    }
+    $storedGst = (float) ($row['tax_total'] ?? 0);
+    if ($storedGst > 0) {
+        $totalGst = $storedGst;
+    }
 
     $tcId = (int) ($row['terms_condition_id'] ?? 0);
     $tcTitle = '';
@@ -3738,18 +3862,18 @@ function apiMobileQuotationDetail(array $input)
             'id'   => $idStr($tdId),
             'name' => $tdName,
         ],
-        'cash_discount_percentage'       => '0',
-        'cash_discount_amount'           => '0.00',
-        'additional_discount_percentage' => '0',
-        'additional_discount_amount'     => '0.00',
+        'cash_discount_percentage'       => (string) ($row['cash_discount_percentage'] ?? '0'),
+        'cash_discount_amount'           => number_format((float) ($row['cash_discount_amount'] ?? 0), 2, '.', ''),
+        'additional_discount_percentage' => (string) ($row['additional_discount_percentage'] ?? '0'),
+        'additional_discount_amount'     => number_format((float) ($row['additional_discount_amount'] ?? 0), 2, '.', ''),
         'packing_forwarding_charge'      => (string) $packingCharge,
         'transport_charge'               => (string) $transportCharge,
         'total_taxable'                  => number_format($totalTaxable, 2, '.', ''),
         'is_gst_applicable'              => $isIndia ? '1' : '0',
         'gst_amount'                     => number_format($totalGst, 2, '.', ''),
-        'is_tcs_applicable'              => '0',
-        'tcs_amount'                     => '0.00',
-        'round_off'                      => '0',
+        'is_tcs_applicable'              => ((int) ($row['is_tcs_applicable'] ?? 0) === 1) ? '1' : '0',
+        'tcs_amount'                     => number_format((float) ($row['tcs_amount'] ?? 0), 2, '.', ''),
+        'round_off'                      => number_format((float) ($row['round_off'] ?? 0), 2, '.', ''),
         'grand_total'                    => number_format($grandTotal, 2, '.', ''),
         'master_quantity'                => number_format($totalQty, 2, '.', ''),
         'master_amount'                  => number_format($totalTaxable, 2, '.', ''),

@@ -353,15 +353,37 @@ function crmBuildQuotationPdfHtml(array $row, array $items, array $opts = [])
 
         $html .= '<table class="pdf-totals" width="100%" cellspacing="0" cellpadding="0"><tr><td width="48%"></td><td width="52%">';
         $html .= '<table class="pdf-totals-inner" width="100%" cellspacing="0" cellpadding="0">';
-        $html .= '<tr><td class="lbl">Subtotal</td><td class="val pdf-num">' . $pdfMoney($row['subtotal'] ?? 0) . '</td></tr>';
-        if ($showGst) {
-            $html .= '<tr><td class="lbl">Tax Total</td><td class="val pdf-num">' . $pdfMoney($row['tax_total'] ?? 0) . '</td></tr>';
+        $pdfCash = (float) ($row['cash_discount_amount'] ?? 0);
+        $pdfAdd = (float) ($row['additional_discount_amount'] ?? 0);
+        $pdfTaxable = (float) ($row['taxable_total'] ?? 0);
+        $pdfTcs = (float) ($row['tcs_amount'] ?? 0);
+        $pdfRound = (float) ($row['round_off'] ?? 0);
+        if ($pdfCash > 0 || $pdfAdd > 0 || $pdfTaxable > 0) {
+            $html .= '<tr><td class="lbl">Amount</td><td class="val pdf-num">' . $pdfMoney($row['subtotal'] ?? 0) . '</td></tr>';
+            if ($pdfCash > 0) {
+                $html .= '<tr><td class="lbl">Cash Discount</td><td class="val pdf-num">' . $pdfMoney($pdfCash) . '</td></tr>';
+            }
+            if ($pdfAdd > 0) {
+                $html .= '<tr><td class="lbl">Additional Discount</td><td class="val pdf-num">' . $pdfMoney($pdfAdd) . '</td></tr>';
+            }
+            $html .= '<tr><td class="lbl">Total Taxable</td><td class="val pdf-num">' . $pdfMoney($pdfTaxable) . '</td></tr>';
+        } else {
+            $html .= '<tr><td class="lbl">Subtotal</td><td class="val pdf-num">' . $pdfMoney($row['subtotal'] ?? 0) . '</td></tr>';
         }
-        if ($transportChargesVal > 0) {
-            $html .= '<tr><td class="lbl">Transport Charges</td><td class="val pdf-num">' . $pdfMoney($transportChargesVal) . '</td></tr>';
+        if ($showGst) {
+            $html .= '<tr><td class="lbl">GST Amount</td><td class="val pdf-num">' . $pdfMoney($row['tax_total'] ?? 0) . '</td></tr>';
+        }
+        if ($pdfTcs > 0) {
+            $html .= '<tr><td class="lbl">TCS Amount</td><td class="val pdf-num">' . $pdfMoney($pdfTcs) . '</td></tr>';
         }
         if ($freightChargesVal > 0) {
-            $html .= '<tr><td class="lbl">Freight Charges</td><td class="val pdf-num">' . $pdfMoney($freightChargesVal) . '</td></tr>';
+            $html .= '<tr><td class="lbl">Packing &amp; Forwarding</td><td class="val pdf-num">' . $pdfMoney($freightChargesVal) . '</td></tr>';
+        }
+        if ($transportChargesVal > 0) {
+            $html .= '<tr><td class="lbl">Transport</td><td class="val pdf-num">' . $pdfMoney($transportChargesVal) . '</td></tr>';
+        }
+        if (abs($pdfRound) >= 0.01) {
+            $html .= '<tr><td class="lbl">Round Off</td><td class="val pdf-num">' . $pdfMoney(abs($pdfRound)) . '</td></tr>';
         }
         // Inline white color — mPDF often keeps .val { color:#111 } over tr.grand
         $html .= '<tr class="grand">'

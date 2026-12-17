@@ -294,6 +294,134 @@ function getQuotationRow($id)
     return ($res && ($row = $res->fetch_assoc())) ? $row : null;
 }
 
+function quotationRoundMoney($n)
+{
+    return round((float) $n, 2);
+}
+
+function quotationDiscountPart($base, $pct, $amount)
+{
+    $base = max(0, (float) $base);
+    $pct = max(0, min(100, (float) $pct));
+    if ($pct > 0) {
+        return quotationRoundMoney($base * $pct / 100);
+    }
+    $amount = max(0, (float) $amount);
+    if ($amount > $base) {
+        $amount = $base;
+    }
+    return quotationRoundMoney($amount);
+}
+
+/**
+ * Line price → discount → rate → nearest-rupee amount.
+ * Cash + additional discount reduce taxable in proportion to line amount.
+ * GST is on taxable. Grand total is the nearest rupee.
+ *
+ * @param array<int, array<string, mixed>> $lines
+ * @param array<string, mixed> $header
+ * @return array<string, mixed>
+ */
+function quotationCalcDocument(array $lines, array $header)
+{
+    $applyGst = !empty($header['apply_gst']);
+    $outLines = [];
+    $amounts = [];
+    foreach ($lines as $line) {
+        $qty = (float) ($line['qty'] ?? 0);
+        if ($qty <= 0) {
+            $qty = 1;
+        }
+        $price = max(0, (float) ($line['price'] ?? 0));
+        $flat = max(0, (float) ($line['discount_flat'] ?? 0));
+        $pct = max(0, min(100, (float) ($line['discount_percentage'] ?? 0)));
+        $rate = quotationRoundMoney($price - $flat - ($price * $pct / 100));
+        if ($rate < 0) {
+            $rate = 0.0;
+        }
+        $amount = (float) round($qty * $rate, 0);
+        $gstRate = max(0, (float) ($line['gst_rate'] ?? 0));
+        $outLines[] = $line + [
+            'qty' => $qty,
+            'price' => quotationRoundMoney($price),
+            'discount_flat' => quotationRoundMoney($flat),
+            'discount_percentage' => quotationRoundMoney($pct),
+            'rate' => $rate,
+            'amount' => $amount,
+            'gst_rate' => quotationRoundMoney($gstRate),
+        ];
+        $amounts[] = $amount;
+    }
+
+    $amountSum = (float) array_sum($amounts);
+    $cash = quotationDiscountPart(
+        $amountSum,
+        (float) ($header['cash_discount_percentage'] ?? 0),
+        (float) ($header['cash_discount_amount'] ?? 0)
+    );
+    $add = quotationDiscountPart(
+        $amountSum,
+        (float) ($header['additional_discount_percentage'] ?? 0),
+        (float) ($header['additional_discount_amount'] ?? 0)
+    );
+    if ($cash + $add > $amountSum) {
+        $add = quotationRoundMoney(max(0, $amountSum - $cash));
+    }
+    $headerDisc = quotationRoundMoney($cash + $add);
+    $shares = array_fill(0, count($amounts), 0.0);
+    if ($headerDisc > 0 && $amountSum > 0 && $amounts !== []) {
+        $used = 0.0;
+        $last = count($amounts) - 1;
+        foreach ($amounts as $i => $amt) {
+            if ($i === $last) {
+                $shares[$i] = quotationRoundMoney($headerDisc - $used);
+            } else {
+                $shares[$i] = quotationRoundMoney($amt / $amountSum * $headerDisc);
+                $used += $shares[$i];
+            }
+        }
+    }
+
+    $taxableSum = 0.0;
+    $gstSum = 0.0;
+    $subSum = 0.0;
+    foreach ($outLines as $i => $line) {
+        $taxable = quotationRoundMoney(max(0, $line['amount'] - $shares[$i]));
+        $gstAmt = ($applyGst && $line['gst_rate'] > 0)
+            ? quotationRoundMoney($taxable * $line['gst_rate'] / 100)
+            : 0.0;
+        $lineSub = quotationRoundMoney($taxable + $gstAmt);
+        $outLines[$i]['taxable_amount'] = $taxable;
+        $outLines[$i]['tax_amount'] = $gstAmt;
+        $outLines[$i]['line_subtotal'] = $lineSub;
+        $taxableSum += $taxable;
+        $gstSum += $gstAmt;
+        $subSum += $lineSub;
+    }
+
+    $taxableSum = quotationRoundMoney($taxableSum);
+    $gstSum = $applyGst ? quotationRoundMoney($gstSum) : 0.0;
+    $transport = max(0, quotationRoundMoney($header['transport_charges'] ?? 0));
+    $freight = max(0, quotationRoundMoney($header['freight_charges'] ?? 0));
+    $tcsOn = !empty($header['is_tcs_applicable']);
+    $tcs = $tcsOn ? max(0, quotationRoundMoney($header['tcs_amount'] ?? 0)) : 0.0;
+    $raw = quotationRoundMoney($taxableSum + $gstSum + $tcs + $transport + $freight);
+    $grand = (float) round($raw, 0);
+
+    return [
+        'lines' => $outLines,
+        'amount_total' => quotationRoundMoney($amountSum),
+        'cash_discount_amount' => $cash,
+        'additional_discount_amount' => $add,
+        'taxable_total' => $taxableSum,
+        'tax_total' => $gstSum,
+        'tcs_amount' => $tcs,
+        'round_off' => quotationRoundMoney($grand - $raw),
+        'grand_total' => $grand,
+        'line_subtotal_total' => quotationRoundMoney($subSum),
+    ];
+}
+
 function getQuotationItems($quotationId)
 {
     $conn = getDBConnection();
@@ -304,7 +432,9 @@ function getQuotationItems($quotationId)
         return $rows;
     }
     $res = $conn->query(
-        'SELECT product_id, variant_id, product_name, hsn, unit, qty, rate, amount, gst_rate, tax_amount
+        'SELECT product_id, variant_id, product_name, description, hsn, unit, qty, price,
+                discount_flat, discount_percentage, rate, amount, gst_rate, tax_amount,
+                taxable_amount, line_subtotal
          FROM quotation_items
          WHERE quotation_id = ' . $quotationId . '
          ORDER BY sort_order ASC, id ASC'
@@ -312,16 +442,22 @@ function getQuotationItems($quotationId)
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $rows[] = [
-                'product_id'   => (int) ($row['product_id'] ?? 0),
-                'variant_id'   => (int) ($row['variant_id'] ?? 0),
-                'product_name' => (string) ($row['product_name'] ?? ''),
-                'hsn'          => (string) ($row['hsn'] ?? ''),
-                'unit'         => (string) ($row['unit'] ?? ''),
-                'qty'          => (float) ($row['qty'] ?? 1),
-                'rate'         => (float) ($row['rate'] ?? 0),
-                'amount'       => (float) ($row['amount'] ?? 0),
-                'gst_rate'     => (float) ($row['gst_rate'] ?? 0),
-                'tax_amount'   => (float) ($row['tax_amount'] ?? 0),
+                'product_id'           => (int) ($row['product_id'] ?? 0),
+                'variant_id'           => (int) ($row['variant_id'] ?? 0),
+                'product_name'         => (string) ($row['product_name'] ?? ''),
+                'description'          => (string) ($row['description'] ?? ''),
+                'hsn'                  => (string) ($row['hsn'] ?? ''),
+                'unit'                 => (string) ($row['unit'] ?? ''),
+                'qty'                  => (float) ($row['qty'] ?? 1),
+                'price'                => (float) ($row['price'] ?? 0),
+                'discount_flat'        => (float) ($row['discount_flat'] ?? 0),
+                'discount_percentage'  => (float) ($row['discount_percentage'] ?? 0),
+                'rate'                 => (float) ($row['rate'] ?? 0),
+                'amount'               => (float) ($row['amount'] ?? 0),
+                'gst_rate'             => (float) ($row['gst_rate'] ?? 0),
+                'tax_amount'           => (float) ($row['tax_amount'] ?? 0),
+                'taxable_amount'       => (float) ($row['taxable_amount'] ?? 0),
+                'line_subtotal'        => (float) ($row['line_subtotal'] ?? 0),
             ];
         }
     }
@@ -342,26 +478,24 @@ function saveQuotationItems($quotationId, array $data, $userId = 0)
 
     $productIds = $data['product_id'] ?? [];
     $variantIds = $data['variant_id'] ?? [];
+    $descriptions = $data['description'] ?? [];
     $hsns = $data['hsn'] ?? [];
     $units = $data['unit'] ?? [];
     $qtys = $data['qty'] ?? [];
-    $rates = $data['rate'] ?? [];
+    $prices = $data['price'] ?? [];
+    $discFlats = $data['discount_flat'] ?? [];
+    $discPcts = $data['discount_percentage'] ?? [];
+    $gstRates = $data['gst_rate'] ?? [];
     if (!is_array($productIds)) {
         $productIds = [];
     }
 
     $productMap = getQuotationProductOptions();
-    $custStateId = 0;
     $quoRow = getQuotationRow($quotationId);
-    if ($quoRow) {
-        $custStateId = (int) ($quoRow['state_id'] ?? 0);
-    }
     $applyGst = !isset($data['apply_gst']) || (string) $data['apply_gst'] === '1';
-    $taxEnabled = $applyGst;
+    $draftLines = [];
+    $lineMeta = [];
 
-    $subtotal = 0.0;
-    $taxTotal = 0.0;
-    $sort = 0;
     foreach ($productIds as $i => $pid) {
         $pid = (int) $pid;
         if ($pid <= 0) {
@@ -378,28 +512,25 @@ function saveQuotationItems($quotationId, array $data, $userId = 0)
             }
         }
         $qty = isset($qtys[$i]) ? (float) $qtys[$i] : 1;
-        if ($qty <= 0) {
-            $qty = 1;
-        }
-        $rate = isset($rates[$i]) ? (float) $rates[$i] : 0;
-        if ($rate < 0) {
-            $rate = 0;
-        }
-        if ($rate <= 0) {
+        $price = isset($prices[$i]) ? (float) $prices[$i] : 0;
+        if ($price <= 0) {
             if ($variantRow !== null && (float) ($variantRow['price'] ?? 0) > 0) {
-                $rate = (float) $variantRow['price'];
+                $price = (float) $variantRow['price'];
             } elseif (isset($productMap[$pid])) {
-                $rate = (float) ($productMap[$pid]['price'] ?? 0);
+                $price = (float) ($productMap[$pid]['price'] ?? 0);
             }
         }
-        $amount = round($qty * $rate, 2);
-        $subtotal += $amount;
-        $gstRate = isset($productMap[$pid]) ? (float) ($productMap[$pid]['gst_rate'] ?? 0) : 0;
-        $taxAmount = ($taxEnabled && $gstRate > 0) ? round($amount * $gstRate / 100, 2) : 0;
-        $taxTotal += $taxAmount;
+        $gstRate = isset($gstRates[$i]) ? (float) $gstRates[$i] : 0;
+        if ($gstRate <= 0 && isset($productMap[$pid])) {
+            $gstRate = (float) ($productMap[$pid]['gst_rate'] ?? 0);
+        }
         $pName = isset($productMap[$pid])
             ? crmProductOptionLabel($productMap[$pid], $variantRow)
             : '';
+        $desc = isset($descriptions[$i]) ? trim((string) $descriptions[$i]) : '';
+        if ($desc === '' && isset($productMap[$pid])) {
+            $desc = (string) ($productMap[$pid]['description'] ?? '');
+        }
         $hsn = isset($hsns[$i]) ? trim((string) $hsns[$i]) : '';
         if ($hsn === '' && isset($productMap[$pid])) {
             $hsn = (string) ($productMap[$pid]['hsn'] ?? '');
@@ -408,39 +539,92 @@ function saveQuotationItems($quotationId, array $data, $userId = 0)
         if ($unit === '' && isset($productMap[$pid])) {
             $unit = (string) ($productMap[$pid]['unit'] ?? '');
         }
-        $conn->query(
-            'INSERT INTO quotation_items
-             (quotation_id, product_id, variant_id, product_name, hsn, unit, qty, rate, amount, gst_rate, tax_amount, sort_order, created_by, updated_by)
-             VALUES ('
-            . $quotationId . ', ' . $pid . ', ' . $vid . ', \'' . $conn->real_escape_string($pName) . '\', \''
-            . $conn->real_escape_string($hsn) . '\', \''
-            . $conn->real_escape_string($unit) . '\', '
-            . number_format($qty, 2, '.', '') . ', '
-            . number_format($rate, 2, '.', '') . ', '
-            . number_format($amount, 2, '.', '') . ', '
-            . number_format($gstRate, 2, '.', '') . ', '
-            . number_format($taxAmount, 2, '.', '') . ', '
-            . (int) $sort . ', ' . $userId . ', ' . $userId . ')'
-        );
-        $sort++;
+        $draftLines[] = [
+            'qty' => $qty,
+            'price' => $price,
+            'discount_flat' => isset($discFlats[$i]) ? (float) $discFlats[$i] : 0,
+            'discount_percentage' => isset($discPcts[$i]) ? (float) $discPcts[$i] : 0,
+            'gst_rate' => $gstRate,
+        ];
+        $lineMeta[] = [
+            'pid' => $pid,
+            'vid' => $vid,
+            'name' => $pName,
+            'description' => $desc,
+            'hsn' => $hsn,
+            'unit' => $unit,
+        ];
     }
 
-    $transportCharges = 0.0;
-    $freightCharges = 0.0;
-    if ($quoRow) {
-        $transportCharges = (float) ($quoRow['transport_charges'] ?? 0);
-        $freightCharges = (float) ($quoRow['freight_charges'] ?? 0);
+    $transport = isset($data['transport_charges'])
+        ? (float) $data['transport_charges']
+        : (float) ($quoRow['transport_charges'] ?? 0);
+    $freight = isset($data['freight_charges'])
+        ? (float) $data['freight_charges']
+        : (float) ($quoRow['freight_charges'] ?? 0);
+    $calc = quotationCalcDocument($draftLines, [
+        'apply_gst' => $applyGst,
+        'cash_discount_percentage' => (float) ($data['cash_discount_percentage'] ?? 0),
+        'cash_discount_amount' => (float) ($data['cash_discount_amount'] ?? 0),
+        'additional_discount_percentage' => (float) ($data['additional_discount_percentage'] ?? 0),
+        'additional_discount_amount' => (float) ($data['additional_discount_amount'] ?? 0),
+        'is_tcs_applicable' => isset($data['is_tcs_applicable']) && (string) $data['is_tcs_applicable'] === '1',
+        'tcs_amount' => (float) ($data['tcs_amount'] ?? 0),
+        'transport_charges' => $transport,
+        'freight_charges' => $freight,
+    ]);
+
+    foreach ($calc['lines'] as $i => $line) {
+        $meta = $lineMeta[$i];
+        $conn->query(
+            'INSERT INTO quotation_items
+             (quotation_id, product_id, variant_id, product_name, description, hsn, unit, qty,
+              price, discount_flat, discount_percentage, rate, amount, gst_rate, tax_amount,
+              taxable_amount, line_subtotal, sort_order, created_by, updated_by)
+             VALUES ('
+            . $quotationId . ', ' . (int) $meta['pid'] . ', ' . (int) $meta['vid'] . ', \''
+            . $conn->real_escape_string((string) $meta['name']) . '\', \''
+            . $conn->real_escape_string((string) $meta['description']) . '\', \''
+            . $conn->real_escape_string((string) $meta['hsn']) . '\', \''
+            . $conn->real_escape_string((string) $meta['unit']) . '\', '
+            . number_format((float) $line['qty'], 2, '.', '') . ', '
+            . number_format((float) $line['price'], 2, '.', '') . ', '
+            . number_format((float) $line['discount_flat'], 2, '.', '') . ', '
+            . number_format((float) $line['discount_percentage'], 2, '.', '') . ', '
+            . number_format((float) $line['rate'], 2, '.', '') . ', '
+            . number_format((float) $line['amount'], 2, '.', '') . ', '
+            . number_format((float) $line['gst_rate'], 2, '.', '') . ', '
+            . number_format((float) $line['tax_amount'], 2, '.', '') . ', '
+            . number_format((float) $line['taxable_amount'], 2, '.', '') . ', '
+            . number_format((float) $line['line_subtotal'], 2, '.', '') . ', '
+            . (int) $i . ', ' . $userId . ', ' . $userId . ')'
+        );
     }
-    $grandTotal = round($subtotal + $taxTotal + $transportCharges + $freightCharges);
+
+    $cashPct = max(0, min(100, (float) ($data['cash_discount_percentage'] ?? 0)));
+    $addPct = max(0, min(100, (float) ($data['additional_discount_percentage'] ?? 0)));
+    $tcsFlag = !empty($calc['tcs_amount']) || (isset($data['is_tcs_applicable']) && (string) $data['is_tcs_applicable'] === '1')
+        ? 1 : 0;
+    if ((float) $calc['tcs_amount'] <= 0) {
+        $tcsFlag = 0;
+    }
     $conn->query(
-        'UPDATE quotation SET subtotal = ' . number_format($subtotal, 2, '.', '')
-        . ', tax_total = ' . number_format($taxTotal, 2, '.', '')
-        . ', grand_total = ' . number_format($grandTotal, 2, '.', '')
+        'UPDATE quotation SET subtotal = ' . number_format((float) $calc['amount_total'], 2, '.', '')
+        . ', tax_total = ' . number_format((float) $calc['tax_total'], 2, '.', '')
+        . ', taxable_total = ' . number_format((float) $calc['taxable_total'], 2, '.', '')
+        . ', cash_discount_percentage = ' . number_format($cashPct, 2, '.', '')
+        . ', cash_discount_amount = ' . number_format((float) $calc['cash_discount_amount'], 2, '.', '')
+        . ', additional_discount_percentage = ' . number_format($addPct, 2, '.', '')
+        . ', additional_discount_amount = ' . number_format((float) $calc['additional_discount_amount'], 2, '.', '')
+        . ', is_tcs_applicable = ' . $tcsFlag
+        . ', tcs_amount = ' . number_format((float) $calc['tcs_amount'], 2, '.', '')
+        . ', round_off = ' . number_format((float) $calc['round_off'], 2, '.', '')
+        . ', grand_total = ' . number_format((float) $calc['grand_total'], 2, '.', '')
         . ', updated_by = ' . $userId
         . ' WHERE id = ' . $quotationId
     );
 
-    return $subtotal;
+    return (float) $calc['grand_total'];
 }
 
 function softDeleteQuotation($id)
@@ -763,12 +947,37 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
         crmDocumentPdfRefreshAfterSave('quotation', $id, false);
     }
 
+    if ($isNew && $id > 0) {
+        $qCols = function_exists('dbTableColumns') ? dbTableColumns($conn, 'quotation') : [];
+        if (!in_array('sales_status_id', $qCols, true)) {
+            @$conn->query("ALTER TABLE quotation ADD COLUMN sales_status_id INT DEFAULT 0");
+        }
+        $pendSid = quotationResolveStatusId($conn, 'pending');
+        if ($pendSid > 0) {
+            @$conn->query("UPDATE quotation SET sales_status_id = {$pendSid} WHERE id = {$id} AND (sales_status_id IS NULL OR sales_status_id = 0)");
+        }
+    }
+
     return [
         'ok'          => true,
         'id'          => $id,
         'quotation_no'=> $quotationNo,
         'grand_total' => $total,
     ];
+}
+
+function quotationResolveStatusId($conn, $keyword)
+{
+    $kw = $conn->real_escape_string(strtolower(trim((string) $keyword)));
+    $res = @$conn->query(
+        "SELECT id FROM master_sales_statuses
+         WHERE status = 'active' AND LOWER(TRIM(name)) LIKE '%{$kw}%'
+         ORDER BY (IFNULL(sales_type, '') = 'quotation') DESC, id ASC LIMIT 1"
+    );
+    if ($res && ($r = $res->fetch_assoc())) {
+        return (int) ($r['id'] ?? 0);
+    }
+    return 0;
 }
 
 function quotationAjaxListJson()
@@ -786,6 +995,7 @@ function quotationAjaxListJson()
     $canEdit = function_exists('canAccess') ? canAccess('quotation', 'edit') : false;
     $canView = function_exists('canAccess') ? canAccess('quotation', 'view') : false;
     $canAddOrder = function_exists('canAccess') ? canAccess('sales_orders', 'add') : false;
+    $orderGenSid = quotationResolveStatusId($conn, 'order generat');
     if (!$canDelete && $recordStatus !== 'active') {
         $recordStatus = 'active';
     }
@@ -861,10 +1071,21 @@ function quotationAjaxListJson()
                 $menuItems .= '<a href="' . htmlspecialchars($viewUrl) . '" class="crm-action-item" role="menuitem">'
                     . '<i class="fa-solid fa-eye"></i><span>View</span></a>';
             }
-            if ($isActive && !$isExpired && $canAddOrder) {
+            $approvedFlag = (int) ($row['is_approved'] ?? 0);
+            $isApproved = $approvedFlag > 0;
+            $isOrderGenerated = $orderGenSid > 0 && (
+                $approvedFlag === $orderGenSid
+                || (int) ($row['sales_status_id'] ?? 0) === $orderGenSid
+            );
+            if ($isActive && !$isExpired && !$isApproved && $canEdit) {
+                $approveUrl = app_url('quotation/approve.php?id=' . $id);
+                $menuItems .= '<a href="' . htmlspecialchars($approveUrl) . '" class="crm-action-item" role="menuitem">'
+                    . '<i class="fa-solid fa-check-circle"></i><span>Approval</span></a>';
+            }
+            if ($isActive && !$isExpired && $isApproved && !$isOrderGenerated && $canAddOrder) {
                 $orderUrl = app_url('sales_orders/add.php?quotation_id=' . $id);
                 $menuItems .= '<a href="' . htmlspecialchars($orderUrl) . '" class="crm-action-item" role="menuitem">'
-                    . '<i class="fa-solid fa-cart-plus"></i><span>Convert to Order</span></a>';
+                    . '<i class="fa-solid fa-cart-plus"></i><span>Order Generated</span></a>';
             }
             if ($isActive) {
                 if ($canDelete) {
@@ -920,6 +1141,26 @@ function quotationAjaxListJson()
                 htmlspecialchars($qDateDisp),
                 htmlspecialchars($qExpiryDisp),
                 $inqCell,
+                (static function () use ($conn, $isApproved, $row) {
+                    static $ssMap = null;
+                    if ($ssMap === null) {
+                        $ssMap = [];
+                        $ssRes = @$conn->query("SELECT id, name, color, text_color FROM master_sales_statuses WHERE status = 'active' ORDER BY id DESC");
+                        if ($ssRes) {
+                            while ($sr = $ssRes->fetch_assoc()) {
+                                $ssMap[strtolower(trim((string) ($sr['name'] ?? '')))] = $sr;
+                                $ssMap[(int) ($sr['id'] ?? 0)] = $sr;
+                            }
+                        }
+                    }
+                    $label = $isApproved ? 'Approved' : 'Pending';
+                    $sid = (int) ($row['sales_status_id'] ?? 0);
+                    $st = $sid > 0 && isset($ssMap[$sid]) ? $ssMap[$sid] : ($ssMap[strtolower($label)] ?? ($isApproved ? ($ssMap['approval'] ?? null) : null));
+                    $bg = $st && !empty($st['color']) ? $st['color'] : ($isApproved ? '#dcfce7' : '#fef3c7');
+                    $fg = $st && !empty($st['text_color']) ? $st['text_color'] : ($isApproved ? '#166534' : '#92400e');
+                    $txt = $st && !empty($st['name']) ? $st['name'] : $label;
+                    return '<span class="crm-badge" style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.3;background:' . htmlspecialchars($bg) . ' !important;color:' . htmlspecialchars($fg) . ' !important;">' . htmlspecialchars($txt) . '</span>';
+                })(),
                 $customerCell,
                 '<span class="crm-badge">' . (int) ($row['item_count'] ?? 0) . '</span>',
                 '<strong>' . htmlspecialchars(formatCrmMoney($row['grand_total'] ?? 0, (int) ($row['country_id'] ?? 0))) . '</strong>',
