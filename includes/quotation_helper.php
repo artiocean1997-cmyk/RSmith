@@ -82,7 +82,7 @@ function getQuotationCustomerOptions()
     $currencySelect = $hasCurrency ? 'co.currency_symbol' : "'' AS currency_symbol";
     $currencyJoin = $hasCurrency ? 'LEFT JOIN master_countries co ON co.id = c.country_id' : '';
     $res = $conn->query(
-        "SELECT c.id, c.customer_code, c.customer_name, c.company_name, c.contact_person, c.gstin,
+        "SELECT c.id, c.customer_code, c.customer_name, c.contact_person, c.gstin,
                 c.phone, c.whatsapp, c.email, c.address, c.billing_address, c.shipping_address,
                 c.country_id, c.state_id, ci.name AS city_name, st.name AS state_name,
                 {$currencySelect}
@@ -99,7 +99,7 @@ function getQuotationCustomerOptions()
             $id = (int) $row['id'];
             $name = trim((string) ($row['customer_name'] ?? ''));
             $code = trim((string) ($row['customer_code'] ?? ''));
-            $company = trim((string) ($row['company_name'] ?? ''));
+            $company = '';
             $contact = trim((string) ($row['contact_person'] ?? ''));
             $phone = trim((string) ($row['phone'] ?? ''));
             $whatsapp = trim((string) ($row['whatsapp'] ?? ''));
@@ -581,7 +581,7 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
     if ($customerName === '') {
         return ['ok' => false, 'error' => 'Selected customer has no name.', 'id' => $id];
     }
-    $companyName = trim((string) ($cust['company_name'] ?? ''));
+    $companyName = '';
     $gstin = strtoupper(trim((string) ($data['gstin'] ?? '')));
     if ($gstin === '' && $id <= 0) {
         $gstin = strtoupper(trim((string) ($cust['gstin'] ?? '')));

@@ -252,7 +252,6 @@ folders.push({
         id: 0,
         customer_type_id: 1,
         customer_name: 'Test Customer',
-        company_name: 'Test Company',
         email: 'customer@example.com',
         phone: '9876543210',
         whatsapp: '9876543210',

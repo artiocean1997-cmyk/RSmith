@@ -32,7 +32,6 @@ $row = [
     'customer_type_id' => 0,
     'price_list_id' => 0,
     'customer_name' => '',
-    'company_name' => '',
     'contact_person' => '',
     'email' => '',
     'phone' => '',

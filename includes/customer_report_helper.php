@@ -65,12 +65,13 @@ function fetchCustomerReport(array $filters = [])
     if ($q !== '') {
         $like = '%' . $q . '%';
         $esc = $conn->real_escape_string($like);
-        $where[] = "(c.company_name LIKE '{$esc}' OR c.customer_name LIKE '{$esc}' OR c.contact_person LIKE '{$esc}' OR c.phone LIKE '{$esc}' OR c.email LIKE '{$esc}' OR c.customer_code LIKE '{$esc}')";
+        $where[] = "(c.customer_name LIKE '{$esc}' OR c.contact_person LIKE '{$esc}' OR c.phone LIKE '{$esc}' OR c.email LIKE '{$esc}' OR c.customer_code LIKE '{$esc}')";
     }
 
     $company = trim((string) ($filters['company'] ?? ''));
     if ($company !== '') {
-        $where[] = "c.company_name = '" . $conn->real_escape_string($company) . "'";
+        $escCo = $conn->real_escape_string($company);
+        $where[] = "c.id IN (SELECT so.customer_id FROM sales_orders so WHERE so.company_name = '{$escCo}')";
     }
 
     $customerTypeId = (int) ($filters['customer_type_id'] ?? 0);
@@ -165,7 +166,7 @@ function fetchCustomerReport(array $filters = [])
 
     $sql = "SELECT
                 c.id,
-                COALESCE(NULLIF(c.company_name, ''), '') AS company_name,
+                '' AS company_name,
                 COALESCE(NULLIF(c.customer_name, ''), '') AS customer_name,
                 COALESCE(NULLIF(c.contact_person, ''), '') AS contact_person,
                 {$typeSelect},

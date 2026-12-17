@@ -1640,7 +1640,7 @@ function apiMobileCustomerList(array $input)
     }
     if ($search !== '') {
         $like = apiMobileEscLike($conn, $search);
-        $where[] = "(c.customer_name LIKE '{$like}' OR c.company_name LIKE '{$like}' OR c.phone LIKE '{$like}' OR c.email LIKE '{$like}' OR c.customer_code LIKE '{$like}')";
+        $where[] = "(c.customer_name LIKE '{$like}' OR c.phone LIKE '{$like}' OR c.email LIKE '{$like}' OR c.customer_code LIKE '{$like}')";
     }
     $whereSql = implode(' AND ', $where);
 
@@ -1654,7 +1654,6 @@ function apiMobileCustomerList(array $input)
         'gst_number'          => 'c.gstin',
         'client_code'         => 'c.customer_code',
         'status'              => 'c.status',
-        'company_name'        => 'c.company_name',
         'created_at'          => 'c.created_at',
     ];
     $orderByKey = trim((string) ($input['order_by'] ?? 'id'));
@@ -1697,7 +1696,6 @@ function apiMobileCustomerList(array $input)
             $items[] = [
                 'id'                  => (string) ($row['id'] ?? ''),
                 'client_code'         => (string) ($row['customer_code'] ?? ''),
-                'company_name'        => (string) ($row['company_name'] ?? ''),
                 'customer_name'       => (string) ($row['customer_name'] ?? ''),
                 'contact_person_name' => (string) ($row['contact_person'] ?? ''),
                 'parent_id'           => $idStr($row['parent_id'] ?? 0),
@@ -1815,7 +1813,6 @@ function apiMobileCustomerAddEdit(array $input)
         'customer_name'    => $customerName,
         'customer_type_id' => $customerTypeId,
         'contact_person'   => $contactPerson,
-        'company_name'     => trim((string) ($input['company_name'] ?? '')),
         'phone'            => $mobileNumber,
         'gstin'            => trim((string) ($input['gst_number'] ?? ($input['gstin'] ?? ''))),
         'whatsapp'         => trim((string) ($input['whatsapp_number'] ?? ($input['whatsapp'] ?? ''))),
@@ -1895,7 +1892,6 @@ function apiMobileCustomerAddEdit(array $input)
     apiJson(true, $id > 0 ? 'Update customer by company.' : 'Add customer by company.', [
         'id'                  => (string) ($row['id'] ?? $savedId),
         'client_code'         => (string) ($row['customer_code'] ?? ''),
-        'company_name'        => (string) ($row['company_name'] ?? ''),
         'customer_name'       => (string) ($row['customer_name'] ?? ''),
         'contact_person_name' => (string) ($row['contact_person'] ?? ''),
         'customer_type_id'    => $idStr($row['customer_type_id'] ?? 0),
@@ -3453,7 +3449,7 @@ function apiMobileQuotationList(array $input)
     }
     if ($search !== '') {
         $like = apiMobileEscLike($conn, $search);
-        $where[] = "(q.quotation_no LIKE '{$like}' OR q.customer_name LIKE '{$like}' OR c.company_name LIKE '{$like}' OR q.phone LIKE '{$like}')";
+        $where[] = "(q.quotation_no LIKE '{$like}' OR q.customer_name LIKE '{$like}' OR q.company_name LIKE '{$like}' OR q.phone LIKE '{$like}')";
     }
     $whereSql = implode(' AND ', $where);
 
@@ -3472,7 +3468,6 @@ function apiMobileQuotationList(array $input)
     $items = [];
     $res = $conn->query(
         "SELECT q.*,
-                c.company_name AS cust_company_name,
                 c.contact_person AS cust_contact_person,
                 c.phone AS cust_phone,
                 mc.currency_symbol AS cust_currency_symbol,
@@ -3502,7 +3497,7 @@ function apiMobileQuotationList(array $input)
             $phone = (string) (($row['phone'] ?? '') !== '' ? $row['phone'] : ($row['cust_phone'] ?? ''));
             $items[] = [
                 'id'                  => (string) ($row['id'] ?? ''),
-                'company_name'        => (string) ($row['cust_company_name'] ?? ''),
+                'company_name'        => (string) ($row['company_name'] ?? ''),
                 'quotation_no'        => (string) ($row['quotation_no'] ?? ''),
                 'quotation_date'      => (string) ($row['quotation_date'] ?? ''),
                 'customer_id'         => $idStr($row['customer_id'] ?? 0),

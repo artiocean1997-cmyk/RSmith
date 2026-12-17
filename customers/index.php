@@ -158,7 +158,6 @@ $customerTypes = getCustomerTypeOptions();
                         <th>Customer Code</th>
                         <th>Type</th>
                         <th>Name</th>
-                        <th>Company</th>
                         <th>Phone</th>
                         <th>City</th>
                         <th>Status</th>
@@ -193,7 +192,6 @@ $customerTypes = getCustomerTypeOptions();
             <div class="fu-modal-info">
                 <div class="fu-modal-info-row"><span>Customer Code :-</span> <strong id="custFuInfoCode">—</strong></div>
                 <div class="fu-modal-info-row"><span>Customer Name :-</span> <strong id="custFuInfoName">—</strong></div>
-                <div class="fu-modal-info-row"><span>Company :-</span> <strong id="custFuInfoCompany">—</strong></div>
                 <div class="fu-modal-info-row"><span>Mobile No :-</span> <strong id="custFuInfoMobile">—</strong></div>
             </div>
             <div class="fu-modal-grid">

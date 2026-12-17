@@ -234,7 +234,7 @@ function fetchProductSalesReport(array $filters = [])
     $company = trim((string) ($filters['company'] ?? ''));
     if ($company !== '') {
         $esc = $conn->real_escape_string($company);
-        $where[] = "(COALESCE(NULLIF(c.company_name,''), NULLIF(so.company_name,'')) = '{$esc}')";
+        $where[] = "(NULLIF(so.company_name,'') = '{$esc}')";
     }
 
     $customerId = (int) ($filters['customer_id'] ?? 0);
@@ -262,7 +262,7 @@ function fetchProductSalesReport(array $filters = [])
     }
 
     $periodExpr = productSalesReportPeriodSqlExpr($type, 'so');
-    $customerExpr = "COALESCE(NULLIF(c.company_name, ''), NULLIF(so.company_name, ''), NULLIF(so.customer_name, ''), '')";
+    $customerExpr = "COALESCE(NULLIF(so.company_name, ''), NULLIF(so.customer_name, ''), '')";
     $productExpr = "COALESCE(NULLIF(soi.product_name, ''), CONCAT('Product #', soi.product_id), '—')";
 
     $sql = "SELECT

@@ -132,7 +132,6 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
     $customerTypeId = (int) ($data['customer_type_id'] ?? 0);
     $priceListId = (int) ($data['price_list_id'] ?? 0);
     $customerName = trim((string) ($data['customer_name'] ?? ''));
-    $companyName = trim((string) ($data['company_name'] ?? ''));
     $contactPerson = trim((string) ($data['contact_person'] ?? ''));
     if (!function_exists('normalizeGstin')) {
         require_once __DIR__ . '/gstin_helper.php';
@@ -170,20 +169,12 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
         @$conn->query("ALTER TABLE customers ADD COLUMN bank_address VARCHAR(255) DEFAULT NULL");
     }
 
-    // Unique mobile_number (phone) & company_name check
     $idInt = (int) $id;
     if ($phone !== '') {
         $phEsc = $conn->real_escape_string($phone);
         $dupPh = $conn->query("SELECT id FROM customers WHERE phone = '{$phEsc}' AND id != {$idInt} AND status != 'deleted' LIMIT 1");
         if ($dupPh && $dupPh->num_rows > 0) {
             return ['ok' => false, 'error' => 'Mobile number already exists.', 'id' => 0];
-        }
-    }
-    if ($companyName !== '') {
-        $coEsc = $conn->real_escape_string($companyName);
-        $dupCo = $conn->query("SELECT id FROM customers WHERE LOWER(TRIM(company_name)) = LOWER('{$coEsc}') AND id != {$idInt} AND status != 'deleted' LIMIT 1");
-        if ($dupCo && $dupCo->num_rows > 0) {
-            return ['ok' => false, 'error' => 'Company name already exists.', 'id' => 0];
         }
     }
 
@@ -199,14 +190,10 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
     }
     $nameCheck = validateCrmNameTextFields([
         'customer_name'  => $customerName,
-        'company_name'   => $companyName,
         'contact_person' => $contactPerson,
-    ], ['customer_name', 'company_name', 'contact_person']);
+    ], ['customer_name', 'contact_person']);
     if (empty($nameCheck['ok'])) {
         return ['ok' => false, 'error' => (string) ($nameCheck['error'] ?? 'Invalid name.'), 'id' => $id];
-    }
-    if ($companyName === '') {
-        return ['ok' => false, 'error' => 'Company is required.', 'id' => $id];
     }
     if ($contactPerson === '') {
         return ['ok' => false, 'error' => 'Contact Person is required.', 'id' => $id];
@@ -298,7 +285,6 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
             . ', customer_type_id=' . (int) $customerTypeId
             . ($hasPlCol ? (', price_list_id=' . (int) $priceListId) : '')
             . ', customer_name=' . $sq($customerName)
-            . ', company_name=' . $sq($companyName)
             . ', contact_person=' . $sq($contactPerson)
             . ', gstin=' . $sq($gstin)
             . ', bank_name=' . $sq($bankName)
@@ -341,7 +327,7 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
     $hasPlCol = in_array('price_list_id', dbTableColumns($conn, 'customers'), true);
     $insertCols = 'customer_code, customer_type_id'
         . ($hasPlCol ? ', price_list_id' : '')
-        . ', customer_name, company_name, contact_person, gstin,
+        . ', customer_name, contact_person, gstin,
           email, phone, whatsapp, country_id, state_id, city_id, area_id, address,
           billing_address, shipping_address, remarks,
           bank_name, account_no, ifsc_code, bank_address,
@@ -351,7 +337,6 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
         . (int) $customerTypeId . ','
         . ($hasPlCol ? ((int) $priceListId . ',') : '')
         . $sq($customerName) . ','
-        . $sq($companyName) . ','
         . $sq($contactPerson) . ','
         . $sq($gstin) . ','
         . $sq($email) . ','
@@ -453,7 +438,6 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
     }
 
     $customerName = trim((string) ($row['customer_name'] ?? ''));
-    $companyName = trim((string) ($row['company_name'] ?? ''));
     $contactPerson = trim((string) ($row['contact_person_name'] ?? ''));
     if ($contactPerson === '') {
         $contactPerson = $customerName;
@@ -502,7 +486,6 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
     $customerPayload = [
         'customer_type_id' => $customerTypeId,
         'customer_name' => $customerName,
-        'company_name' => $companyName,
         'contact_person' => $contactPerson,
         'email' => $row['email'] ?? '',
         'phone' => $row['phone'] ?? '',
@@ -635,7 +618,7 @@ function customerAjaxListJson()
     }
     if ($q !== '') {
         $likeEsc = $conn->real_escape_string('%' . $q . '%');
-        $where[] = "(c.customer_code LIKE '{$likeEsc}' OR c.customer_name LIKE '{$likeEsc}' OR c.company_name LIKE '{$likeEsc}' OR c.contact_person LIKE '{$likeEsc}' OR c.phone LIKE '{$likeEsc}' OR c.whatsapp LIKE '{$likeEsc}' OR c.email LIKE '{$likeEsc}' OR c.address LIKE '{$likeEsc}')";
+        $where[] = "(c.customer_code LIKE '{$likeEsc}' OR c.customer_name LIKE '{$likeEsc}' OR c.contact_person LIKE '{$likeEsc}' OR c.phone LIKE '{$likeEsc}' OR c.whatsapp LIKE '{$likeEsc}' OR c.email LIKE '{$likeEsc}' OR c.address LIKE '{$likeEsc}')";
     }
     if ($where === []) {
         $where[] = '1=1';
@@ -695,14 +678,12 @@ function customerAjaxListJson()
                         . '<i class="fa-solid fa-pen"></i><span>Edit</span></a>';
                     $custCode = htmlspecialchars((string) ($row['customer_code'] ?? ''), ENT_QUOTES);
                     $custName = htmlspecialchars((string) ($row['customer_name'] ?? ''), ENT_QUOTES);
-                    $custCo = htmlspecialchars((string) ($row['company_name'] ?? ''), ENT_QUOTES);
                     $custPhone = htmlspecialchars((string) ($row['phone'] ?? ''), ENT_QUOTES);
                     $custWp = htmlspecialchars((string) ($row['whatsapp'] ?? ''), ENT_QUOTES);
                     $menuItems .= '<button type="button" class="crm-action-item js-customer-add-followup" role="menuitem"'
                         . ' data-id="' . $id . '"'
                         . ' data-customer-code="' . $custCode . '"'
                         . ' data-customer="' . $custName . '"'
-                        . ' data-company="' . $custCo . '"'
                         . ' data-phone="' . $custPhone . '"'
                         . ' data-whatsapp="' . $custWp . '">'
                         . '<i class="fa-solid fa-clock-rotate-left"></i><span>Add Follow-Up</span></button>';
@@ -710,7 +691,6 @@ function customerAjaxListJson()
                         . ' data-id="' . $id . '"'
                         . ' data-customer-code="' . $custCode . '"'
                         . ' data-customer="' . $custName . '"'
-                        . ' data-company="' . $custCo . '"'
                         . ' data-phone="' . $custPhone . '"'
                         . ' data-whatsapp="' . $custWp . '">'
                         . '<i class="fa-solid fa-list"></i><span>Follow-Up List</span></button>';
@@ -744,7 +724,6 @@ function customerAjaxListJson()
                 '<span class="code-badge">' . htmlspecialchars((string) $row['customer_code']) . '</span>',
                 htmlspecialchars((string) ($typeName !== '' ? $typeName : '—')),
                 '<span class="crm-name-cell">' . htmlspecialchars((string) $row['customer_name']) . '</span>',
-                htmlspecialchars((string) (($row['company_name'] ?? '') !== '' ? $row['company_name'] : '—')),
                 htmlspecialchars((string) (($row['phone'] ?? '') !== '' ? $row['phone'] : '—')),
                 htmlspecialchars((string) ($cityName !== '' ? $cityName : '—')),
                 $recordStatusCell,

@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 99; // sales status In Production
+    return 100; // customers.company_name removed
 }
 
 /**
@@ -953,7 +953,6 @@ function getDbSchemaSql()
                 customer_type_id INT NOT NULL DEFAULT 0,
                 price_list_id INT NOT NULL DEFAULT 0,
                 customer_name VARCHAR(150) NOT NULL,
-                company_name VARCHAR(150) DEFAULT NULL,
                 contact_person VARCHAR(150) DEFAULT NULL,
                 gstin VARCHAR(30) DEFAULT NULL,
                 apply_gst TINYINT(1) NOT NULL DEFAULT 1,
@@ -3158,7 +3157,8 @@ function syncDatabase($conn = null, $withSeed = true)
     }
     dbAddColumnIfMissing($conn, 'customers', 'customer_type_id', 'INT NOT NULL DEFAULT 0 AFTER customer_code', $log);
     dbAddColumnIfMissing($conn, 'customers', 'price_list_id', 'INT NOT NULL DEFAULT 0 AFTER customer_type_id', $log);
-    dbAddColumnIfMissing($conn, 'customers', 'contact_person', 'VARCHAR(150) DEFAULT NULL AFTER company_name', $log);
+    dbAddColumnIfMissing($conn, 'customers', 'contact_person', 'VARCHAR(150) DEFAULT NULL AFTER customer_name', $log);
+    dbDropColumnIfExists($conn, 'customers', 'company_name', $log);
     dbAddColumnIfMissing($conn, 'customers', 'billing_address', 'TEXT DEFAULT NULL AFTER address', $log);
     dbAddColumnIfMissing($conn, 'customers', 'shipping_address', 'TEXT DEFAULT NULL AFTER billing_address', $log);
     dbAddColumnIfMissing($conn, 'customers', 'remarks', 'TEXT DEFAULT NULL AFTER shipping_address', $log);

@@ -897,7 +897,7 @@ function apiMobileCustomerList(array $input)
     }
     if ($search !== '') {
         $like = apiMobileEscLike($conn, $search);
-        $where[] = "(c.customer_name LIKE '{$like}' OR c.company_name LIKE '{$like}' OR c.phone LIKE '{$like}' OR c.email LIKE '{$like}' OR c.customer_code LIKE '{$like}')";
+        $where[] = "(c.customer_name LIKE '{$like}' OR c.phone LIKE '{$like}' OR c.email LIKE '{$like}' OR c.customer_code LIKE '{$like}')";
     }
     $whereSql = implode(' AND ', $where);
     $total = 0;
@@ -920,7 +920,6 @@ function apiMobileCustomerList(array $input)
                 'id' => (int) $row['id'],
                 'customer_code' => (string) ($row['customer_code'] ?? ''),
                 'customer_name' => (string) ($row['customer_name'] ?? ''),
-                'company_name' => (string) ($row['company_name'] ?? ''),
                 'email' => (string) ($row['email'] ?? ''),
                 'phone' => (string) ($row['phone'] ?? ''),
                 'whatsapp' => (string) ($row['whatsapp'] ?? ''),

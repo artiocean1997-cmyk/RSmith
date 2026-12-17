@@ -11,13 +11,13 @@
 function getSalesOrderReportCompanyOptions()
 {
     $conn = getDBConnection();
-    if (!function_exists('dbTableExists') || !dbTableExists($conn, 'customers')) {
+    if (!function_exists('dbTableExists') || !dbTableExists($conn, 'sales_orders')) {
         return [];
     }
     $out = [];
     $res = $conn->query(
         "SELECT DISTINCT TRIM(company_name) AS company_name
-         FROM customers
+         FROM sales_orders
          WHERE status = 'active'
            AND company_name IS NOT NULL
            AND TRIM(company_name) <> ''
@@ -49,16 +49,17 @@ function getSalesOrderReportCustomerOptions($companyName = '', $customerTypeId =
     $where = ["c.status = 'active'"];
     $companyName = trim((string) $companyName);
     if ($companyName !== '') {
-        $where[] = "c.company_name = '" . $conn->real_escape_string($companyName) . "'";
+        $esc = $conn->real_escape_string($companyName);
+        $where[] = "c.id IN (SELECT so.customer_id FROM sales_orders so WHERE so.company_name = '{$esc}')";
     }
     $customerTypeId = (int) $customerTypeId;
     if ($customerTypeId > 0) {
         $where[] = 'c.customer_type_id = ' . $customerTypeId;
     }
-    $sql = "SELECT c.id, c.customer_name, c.company_name, c.contact_person
+    $sql = "SELECT c.id, c.customer_name, '' AS company_name, c.contact_person
             FROM customers c
             WHERE " . implode(' AND ', $where) . "
-            ORDER BY COALESCE(NULLIF(c.company_name,''), c.customer_name) ASC
+            ORDER BY c.customer_name ASC
             LIMIT 3000";
     $res = $conn->query($sql);
     $out = [];
@@ -225,7 +226,7 @@ function fetchSalesOrderReport(array $filters = [])
     $company = trim((string) ($filters['company'] ?? ''));
     if ($company !== '') {
         $esc = $conn->real_escape_string($company);
-        $where[] = "(COALESCE(NULLIF(c.company_name,''), NULLIF(so.company_name,'')) = '{$esc}')";
+        $where[] = "(NULLIF(so.company_name,'') = '{$esc}')";
     }
 
     $customerTypeId = (int) ($filters['customer_type_id'] ?? 0);
@@ -239,7 +240,7 @@ function fetchSalesOrderReport(array $filters = [])
     }
 
     $periodExpr = salesOrderReportPeriodSqlExpr($type, 'so');
-    $companyExpr = "COALESCE(NULLIF(c.company_name, ''), NULLIF(so.company_name, ''), so.customer_name, '')";
+    $companyExpr = "COALESCE(NULLIF(so.company_name, ''), so.customer_name, '')";
     $personExpr = "COALESCE(NULLIF(c.contact_person, ''), NULLIF(c.customer_name, ''), NULLIF(so.customer_name, ''), '')";
     $sql = "SELECT
                 so.customer_id,

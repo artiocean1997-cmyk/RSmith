@@ -60,10 +60,10 @@
             dataSrc: 'data'
         },
         columnDefs: [
-            { orderable: false, searchable: false, targets: [0, 7, 8] },
-            { className: 'text-center', targets: [0, 7, 8] },
+            { orderable: false, searchable: false, targets: [0, 6, 7] },
+            { className: 'text-center', targets: [0, 6, 7] },
             { width: '42px', targets: 0 },
-            { width: '78px', targets: 8 }
+            { width: '78px', targets: 7 }
         ],
         language: {
             search: '',
@@ -138,12 +138,12 @@
 
     function exportCustomerExcel() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Company', 'Phone', 'City'];
+        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Phone', 'City'];
         var rows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var line = [];
-            for (var c = 0; c < 7; c++) {
+            for (var c = 0; c < 6; c++) {
                 line.push(cellPlainText(d[c]));
             }
             line[0] = String(rowIdx + 1);
@@ -173,12 +173,12 @@
 
     function printCustomerList() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Company', 'Phone', 'City'];
+        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Phone', 'City'];
         var bodyRows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var tds = '';
-            for (var c = 0; c < 7; c++) {
+            for (var c = 0; c < 6; c++) {
                 var txt = c === 0 ? String(rowIdx + 1) : cellPlainText(d[c]);
                 tds += '<td>' + jQuery('<div/>').text(txt).html() + '</td>';
             }
@@ -405,7 +405,6 @@
     function custFuInfoHtml() {
         return '<div class="fu-modal-info-row"><span>Customer Code :-</span> <strong>' + (_custFuCtx.code || '—') + '</strong></div>'
             + '<div class="fu-modal-info-row"><span>Customer Name :-</span> <strong>' + (_custFuCtx.customer || '—') + '</strong></div>'
-            + '<div class="fu-modal-info-row"><span>Company :-</span> <strong>' + (_custFuCtx.company || '—') + '</strong></div>'
             + '<div class="fu-modal-info-row"><span>Mobile No :-</span> <strong>' + (_custFuCtx.phone || '—') + '</strong></div>';
     }
 
@@ -414,7 +413,6 @@
             id: btn.getAttribute('data-id') || '',
             code: btn.getAttribute('data-customer-code') || '',
             customer: btn.getAttribute('data-customer') || '',
-            company: btn.getAttribute('data-company') || '',
             phone: btn.getAttribute('data-phone') || '',
             whatsapp: btn.getAttribute('data-whatsapp') || '',
             followUpStatusId: parseInt(btn.getAttribute('data-follow-up-status-id') || '0', 10) || 0
@@ -436,9 +434,8 @@
         jQuery('#custFuModalDetails').val('');
         jQuery('#custFuInfoCode').text(_custFuCtx.code || '—');
         jQuery('#custFuInfoName').text(_custFuCtx.customer || '—');
-        jQuery('#custFuInfoCompany').text(_custFuCtx.company || '—');
         jQuery('#custFuInfoMobile').text(_custFuCtx.phone || '—');
-        jQuery('#custFuModalMeta').text(_custFuCtx.company || 'Schedule customer follow-up');
+        jQuery('#custFuModalMeta').text(_custFuCtx.customer || 'Schedule customer follow-up');
 
         if (window.CrmSelect2 && typeof window.CrmSelect2.init === 'function') {
             window.CrmSelect2.init($custFuModal);

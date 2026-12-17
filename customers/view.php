@@ -101,10 +101,6 @@ require_once __DIR__ . '/../includes/header.php';
                 <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['customer_name'] ?? '')); ?></span>
             </div>
             <div class="crm-view-item">
-                <span class="crm-view-label">Company</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['company_name'] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
                 <span class="crm-view-label">Contact Person</span>
                 <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['contact_person'] ?? '')); ?></span>
             </div>

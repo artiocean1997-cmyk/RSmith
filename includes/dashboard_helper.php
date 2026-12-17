@@ -157,7 +157,7 @@ function dashboardFollowUpStats(mysqli $conn, $todayEsc)
                    {$typeExpr} AS followup_type_norm,
                    CASE WHEN {$typeExpr} = 'customer' THEN c.customer_code ELSE i.inquiry_no END AS ref_no,
                    CASE WHEN {$typeExpr} = 'customer' THEN c.customer_name ELSE i.customer_name END AS customer_name,
-                   CASE WHEN {$typeExpr} = 'customer' THEN c.company_name ELSE i.company_name END AS company_name,
+                   CASE WHEN {$typeExpr} = 'customer' THEN '' ELSE i.company_name END AS company_name,
                    CASE WHEN {$typeExpr} = 'customer' THEN c.phone ELSE i.phone END AS phone,
                    fs.name AS fu_status_name
             FROM inquiry_follow_ups f

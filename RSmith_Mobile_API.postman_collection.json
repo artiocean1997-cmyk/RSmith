@@ -1230,7 +1230,7 @@
             "description": "POST {{base_url}}api/customer/add_edit",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"id\": 0,\n  \"customer_type_id\": 1,\n  \"customer_name\": \"Test Customer\",\n  \"company_name\": \"Test Company\",\n  \"email\": \"customer@example.com\",\n  \"phone\": \"9876543210\",\n  \"whatsapp\": \"9876543210\",\n  \"gstin\": \"\",\n  \"address\": \"Rajkot\",\n  \"pincode\": \"360001\",\n  \"country_id\": 1,\n  \"state_id\": 1,\n  \"city_id\": 1,\n  \"area_id\": 0,\n  \"price_list_id\": 0\n}",
+              "raw": "{\n  \"id\": 0,\n  \"customer_type_id\": 1,\n  \"customer_name\": \"Test Customer\",\n  \"email\": \"customer@example.com\",\n  \"phone\": \"9876543210\",\n  \"whatsapp\": \"9876543210\",\n  \"gstin\": \"\",\n  \"address\": \"Rajkot\",\n  \"pincode\": \"360001\",\n  \"country_id\": 1,\n  \"state_id\": 1,\n  \"city_id\": 1,\n  \"area_id\": 0,\n  \"price_list_id\": 0\n}",
               "options": {
                 "raw": {
                   "language": "json"
