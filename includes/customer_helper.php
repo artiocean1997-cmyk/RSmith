@@ -205,10 +205,7 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
     if ($phone === '') {
         return ['ok' => false, 'error' => 'Phone is required.', 'id' => $id];
     }
-    if ($email === '') {
-        return ['ok' => false, 'error' => 'Email is required.', 'id' => $id];
-    }
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         return ['ok' => false, 'error' => 'Enter a valid email address.', 'id' => $id];
     }
     $locationOptional = !empty($data['location_optional']);
