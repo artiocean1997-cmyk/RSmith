@@ -227,20 +227,23 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         return ['ok' => false, 'error' => 'Enter a valid email address.', 'id' => $id];
     }
-    if ($countryId <= 0) {
-        return ['ok' => false, 'error' => 'Country is required.', 'id' => $id];
-    }
-    if ($stateId <= 0) {
-        return ['ok' => false, 'error' => 'State is required.', 'id' => $id];
-    }
-    if ($cityId <= 0) {
-        return ['ok' => false, 'error' => 'City is required.', 'id' => $id];
-    }
-    if ($areaId <= 0) {
-        return ['ok' => false, 'error' => 'Area is required.', 'id' => $id];
-    }
-    if ($address === '') {
-        return ['ok' => false, 'error' => 'Address is required.', 'id' => $id];
+    $locationOptional = !empty($data['location_optional']);
+    if (!$locationOptional) {
+        if ($countryId <= 0) {
+            return ['ok' => false, 'error' => 'Country is required.', 'id' => $id];
+        }
+        if ($stateId <= 0) {
+            return ['ok' => false, 'error' => 'State is required.', 'id' => $id];
+        }
+        if ($cityId <= 0) {
+            return ['ok' => false, 'error' => 'City is required.', 'id' => $id];
+        }
+        if ($areaId <= 0) {
+            return ['ok' => false, 'error' => 'Area is required.', 'id' => $id];
+        }
+        if ($address === '') {
+            return ['ok' => false, 'error' => 'Address is required.', 'id' => $id];
+        }
     }
 
     if (!function_exists('getInquiryPhoneMaxLength')) {

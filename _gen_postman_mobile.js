@@ -226,13 +226,13 @@ folders.push({
     }),
     req('Get City', 'POST', 'get-city', {
       auth: false,
-      body: { state_id: 1 },
-      description: 'Public. No Authorization header. Requires state_id.',
+      body: { country_id: '1', state_id: '42' },
+      description: 'Public. No Authorization header. Body: country_id and state_id.',
     }),
     req('Get Area', 'POST', 'get-area', {
       auth: false,
-      body: { city_id: 1 },
-      description: 'Public. No Authorization header. Requires city_id.',
+      body: { country_id: '101', state_id: '1', city_id: '1' },
+      description: 'Public. No Authorization header. Body: country_id, state_id and city_id.',
     }),
   ],
 });

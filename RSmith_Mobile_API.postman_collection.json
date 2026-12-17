@@ -1056,10 +1056,10 @@
                 "get-city"
               ]
             },
-            "description": "Public. No Authorization header. Requires state_id.",
+            "description": "Public. No Authorization header. Body: country_id and state_id.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"state_id\": 1\n}",
+              "raw": "{\n  \"country_id\": \"1\",\n  \"state_id\": \"42\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1094,10 +1094,10 @@
                 "get-area"
               ]
             },
-            "description": "Public. No Authorization header. Requires city_id.",
+            "description": "Public. No Authorization header. Body: country_id, state_id and city_id.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"city_id\": 1\n}",
+              "raw": "{\n  \"country_id\": \"101\",\n  \"state_id\": \"1\",\n  \"city_id\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

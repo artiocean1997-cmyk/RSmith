@@ -172,10 +172,205 @@ function apiMobileLocationList($type, array $input)
     apiJson(true, ucfirst($type) . ' list fetched successfully.', $out);
 }
 
-function apiMobileGetCountry(array $input) { apiMobileLocationList('countries', $input); }
-function apiMobileGetState(array $input) { apiMobileLocationList('states', $input); }
-function apiMobileGetCity(array $input) { apiMobileLocationList('cities', $input); }
-function apiMobileGetArea(array $input) { apiMobileLocationList('areas', $input); }
+function apiMobileCountryShortName($iso2)
+{
+    static $map = [
+        'AD' => 'AND', 'AE' => 'ARE', 'AF' => 'AFG', 'AG' => 'ATG', 'AI' => 'AIA', 'AL' => 'ALB', 'AM' => 'ARM', 'AN' => 'ANT',
+        'AO' => 'AGO', 'AQ' => 'ATA', 'AR' => 'ARG', 'AS' => 'ASM', 'AT' => 'AUT', 'AU' => 'AUS', 'AW' => 'ABW', 'AZ' => 'AZE',
+        'BA' => 'BIH', 'BB' => 'BRB', 'BD' => 'BGD', 'BE' => 'BEL', 'BF' => 'BFA', 'BG' => 'BGR', 'BH' => 'BHR', 'BI' => 'BDI',
+        'BJ' => 'BEN', 'BM' => 'BMU', 'BN' => 'BRN', 'BO' => 'BOL', 'BR' => 'BRA', 'BS' => 'BHS', 'BT' => 'BTN', 'BV' => 'BVT',
+        'BW' => 'BWA', 'BY' => 'BLR', 'BZ' => 'BLZ', 'CA' => 'CAN', 'CC' => 'CCK', 'CD' => 'COD', 'CF' => 'CAF', 'CG' => 'COG',
+        'CH' => 'CHE', 'CI' => 'CIV', 'CK' => 'COK', 'CL' => 'CHL', 'CM' => 'CMR', 'CN' => 'CHN', 'CO' => 'COL', 'CR' => 'CRI',
+        'CU' => 'CUB', 'CV' => 'CPV', 'CX' => 'CXR', 'CY' => 'CYP', 'CZ' => 'CZE', 'DE' => 'DEU', 'DJ' => 'DJI', 'DK' => 'DNK',
+        'DM' => 'DMA', 'DO' => 'DOM', 'DZ' => 'DZA', 'EC' => 'ECU', 'EE' => 'EST', 'EG' => 'EGY', 'EH' => 'ESH', 'ER' => 'ERI',
+        'ES' => 'ESP', 'ET' => 'ETH', 'FI' => 'FIN', 'FJ' => 'FJI', 'FK' => 'FLK', 'FM' => 'FSM', 'FO' => 'FRO', 'FR' => 'FRA',
+        'GA' => 'GAB', 'GB' => 'GBR', 'GD' => 'GRD', 'GE' => 'GEO', 'GF' => 'GUF', 'GH' => 'GHA', 'GI' => 'GIB', 'GL' => 'GRL',
+        'GM' => 'GMB', 'GN' => 'GIN', 'GP' => 'GLP', 'GQ' => 'GNQ', 'GR' => 'GRC', 'GS' => 'SGS', 'GT' => 'GTM', 'GU' => 'GUM',
+        'GW' => 'GNB', 'GY' => 'GUY', 'HK' => 'HKG', 'HM' => 'HMD', 'HN' => 'HND', 'HR' => 'HRV', 'HT' => 'HTI', 'HU' => 'HUN',
+        'ID' => 'IDN', 'IE' => 'IRL', 'IL' => 'ISR', 'IN' => 'IND', 'IO' => 'IOT', 'IQ' => 'IRQ', 'IR' => 'IRN', 'IS' => 'ISL',
+        'IT' => 'ITA', 'JM' => 'JAM', 'JO' => 'JOR', 'JP' => 'JPN', 'KE' => 'KEN', 'KG' => 'KGZ', 'KH' => 'KHM', 'KI' => 'KIR',
+        'KM' => 'COM', 'KN' => 'KNA', 'KP' => 'PRK', 'KR' => 'KOR', 'KW' => 'KWT', 'KY' => 'CYM', 'KZ' => 'KAZ', 'LA' => 'LAO',
+        'LB' => 'LBN', 'LC' => 'LCA', 'LI' => 'LIE', 'LK' => 'LKA', 'LR' => 'LBR', 'LS' => 'LSO', 'LT' => 'LTU', 'LU' => 'LUX',
+        'LV' => 'LVA', 'LY' => 'LBY', 'MA' => 'MAR', 'MC' => 'MCO', 'MD' => 'MDA', 'MG' => 'MDG', 'MH' => 'MHL', 'MK' => 'MKD',
+        'ML' => 'MLI', 'MM' => 'MMR', 'MN' => 'MNG', 'MO' => 'MAC', 'MP' => 'MNP', 'MQ' => 'MTQ', 'MR' => 'MRT', 'MS' => 'MSR',
+        'MT' => 'MLT', 'MU' => 'MUS', 'MV' => 'MDV', 'MW' => 'MWI', 'MX' => 'MEX', 'MY' => 'MYS', 'MZ' => 'MOZ', 'NA' => 'NAM',
+        'NC' => 'NCL', 'NE' => 'NER', 'NF' => 'NFK', 'NG' => 'NGA', 'NI' => 'NIC', 'NL' => 'NLD', 'NO' => 'NOR', 'NP' => 'NPL',
+        'NR' => 'NRU', 'NU' => 'NIU', 'NZ' => 'NZL', 'OM' => 'OMN', 'PA' => 'PAN', 'PE' => 'PER', 'PF' => 'PYF', 'PG' => 'PNG',
+        'PH' => 'PHL', 'PK' => 'PAK', 'PL' => 'POL', 'PM' => 'SPM', 'PN' => 'PCN', 'PR' => 'PRI', 'PS' => 'PSE', 'PT' => 'PRT',
+        'PW' => 'PLW', 'PY' => 'PRY', 'QA' => 'QAT', 'RE' => 'REU', 'RO' => 'ROU', 'RS' => 'SRB', 'RU' => 'RUS', 'RW' => 'RWA',
+        'SA' => 'SAU', 'SB' => 'SLB', 'SC' => 'SYC', 'SD' => 'SDN', 'SE' => 'SWE', 'SG' => 'SGP', 'SH' => 'SHN', 'SI' => 'SVN',
+        'SJ' => 'SJM', 'SK' => 'SVK', 'SL' => 'SLE', 'SM' => 'SMR', 'SN' => 'SEN', 'SO' => 'SOM', 'SR' => 'SUR', 'SS' => 'SSD',
+        'ST' => 'STP', 'SV' => 'SLV', 'SY' => 'SYR', 'SZ' => 'SWZ', 'TC' => 'TCA', 'TD' => 'TCD', 'TF' => 'ATF', 'TG' => 'TGO',
+        'TH' => 'THA', 'TJ' => 'TJK', 'TK' => 'TKL', 'TM' => 'TKM', 'TN' => 'TUN', 'TO' => 'TON', 'TP' => 'TLS', 'TR' => 'TUR',
+        'TT' => 'TTO', 'TV' => 'TUV', 'TW' => 'TWN', 'TZ' => 'TZA', 'UA' => 'UKR', 'UG' => 'UGA', 'UM' => 'UMI', 'US' => 'USA',
+        'UY' => 'URY', 'UZ' => 'UZB', 'VA' => 'VAT', 'VC' => 'VCT', 'VE' => 'VEN', 'VG' => 'VGB', 'VI' => 'VIR', 'VN' => 'VNM',
+        'VU' => 'VUT', 'WF' => 'WLF', 'WS' => 'WSM', 'YE' => 'YEM', 'YT' => 'MYT', 'YU' => 'YUG', 'ZA' => 'ZAF', 'ZM' => 'ZMB',
+        'ZW' => 'ZWE',
+    ];
+    $iso2 = strtoupper(trim((string) $iso2));
+    if ($iso2 !== '' && isset($map[$iso2])) {
+        return $map[$iso2];
+    }
+    return $iso2;
+}
+
+function apiMobileGetCountry(array $input)
+{
+    require_once __DIR__ . '/master_helper.php';
+    ensureMasterTables();
+    $items = [];
+    foreach (getActiveMasterRows('countries', 'name ASC') as $r) {
+        $items[] = [
+            'id'         => (string) ($r['id'] ?? ''),
+            'name'       => (string) ($r['name'] ?? ''),
+            'code'       => '',
+            'short_name' => apiMobileCountryShortName($r['code'] ?? ''),
+        ];
+    }
+    apiJson(true, 'Country list.', $items);
+}
+function apiMobileGetState(array $input)
+{
+    require_once __DIR__ . '/master_helper.php';
+    ensureMasterTables();
+    $conn = getDBConnection();
+    $stateTable = resolveMasterTableName('states');
+    $countryTable = resolveMasterTableName('countries');
+    $countryId = (int) ($input['country_id'] ?? 0);
+    $where = "s.status = 'active'";
+    if ($countryId > 0) {
+        $where .= ' AND s.country_id = ' . $countryId;
+    }
+    $items = [];
+    $res = $conn->query(
+        "SELECT s.id, s.name, s.country_id, c.name AS country_name
+         FROM `{$stateTable}` s
+         LEFT JOIN `{$countryTable}` c ON c.id = s.country_id
+         WHERE {$where}
+         ORDER BY s.name ASC"
+    );
+    if ($res) {
+        while ($r = $res->fetch_assoc()) {
+            $items[] = [
+                'id'           => (string) ($r['id'] ?? ''),
+                'name'         => (string) ($r['name'] ?? ''),
+                'country_id'   => (string) ($r['country_id'] ?? ''),
+                'country_name' => (string) ($r['country_name'] ?? ''),
+            ];
+        }
+    }
+    apiJson(true, 'State list.', $items);
+}
+function apiMobileGetCity(array $input)
+{
+    require_once __DIR__ . '/master_helper.php';
+    ensureMasterTables();
+    $conn = getDBConnection();
+    $cityTable = resolveMasterTableName('cities');
+    $stateTable = resolveMasterTableName('states');
+    $countryTable = resolveMasterTableName('countries');
+    $countryId = (int) ($input['country_id'] ?? 0);
+    $stateId = (int) ($input['state_id'] ?? 0);
+    $where = ["ci.status = 'active'"];
+    if ($stateId > 0) {
+        $where[] = 'ci.state_id = ' . $stateId;
+    }
+    if ($countryId > 0) {
+        $where[] = '(ci.country_id = ' . $countryId . ' OR s.country_id = ' . $countryId . ')';
+    }
+    $items = [];
+    $res = $conn->query(
+        "SELECT ci.id, ci.name, ci.state_id, s.name AS state_name,
+                COALESCE(NULLIF(ci.country_id, 0), s.country_id, 0) AS country_id,
+                c.name AS country_name
+         FROM `{$cityTable}` ci
+         LEFT JOIN `{$stateTable}` s ON s.id = ci.state_id
+         LEFT JOIN `{$countryTable}` c ON c.id = COALESCE(NULLIF(ci.country_id, 0), s.country_id)
+         WHERE " . implode(' AND ', $where) . "
+         ORDER BY ci.name ASC"
+    );
+    if ($res) {
+        while ($r = $res->fetch_assoc()) {
+            $items[] = [
+                'id'           => (string) ($r['id'] ?? ''),
+                'name'         => (string) ($r['name'] ?? ''),
+                'state_id'     => (string) ($r['state_id'] ?? ''),
+                'state_name'   => (string) ($r['state_name'] ?? ''),
+                'country_id'   => (string) ($r['country_id'] ?? ''),
+                'country_name' => (string) ($r['country_name'] ?? ''),
+            ];
+        }
+    }
+    apiJson(true, 'City list.', $items);
+}
+function apiMobileGetArea(array $input)
+{
+    require_once __DIR__ . '/master_helper.php';
+    if (!function_exists('getCompanySettings')) {
+        require_once __DIR__ . '/settings.php';
+    }
+    ensureMasterTables();
+    $conn = getDBConnection();
+    $companyId = '1';
+    $companyName = '';
+    $co = $conn->query('SELECT id, company_name FROM company_settings ORDER BY id ASC LIMIT 1');
+    if ($co && ($cr = $co->fetch_assoc())) {
+        $companyId = (string) ($cr['id'] ?? '1');
+        $companyName = (string) ($cr['company_name'] ?? '');
+    }
+
+    $areaTable = resolveMasterTableName('areas');
+    $cityTable = resolveMasterTableName('cities');
+    $stateTable = resolveMasterTableName('states');
+    $countryTable = resolveMasterTableName('countries');
+    $countryId = (int) ($input['country_id'] ?? 0);
+    $stateId = (int) ($input['state_id'] ?? 0);
+    $cityId = (int) ($input['city_id'] ?? 0);
+    if ($countryId <= 0 && $stateId <= 0 && $cityId <= 0) {
+        apiJson(true, 'Area list.', []);
+    }
+    $where = ["a.status = 'active'"];
+    if ($cityId > 0) {
+        $where[] = 'a.city_id = ' . $cityId;
+    }
+    if ($stateId > 0) {
+        $where[] = '(a.state_id = ' . $stateId . ' OR ci.state_id = ' . $stateId . ')';
+    }
+    if ($countryId > 0) {
+        $where[] = '(a.country_id = ' . $countryId . ' OR ci.country_id = ' . $countryId . ' OR s.country_id = ' . $countryId . ')';
+    }
+    $items = [];
+    $res = $conn->query(
+        "SELECT a.id, a.name AS area_name, a.city_id, ci.name AS city_name,
+                COALESCE(NULLIF(a.state_id, 0), ci.state_id, 0) AS state_id,
+                s.name AS state_name,
+                COALESCE(NULLIF(a.country_id, 0), NULLIF(ci.country_id, 0), s.country_id, 0) AS country_id,
+                c.name AS country_name
+         FROM `{$areaTable}` a
+         LEFT JOIN `{$cityTable}` ci ON ci.id = a.city_id
+         LEFT JOIN `{$stateTable}` s ON s.id = COALESCE(NULLIF(a.state_id, 0), ci.state_id)
+         LEFT JOIN `{$countryTable}` c ON c.id = COALESCE(NULLIF(a.country_id, 0), NULLIF(ci.country_id, 0), s.country_id)
+         WHERE " . implode(' AND ', $where) . "
+         ORDER BY a.name ASC"
+    );
+    if ($res) {
+        while ($r = $res->fetch_assoc()) {
+            $items[] = [
+                'id'           => (string) ($r['id'] ?? ''),
+                'area_name'    => (string) ($r['area_name'] ?? ''),
+                'company_id'   => $companyId,
+                'company_name' => $companyName,
+                'city_id'      => (string) ($r['city_id'] ?? ''),
+                'city_name'    => (string) ($r['city_name'] ?? ''),
+                'state_id'     => (string) ($r['state_id'] ?? ''),
+                'state_name'   => (string) ($r['state_name'] ?? ''),
+                'country_id'   => (string) ($r['country_id'] ?? ''),
+                'country_name' => (string) ($r['country_name'] ?? ''),
+            ];
+        }
+    }
+    apiJson(true, 'Area list.', $items);
+}
 
 /* ===== Punch / Attendance ===== */
 
