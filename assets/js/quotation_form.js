@@ -47,6 +47,11 @@
         $table.toggleClass('is-gst-cgst', show && !igst);
         jQuery('#quoItemsEmptyRow td').attr('colspan', show ? 15 : 13);
         jQuery('.js-gst-summary, .js-tcs-row').toggle(show);
+        jQuery('.js-cgst-total-row, .js-sgst-total-row').toggle(show && !igst);
+        jQuery('.js-igst-total-row').toggle(show && igst);
+        if (show) {
+            jQuery('#quoItemsTable .quo-th-gstamt').text(igst ? 'IGST' : 'CGST / SGST');
+        }
         if (!show) {
             jQuery('#apply_gst').prop('checked', false);
             jQuery('#apply_gst_foot').prop('checked', false);
@@ -346,6 +351,11 @@
         jQuery('#quoSumSub').text(money(subSum));
         jQuery('#quoTaxableTotal').val(money(taxableSum));
         jQuery('#quoGstTotal').val(money(gstSum));
+        var isIgstNow = jQuery('.js-igst-total-row').is(':visible');
+        var halfGst = Math.round((gstSum / 2) * 100) / 100;
+        jQuery('#quoCgstTotal').val(money(isIgstNow ? 0 : halfGst));
+        jQuery('#quoSgstTotal').val(money(isIgstNow ? 0 : (Math.round((gstSum - halfGst) * 100) / 100)));
+        jQuery('#quoIgstTotal').val(money(isIgstNow ? gstSum : 0));
         jQuery('#quoRoundOff').val(money(Math.abs(roundOff)));
         jQuery('#quoGrandTotal').val(moneyInt(grand));
     }

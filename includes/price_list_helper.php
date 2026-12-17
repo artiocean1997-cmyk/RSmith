@@ -344,20 +344,31 @@ function priceListProductsAjaxJson()
                    ' . $codeSelect . ',
                    ' . $gstSelect . ',
                    c.name AS category_name,
-                   s.name AS subcategory_name
+                   s.name AS subcategory_name,
+                   v.id AS variant_id,
+                   v.name AS variant_name,
+                   v.code AS variant_code,
+                   v.price AS variant_price
             FROM master_products p
             LEFT JOIN master_product_categories c ON c.id = p.product_category_id
             LEFT JOIN master_product_subcategories s ON s.id = p.product_subcategory_id
+            LEFT JOIN master_product_variants v ON v.product_id = p.id AND v.status = \'active\'
             WHERE ' . implode(' AND ', $where) . '
-            ORDER BY c.name ASC, s.name ASC, p.name ASC
+            ORDER BY c.name ASC, s.name ASC, p.name ASC, v.id ASC
             LIMIT 2000';
     $res = $conn->query($sql);
     $data = [];
     if ($res) {
         while ($row = $res->fetch_assoc()) {
-            $base = round((float) ($row['price'] ?? 0), 2);
+            $vid = (int) ($row['variant_id'] ?? 0);
+            $base = round((float) ($vid > 0 ? ($row['variant_price'] ?? 0) : ($row['price'] ?? 0)), 2);
             $gst = round((float) ($row['gst_rate'] ?? 0), 2);
+            $code = trim((string) ($vid > 0 && ($row['variant_code'] ?? '') !== '' ? $row['variant_code'] : ($row['code'] ?? '')));
             $data[] = [
+                'id'               => (int) $row['id'],
+                'variant_id'       => $vid,
+                'variant_name'     => (string) ($row['variant_name'] ?? ''),
+                'code'             => $code,
                 'product_id' => (int) $row['id'],
                 'name' => (string) ($row['name'] ?? ''),
                 'code' => (string) ($row['code'] ?? ''),
@@ -396,6 +407,9 @@ function savePriceListItems($priceListId, array $data, $userId = 0)
     $itemCols = dbTableColumns($conn, 'price_list_items');
     if (!in_array('variant_id', $itemCols, true)) {
         @$conn->query("ALTER TABLE price_list_items ADD COLUMN variant_id INT DEFAULT 0");
+    }
+    if (!in_array('product_variant_id', $itemCols, true)) {
+        @$conn->query("ALTER TABLE price_list_items ADD COLUMN product_variant_id INT DEFAULT 0");
     }
     $hasBase = in_array('base_price', $itemCols, true);
     $hasGstCol = in_array('gst_rate', $itemCols, true);
@@ -444,10 +458,11 @@ function savePriceListItems($priceListId, array $data, $userId = 0)
             $disc = round((($base - $rate) / $base) * 100, 2);
         }
 
-        $cols = ['price_list_id', 'product_id', 'variant_id', 'product_name', 'unit', 'rate', 'sort_order', 'created_by', 'updated_by'];
+        $cols = ['price_list_id', 'product_id', 'variant_id', 'product_variant_id', 'product_name', 'unit', 'rate', 'sort_order', 'created_by', 'updated_by'];
         $vals = [
             (string) $priceListId,
             (string) $pid,
+            (string) $vid,
             (string) $vid,
             "'" . $conn->real_escape_string($pName) . "'",
             "'" . $conn->real_escape_string($unit) . "'",

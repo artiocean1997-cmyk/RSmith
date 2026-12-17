@@ -151,6 +151,7 @@
             '</div></td>' +
             '<td class="pl-col-name">' +
                 '<input type="hidden" name="product_id[]" value="' + pid + '">' +
+                '<input type="hidden" name="variant_id[]" value="' + (parseInt(p.variant_id || p.product_variant_id || p.vid || 0, 10) || 0) + '">' +
                 '<input type="hidden" name="product_name[]" value="' + escapeHtml(name) + '">' +
                 '<input type="hidden" name="unit[]" value="' + escapeHtml(unit) + '">' +
                 '<input type="hidden" name="base_price[]" class="pl-base" value="' + money(base) + '">' +
@@ -158,6 +159,7 @@
                 '<input type="hidden" name="discount_percent[]" class="pl-disc-pct" value="' + money(disc) + '">' +
                 '<div class="pl-prod-meta">' +
                     '<div><span class="pl-meta-label">Name:</span> <span class="pl-meta-name">' + escapeHtml(name) + '</span></div>' +
+                    (p.variant_name ? '<div><span class="pl-meta-label">Variant:</span> <span class="pl-meta-variant">' + escapeHtml(p.variant_name) + '</span></div>' : '') +
                     '<div><span class="pl-meta-label">Code:</span> <span class="pl-meta-code">' + escapeHtml(code || '—') + '</span></div>' +
                 '</div>' +
             '</td>' +
