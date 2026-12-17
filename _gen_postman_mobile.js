@@ -242,7 +242,11 @@ folders.push({
   name: '06 Customer',
   item: [
     listReq('Customer List', 'customer/list', { customer_type_id: 0 }),
-    req('Customer Type List', 'POST', 'customer/type/list', { body: {} }),
+    req('Customer Type List', 'POST', 'customer/type/list', {
+      auth: false,
+      body: {},
+      description: 'Public. No Authorization header. Returns all active customer types.',
+    }),
     req('Customer Add/Edit', 'POST', 'customer/add_edit', {
       body: {
         id: 0,
@@ -483,9 +487,21 @@ folders.push({
   name: '11 Sales Helpers',
   item: [
     req('Get Order Status List', 'POST', 'get-status', { body: {} }),
-    req('Get Transport By', 'POST', 'get-transportby', { body: {} }),
-    req('Get Transport Details', 'POST', 'get-transport-details', { body: {} }),
-    req('Get Terms', 'POST', 'get-terms', { body: {} }),
+    req('Get Transport By', 'POST', 'get-transportby', {
+      auth: false,
+      body: {},
+      description: 'Public. No Authorization header. Returns all active Transport By rows.',
+    }),
+    req('Get Transport Details', 'POST', 'get-transport-details', {
+      auth: false,
+      body: {},
+      description: 'Public. No Authorization header. Returns all active transporter details. Optional body: { "transport_by_id": 1 }',
+    }),
+    req('Get Terms', 'POST', 'get-terms', {
+      auth: false,
+      body: {},
+      description: 'Public. No Authorization header. Returns all active terms.',
+    }),
     req('Get Terms Info', 'POST', 'get-terms-info', { body: { id: 1 } }),
   ],
 });

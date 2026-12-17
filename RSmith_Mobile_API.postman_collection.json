@@ -1162,11 +1162,6 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{token}}",
-                "type": "text"
-              },
-              {
                 "key": "Accept",
                 "value": "application/json",
                 "type": "text"
@@ -1188,7 +1183,7 @@
                 "list"
               ]
             },
-            "description": "POST {{base_url}}api/customer/type/list",
+            "description": "Public. No Authorization header. Returns all active customer types.",
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -3074,11 +3069,6 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{token}}",
-                "type": "text"
-              },
-              {
                 "key": "Accept",
                 "value": "application/json",
                 "type": "text"
@@ -3098,7 +3088,7 @@
                 "get-transportby"
               ]
             },
-            "description": "POST {{base_url}}api/get-transportby",
+            "description": "Public. No Authorization header. Returns all active Transport By rows.",
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -3116,11 +3106,6 @@
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{token}}",
-                "type": "text"
-              },
               {
                 "key": "Accept",
                 "value": "application/json",
@@ -3141,7 +3126,7 @@
                 "get-transport-details"
               ]
             },
-            "description": "POST {{base_url}}api/get-transport-details",
+            "description": "Public. No Authorization header. Returns all active transporter details. Optional body: { \"transport_by_id\": 1 }",
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -3159,11 +3144,6 @@
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{token}}",
-                "type": "text"
-              },
               {
                 "key": "Accept",
                 "value": "application/json",
@@ -3184,7 +3164,7 @@
                 "get-terms"
               ]
             },
-            "description": "POST {{base_url}}api/get-terms",
+            "description": "Public. No Authorization header. Returns all active terms.",
             "body": {
               "mode": "raw",
               "raw": "{}",

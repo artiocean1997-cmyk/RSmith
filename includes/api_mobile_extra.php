@@ -18,7 +18,9 @@ function apiMobilePageLimit(array $input)
 function apiMobileAuth($require = true)
 {
     $authUser = apiAuthUser($require);
-    apiBootstrapSession($authUser);
+    if (is_array($authUser)) {
+        apiBootstrapSession($authUser);
+    }
     return $authUser;
 }
 
@@ -248,6 +250,10 @@ function apiMobileRouteMap()
         'product_sub_category_add_edit' => 'apiMobileProductSubCategoryAddEdit',
         'product_sub_category_delete' => 'apiMobileProductSubCategoryDelete',
         'product_variant_list' => 'apiMobileProductVariantMasterList',
+        'get_product_variant' => 'apiMobileGetProductVariantList',
+        'get-product-variant' => 'apiMobileGetProductVariantList',
+        'get_product_and_variant' => 'apiMobileGetProductVariantList',
+        'get-product-and-variant' => 'apiMobileGetProductVariantList',
         'product_variant_add_edit' => 'apiMobileProductVariantMasterAddEdit',
         'product_variant_delete' => 'apiMobileProductVariantMasterDelete',
         'tax_list' => 'apiMobileTaxList',
@@ -263,6 +269,9 @@ function apiMobileRouteMap()
         'get_status' => 'apiMobileGetSalesStatus',
         'get_transportby' => 'apiMobileGetTransportBy',
         'get_transport_details' => 'apiMobileGetTransportDetails',
+        'get_transport_detail' => 'apiMobileGetTransportDetails',
+        'get-transport-detail' => 'apiMobileGetTransportDetails',
+        'transport-detail' => 'apiMobileGetTransportDetails',
         'get_terms' => 'apiMobileGetTerms',
         'get_terms_info' => 'apiMobileGetTermsInfo',
         'v2_quotation_list' => 'apiMobileQuotationList',
@@ -1550,8 +1559,7 @@ function apiMobileCustomerList(array $input)
 
 function apiMobileCustomerTypeList(array $input)
 {
-    $auth = apiMobileAuth(true);
-    apiMobileRequireAppOrWeb($auth, 'customers', 'view', 'customers', 'view');
+    // Public master list. No Bearer token.
     require_once __DIR__ . '/customer_helper.php';
     $opts = getCustomerTypeOptions();
     $items = [];
@@ -2831,6 +2839,63 @@ function apiMobileProductVariantMasterList(array $input)
     apiJson(true, 'Product variant list fetched successfully.', apiMobileMasterSimpleList('product_variant_masters', $input));
 }
 
+function apiMobileGetProductVariantList(array $input)
+{
+    apiMobileAuth(true);
+    apiMobileRequireWebAccess('masters', 'view');
+    $conn = getDBConnection();
+    $items = [];
+    $res = $conn->query(
+        "SELECT p.id AS product_id, p.name AS product_name, p.hsn AS hsn_code, p.price AS prod_price,
+                p.gst_rate AS prod_gst, p.code AS prod_code,
+                c.name AS product_category, sc.name AS product_sub_category,
+                pt.name AS product_tax_name, pt.rate AS tax_rate,
+                v.id AS variant_id, v.name AS variant_name, v.code AS variant_code, v.price AS variant_price
+         FROM master_products p
+         LEFT JOIN master_product_categories c ON c.id = p.product_category_id
+         LEFT JOIN master_product_subcategories sc ON sc.id = p.product_subcategory_id
+         LEFT JOIN master_product_tax pt ON pt.id = p.product_tax_id
+         LEFT JOIN master_product_variants v ON v.product_id = p.id AND v.status = 'active'
+         WHERE p.status = 'active'
+         ORDER BY p.id DESC, v.id ASC"
+    );
+    if ($res) {
+        while ($r = $res->fetch_assoc()) {
+            $pId = (int) ($r['product_id'] ?? 0);
+            $vId = (int) ($r['variant_id'] ?? 0);
+            $pName = trim((string) ($r['product_name'] ?? ''));
+            $vName = trim((string) ($r['variant_name'] ?? ''));
+            $pCode = trim((string) (($r['variant_code'] ?? '') !== '' ? $r['variant_code'] : ($r['prod_code'] ?? '')));
+            $price = (float) ($vId > 0 ? ($r['variant_price'] ?? 0) : ($r['prod_price'] ?? 0));
+            $taxVal = (string) ($r['tax_rate'] ?? ($r['prod_gst'] ?? '0'));
+            $fullProd = implode(' - ', array_filter([$pName, $vName, $pCode], static function ($x) { return $x !== ''; }));
+
+            $items[] = [
+                'id'                       => (string) ($vId > 0 ? $vId : $pId),
+                'product_variant_id'       => $vId,
+                'product_variant_price_id' => $vId,
+                'product_id'               => $pId,
+                'product'                  => $fullProd !== '' ? $fullProd : $pName,
+                'variant_name'             => $vName,
+                'product_category'         => (string) ($r['product_category'] ?? ''),
+                'product_sub_category'     => (string) ($r['product_sub_category'] ?? ''),
+                'product_tax_name'         => (string) ($r['product_tax_name'] ?? ''),
+                'product_tax_value'        => $taxVal,
+                'hsn_code'                 => (string) ($r['hsn_code'] ?? ''),
+                'price'                    => $price,
+                'base_price'               => $price,
+                'gst_amount'               => 0,
+                'original_price'           => $price,
+                'discounted_selling_price' => $price,
+                'product_weight'           => '0',
+                'product_code'             => $pCode,
+                'including_gst'            => '0',
+            ];
+        }
+    }
+    apiJson(true, 'Product list.', $items);
+}
+
 function apiMobileProductVariantMasterAddEdit(array $input)
 {
     apiMobileAuth(true);
@@ -3066,20 +3131,53 @@ function apiMobileGetSalesStatus(array $input)
 
 function apiMobileGetTransportBy(array $input)
 {
-    apiMobileAuth(true);
-    apiJson(true, 'Transport by list fetched successfully.', apiMobileMasterSimpleList('transport_by', $input));
+    // Public master list. No Bearer token.
+    require_once __DIR__ . '/master_helper.php';
+    $items = [];
+    foreach (getActiveMasterRows('transport_by', 'sort_order ASC, name ASC') as $r) {
+        $items[] = [
+            'id'   => (int) ($r['id'] ?? 0),
+            'name' => (string) ($r['name'] ?? ''),
+        ];
+    }
+    apiJson(true, 'Transport by list fetched successfully.', $items);
 }
 
 function apiMobileGetTransportDetails(array $input)
 {
-    apiMobileAuth(true);
-    apiJson(true, 'Transport details fetched successfully.', apiMobileMasterSimpleList('transporter_details', $input));
+    // Public master list. No Bearer token. Optional transport_by_id filters the list.
+    require_once __DIR__ . '/master_helper.php';
+    $tbId = (int) ($input['transport_by_id'] ?? 0);
+    $items = [];
+    foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') as $r) {
+        $rowTb = (int) ($r['transport_by_id'] ?? 0);
+        if ($tbId > 0 && $rowTb !== $tbId) {
+            continue;
+        }
+        $items[] = [
+            'id'              => (int) ($r['id'] ?? 0),
+            'name'            => (string) ($r['name'] ?? ''),
+            'transport_by_id' => $rowTb,
+        ];
+    }
+    apiJson(true, 'Transport details fetched successfully.', $items);
 }
 
 function apiMobileGetTerms(array $input)
 {
-    apiMobileAuth(true);
-    apiJson(true, 'Terms list fetched successfully.', apiMobileMasterSimpleList('terms_conditions', $input));
+    // Public master list. No Bearer token.
+    require_once __DIR__ . '/master_helper.php';
+    $items = [];
+    foreach (getActiveMasterRows('terms_conditions', 'sort_order ASC, name ASC') as $r) {
+        $name = (string) ($r['name'] ?? '');
+        $items[] = [
+            'id'      => (int) ($r['id'] ?? 0),
+            'title'   => $name,
+            'name'    => $name,
+            'content' => (string) ($r['content'] ?? ''),
+        ];
+    }
+    apiJson(true, 'Terms list fetched successfully.', $items);
 }
 
 function apiMobileGetTermsInfo(array $input)
@@ -3112,48 +3210,130 @@ function apiMobileQuotationList(array $input)
     apiMobileRequireAppOrWeb($auth, 'quotation', 'view', 'quotation', 'view');
     require_once __DIR__ . '/quotation_helper.php';
     ensureQuotationTables();
+    if (!isset($input['per_page']) && !isset($input['limit'])) {
+        $input['per_page'] = 10;
+    }
     list($page, $limit, $offset) = apiMobilePageLimit($input);
     $conn = getDBConnection();
+
     $search = trim((string) ($input['search'] ?? ''));
     $from = trim((string) ($input['from_date'] ?? ''));
     $to = trim((string) ($input['to_date'] ?? ''));
+    $filterStatus = (int) ($input['filter_by_status'] ?? 0);
+    $filterQNo = trim((string) ($input['filter_by_quotation_no'] ?? ''));
+    $filterQId = (int) ($input['filter_by_quotation_id'] ?? 0);
+    $teamPersonId = (int) ($input['team_person_id'] ?? 0);
+
     $where = ["q.status = 'active'"];
+    $isAdm = function_exists('isAdmin') && isAdmin();
+    if (!$isAdm) {
+        $hasAll = function_exists('canAccess') && canAccess('quotation', 'all_data');
+        if (!$hasAll) {
+            if (function_exists('teamScopeSql')) {
+                $where[] = teamScopeSql('q.created_by');
+            } else {
+                $where[] = 'q.created_by = ' . (int) ($auth['id'] ?? 0);
+            }
+        }
+    }
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
         $where[] = "q.quotation_date >= '" . $conn->real_escape_string($from) . "'";
     }
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
         $where[] = "q.quotation_date <= '" . $conn->real_escape_string($to) . "'";
     }
+    if ($filterStatus > 0) {
+        $where[] = 'q.sales_status_id = ' . $filterStatus;
+    }
+    if ($filterQNo !== '') {
+        $where[] = "q.quotation_no LIKE '" . apiMobileEscLike($conn, $filterQNo) . "'";
+    }
+    if ($filterQId > 0) {
+        $where[] = 'q.id = ' . $filterQId;
+    }
+    if ($teamPersonId > 0) {
+        $where[] = 'q.created_by = ' . $teamPersonId;
+    }
     if ($search !== '') {
         $like = apiMobileEscLike($conn, $search);
-        $where[] = "(q.quotation_no LIKE '{$like}' OR q.customer_name LIKE '{$like}')";
+        $where[] = "(q.quotation_no LIKE '{$like}' OR q.customer_name LIKE '{$like}' OR c.company_name LIKE '{$like}' OR q.phone LIKE '{$like}')";
     }
     $whereSql = implode(' AND ', $where);
+
     $total = 0;
-    $tres = $conn->query("SELECT COUNT(*) AS c FROM quotation q WHERE {$whereSql}");
+    $tres = $conn->query(
+        "SELECT COUNT(*) AS c
+         FROM quotation q
+         LEFT JOIN customers c ON c.id = q.customer_id
+         WHERE {$whereSql}"
+    );
     if ($tres && ($t = $tres->fetch_assoc())) {
         $total = (int) $t['c'];
     }
+    $totalPage = $limit > 0 ? (int) ceil($total / $limit) : 1;
+
     $items = [];
     $res = $conn->query(
-        "SELECT q.* FROM quotation q WHERE {$whereSql} ORDER BY q.id DESC LIMIT {$limit} OFFSET {$offset}"
+        "SELECT q.*,
+                c.company_name AS cust_company_name,
+                c.contact_person AS cust_contact_person,
+                c.phone AS cust_phone,
+                mc.currency_symbol AS cust_currency_symbol,
+                u.full_name AS team_person_name,
+                (SELECT COUNT(*) FROM quotation_items qi WHERE qi.quotation_id = q.id) AS total_items
+         FROM quotation q
+         LEFT JOIN customers c ON c.id = q.customer_id
+         LEFT JOIN master_countries mc ON mc.id = c.country_id
+         LEFT JOIN users u ON u.id = q.created_by
+         WHERE {$whereSql}
+         ORDER BY q.id DESC
+         LIMIT {$limit} OFFSET {$offset}"
     );
+    $idStr = static function ($v) {
+        $n = (int) ($v ?? 0);
+        return $n > 0 ? (string) $n : '';
+    };
     if ($res) {
         while ($row = $res->fetch_assoc()) {
+            $sym = trim((string) ($row['cust_currency_symbol'] ?? ''));
+            if ($sym === '') {
+                $sym = '₹';
+            }
+            $gt = round((float) ($row['grand_total'] ?? 0));
+            $soId = (int) ($row['sales_order_id'] ?? 0);
+            $stName = (string) ($row['sales_status_name'] ?? '');
+            $phone = (string) (($row['phone'] ?? '') !== '' ? $row['phone'] : ($row['cust_phone'] ?? ''));
             $items[] = [
-                'id' => (int) $row['id'],
-                'quotation_no' => (string) ($row['quotation_no'] ?? ''),
-                'quotation_date' => (string) ($row['quotation_date'] ?? ''),
-                'customer_id' => (int) ($row['customer_id'] ?? 0),
-                'customer_name' => (string) ($row['customer_name'] ?? ''),
-                'grand_total' => (float) ($row['grand_total'] ?? 0),
-                'status' => (string) ($row['status'] ?? ''),
+                'id'                  => (string) ($row['id'] ?? ''),
+                'company_name'        => (string) ($row['cust_company_name'] ?? ''),
+                'quotation_no'        => (string) ($row['quotation_no'] ?? ''),
+                'quotation_date'      => (string) ($row['quotation_date'] ?? ''),
+                'customer_id'         => $idStr($row['customer_id'] ?? 0),
+                'customer_name'       => (string) ($row['customer_name'] ?? ''),
+                'contact_person_name' => (string) (($row['contact_person'] ?? '') !== '' ? $row['contact_person'] : ($row['cust_contact_person'] ?? '')),
+                'phone'               => $phone,
+                'mobile_no'           => $phone,
+                'team_person_name'    => (string) ($row['team_person_name'] ?? ''),
+                'grand_total'         => $sym . ' ' . number_format($gt, 0, '.', ''),
+                'sales_status_id'     => $idStr($row['sales_status_id'] ?? 0),
+                'sales_status_name'   => $stName,
+                'sales_status_color'  => (string) ($row['sales_status_color'] ?? '#c19a9a'),
+                'status_label'        => $stName,
+                'total_items'         => (string) ((int) ($row['total_items'] ?? 0)),
+                'sales_order_id'      => $idStr($soId),
+                'is_edit'             => $soId > 0 ? 'false' : 'true',
+                'is_revise'           => false,
+                'is_repeat'           => false,
+                'next_status'         => (object) [],
             ];
         }
     }
-    apiJson(true, 'Quotation list fetched successfully.', [
-        'items' => $items,
-        'pagination' => apiMobilePaginationPayload($total, $page, $limit),
+    apiJson(true, 'Your Quotation List.', [
+        'total'       => (string) $total,
+        'perPage'     => (string) $limit,
+        'currentPage' => (string) $page,
+        'totalPage'   => (string) $totalPage,
+        'items'       => $items,
     ]);
 }
 
@@ -3167,8 +3347,244 @@ function apiMobileQuotationDetail(array $input)
     if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
         apiJson(false, 'Quotation not found.', null, 404);
     }
-    $row['items'] = getQuotationItems($id);
-    apiJson(true, 'Quotation detail fetched successfully.', $row);
+
+    $conn = getDBConnection();
+    $custId = (int) ($row['customer_id'] ?? 0);
+    $cust = [];
+    if ($custId > 0) {
+        $cres = $conn->query(
+            "SELECT c.*, mc.name AS country_name, mc.code AS country_code,
+                    ms.name AS state_name, mci.name AS city_name
+             FROM customers c
+             LEFT JOIN master_countries mc ON mc.id = c.country_id
+             LEFT JOIN master_states ms ON ms.id = c.state_id
+             LEFT JOIN master_cities mci ON mci.id = c.city_id
+             WHERE c.id = {$custId} LIMIT 1"
+        );
+        if ($cres && ($cr = $cres->fetch_assoc())) {
+            $cust = $cr;
+        }
+    }
+
+    $countryName = trim((string) ($cust['country_name'] ?? ''));
+    $countryCode = trim((string) ($cust['country_code'] ?? ''));
+    $isIndia = ($countryName === '' && $countryCode === '')
+        ? true
+        : (strtolower($countryName) === 'india' || strtoupper($countryCode) === 'IN');
+
+    $idStr = static function ($v) {
+        $n = (int) ($v ?? 0);
+        return $n > 0 ? (string) $n : '';
+    };
+
+    $rawItems = getQuotationItems($id);
+    $qItems = [];
+    $totalQty = 0.0;
+    $totalTaxable = 0.0;
+    $totalGst = 0.0;
+    $totalSub = 0.0;
+    $dispOrder = 1;
+
+    foreach ($rawItems as $it) {
+        $qty = (float) ($it['qty'] ?? 0);
+        $rate = (float) ($it['rate'] ?? ($it['price'] ?? 0));
+        $discPct = (float) ($it['discount_pct'] ?? ($it['discount_percentage'] ?? 0));
+        $discAmt = (float) ($it['discount_amount'] ?? 0);
+        $taxable = (float) ($it['taxable_amount'] ?? ($it['amount'] ?? ($qty * $rate)));
+        $gstPct = $isIndia ? (float) ($it['gst_rate'] ?? ($it['gst_pct'] ?? 0)) : 0.0;
+        $gstAmt = $isIndia ? (float) ($it['tax_amount'] ?? ($it['gst_amount'] ?? 0)) : 0.0;
+        $sub = $taxable + $gstAmt;
+
+        $totalQty += $qty;
+        $totalTaxable += $taxable;
+        $totalGst += $gstAmt;
+        $totalSub += $sub;
+
+        $pName = (string) ($it['product_name'] ?? '');
+        $vName = (string) ($it['variant_name'] ?? '');
+        $pCode = (string) ($it['product_code'] ?? '');
+        $fullProd = implode(' - ', array_filter([$pName, $vName, $pCode], static function ($x) { return $x !== ''; }));
+
+        $qItems[] = [
+            'item_id'                   => (string) ($it['id'] ?? ''),
+            'product_id'                => $idStr($it['product_id'] ?? 0),
+            'product_name'              => $pName,
+            'product_description'       => (string) ($it['description'] ?? ($it['product_description'] ?? '')),
+            'hsn_code'                  => (string) ($it['hsn'] ?? ''),
+            'product_category_id'       => $idStr($it['product_category_id'] ?? 0),
+            'product_sub_category_id'   => $idStr($it['product_subcategory_id'] ?? 0),
+            'product_tax_id'            => $idStr($it['product_tax_id'] ?? 0),
+            'unit_id'                   => $idStr($it['unit_id'] ?? 0),
+            'display_unit_id'           => $idStr($it['display_unit_id'] ?? 0),
+            'attachment'                => (string) ($it['attachment'] ?? ''),
+            'platform'                  => (string) ($it['platform'] ?? ''),
+            'status'                    => 'active',
+            'id'                        => (string) ($it['id'] ?? ''),
+            'product_code'              => $pCode,
+            'product_variant_id'        => $idStr($it['variant_id'] ?? ($it['product_variant_id'] ?? 0)),
+            'variant_name'              => $vName,
+            'product_variant_price_id'  => $idStr($it['product_variant_price_id'] ?? 0),
+            'price'                     => (string) $rate,
+            'product_weight'            => (string) ($it['product_weight'] ?? '0'),
+            'inner_pack_qty'            => (string) ($it['inner_pack_qty'] ?? '0'),
+            'outer_pack_qty'            => (string) ($it['outer_pack_qty'] ?? '0'),
+            'including_gst'             => (string) ($it['including_gst'] ?? '0'),
+            'display_unit_name'         => (string) ($it['unit'] ?? ''),
+            'gst'                       => (string) $gstPct,
+            'discount'                  => (string) $discPct,
+            'price_list_product_id'     => $idStr($it['price_list_product_id'] ?? 0),
+            'quantity'                  => (string) ($it['unit'] ?? ''),
+            'tax_type'                  => 'product_wise',
+            'is_quantity_decimal'       => '0',
+            'base_price'                => (string) $rate,
+            'original_price'            => (string) $rate,
+            'discounted_selling_price'  => number_format($rate, 2, '.', ''),
+            'price_gst_amount'          => '0',
+            'gst_amount'                => number_format($gstAmt, 2, '.', ''),
+            'rate_in_amount'            => number_format($rate, 2, '.', ''),
+            'amount'                    => number_format($taxable, 2, '.', ''),
+            'taxable_amount'            => number_format($taxable, 2, '.', ''),
+            'sub_total'                 => number_format($sub, 2, '.', ''),
+            'product'                   => $fullProd !== '' ? $fullProd : $pName,
+            'quotation_item_id'         => (string) ($it['id'] ?? ''),
+            'sales_order_item_id'       => '',
+            'sales_order_id'            => '',
+            'display_order'             => (string) ($dispOrder++),
+            'outer_quantity'            => '1',
+            'inner_quantity'            => '1',
+            'loose_quantity'            => '0',
+            'kg_quantity'               => '1',
+            'unit'                      => (string) ($it['unit'] ?? ''),
+            'item_quantity'             => number_format($qty, 2, '.', ''),
+            'remaining_quantity'        => '0',
+            'price_in_amount'           => (string) $rate,
+            'discount_flat'             => (string) $discAmt,
+            'discount_percentage'       => (string) $discPct,
+            'gst_in_percentage'         => number_format($gstPct, 2, '.', ''),
+        ];
+    }
+
+    $transportCharge = (float) ($row['transport_charges'] ?? 0);
+    $packingCharge = (float) ($row['freight_charges'] ?? 0);
+    $grandTotal = round($totalTaxable + $totalGst + $transportCharge + $packingCharge);
+
+    $tcId = (int) ($row['terms_condition_id'] ?? 0);
+    $tcTitle = '';
+    if ($tcId > 0) {
+        $tcRes = @$conn->query("SELECT title FROM master_terms_conditions WHERE id = {$tcId} LIMIT 1");
+        if ($tcRes && ($tcr = $tcRes->fetch_assoc())) {
+            $tcTitle = (string) ($tcr['title'] ?? '');
+        }
+    }
+
+    $plId = (int) ($row['price_list_id'] ?? 0);
+    $plTitle = '';
+    if ($plId > 0) {
+        $plRes = @$conn->query("SELECT title FROM price_lists WHERE id = {$plId} LIMIT 1");
+        if ($plRes && ($plr = $plRes->fetch_assoc())) {
+            $plTitle = (string) ($plr['title'] ?? '');
+        }
+    }
+
+    $tbId = (int) ($row['transport_by_id'] ?? 0);
+    $tbName = (string) ($row['transport_by_name'] ?? '');
+    $tdId = (int) ($row['transport_details_id'] ?? 0);
+    $tdName = (string) ($row['transport_details_name'] ?? '');
+
+    $statusId = (int) ($row['sales_status_id'] ?? 0);
+    $statusName = (string) ($row['sales_status_name'] ?? '');
+    $statusColor = (string) ($row['sales_status_color'] ?? '#c19a9a');
+
+    apiJson(true, 'Quotation detail retrieved successfully.', [
+        'id'                             => (string) ($row['id'] ?? $id),
+        'company_quantity'               => 'qty',
+        'quotation_no'                   => (string) ($row['quotation_no'] ?? ''),
+        'quotation_date'                 => (string) ($row['quotation_date'] ?? ''),
+        'sales_order_id'                 => $idStr($row['sales_order_id'] ?? 0),
+        'customer_id'                    => $idStr($custId),
+        'customer'                       => [
+            'id'                  => $idStr($custId),
+            'customer_name'       => (string) ($cust['customer_name'] ?? ($row['customer_name'] ?? '')),
+            'client_code'         => (string) ($cust['customer_code'] ?? ''),
+            'contact_person_name' => (string) ($cust['contact_person'] ?? ($row['contact_person'] ?? '')),
+            'email'               => (string) ($cust['email'] ?? ''),
+            'mobile_number'       => (string) ($cust['phone'] ?? ($row['phone'] ?? '')),
+            'address'             => (string) ($cust['address'] ?? ($row['address'] ?? '')),
+            'country_id'          => $idStr($cust['country_id'] ?? 0),
+            'country'             => $countryName,
+            'state_id'            => $idStr($cust['state_id'] ?? 0),
+            'state'               => (string) ($cust['state_name'] ?? ''),
+            'city_id'             => $idStr($cust['city_id'] ?? 0),
+            'city'                => (string) ($cust['city_name'] ?? ''),
+            'gst_number'          => (string) ($cust['gstin'] ?? ($row['gstin'] ?? '')),
+        ],
+        'contact_person_name'            => (string) ($row['contact_person'] ?? ($cust['contact_person'] ?? '')),
+        'phone'                          => (string) ($row['phone'] ?? ($cust['phone'] ?? '')),
+        'state'                          => (string) ($cust['state_name'] ?? ''),
+        'gst_no'                         => (string) ($row['gstin'] ?? ($cust['gstin'] ?? '')),
+        'address'                        => (string) ($row['address'] ?? ($cust['address'] ?? '')),
+        'shipping_address'               => (string) ($row['shipping_address'] ?? ''),
+        'billing_address'                => (string) ($row['billing_address'] ?? ''),
+        'term_condition_id'              => $idStr($tcId),
+        'term_condition'                 => [
+            'id'    => $idStr($tcId),
+            'title' => $tcTitle,
+        ],
+        'term_and_condition'             => (string) ($row['terms_conditions'] ?? ''),
+        'price_list_id'                  => $idStr($plId),
+        'price_list'                     => [
+            'id'   => $idStr($plId),
+            'name' => $plTitle,
+        ],
+        'transport_by_id'                => $idStr($tbId),
+        'transport_by'                   => [
+            'id'   => $idStr($tbId),
+            'name' => $tbName,
+        ],
+        'transport_details_id'           => $idStr($tdId),
+        'transport_detail'               => [
+            'id'   => $idStr($tdId),
+            'name' => $tdName,
+        ],
+        'cash_discount_percentage'       => '0',
+        'cash_discount_amount'           => '0.00',
+        'additional_discount_percentage' => '0',
+        'additional_discount_amount'     => '0.00',
+        'packing_forwarding_charge'      => (string) $packingCharge,
+        'transport_charge'               => (string) $transportCharge,
+        'total_taxable'                  => number_format($totalTaxable, 2, '.', ''),
+        'is_gst_applicable'              => $isIndia ? '1' : '0',
+        'gst_amount'                     => number_format($totalGst, 2, '.', ''),
+        'is_tcs_applicable'              => '0',
+        'tcs_amount'                     => '0.00',
+        'round_off'                      => '0',
+        'grand_total'                    => number_format($grandTotal, 2, '.', ''),
+        'master_quantity'                => number_format($totalQty, 2, '.', ''),
+        'master_amount'                  => number_format($totalTaxable, 2, '.', ''),
+        'master_taxable_amount'          => number_format($totalTaxable, 2, '.', ''),
+        'master_gst_amount'              => number_format($totalGst, 2, '.', ''),
+        'master_sub_total'               => number_format($totalSub, 2, '.', ''),
+        'regards'                        => (string) ($row['regards'] ?? ''),
+        'notes'                          => (string) ($row['remarks'] ?? ''),
+        'latitude'                       => (string) ($row['latitude'] ?? ''),
+        'longitude'                      => (string) ($row['longitude'] ?? ''),
+        'sales_status_id'                => $idStr($statusId),
+        'sales_status'                   => [
+            'id'           => $idStr($statusId),
+            'statusname'   => $statusName,
+            'status_color' => $statusColor,
+            'is_revise'    => false,
+            'is_repeat'    => false,
+        ],
+        'created_by'                     => $idStr($row['created_by'] ?? 0),
+        'created_type'                   => 'team',
+        'created_by_name'                => (string) ($row['created_by_name'] ?? ''),
+        'updated_by'                     => $idStr($row['updated_by'] ?? 0),
+        'updated_type'                   => 'team',
+        'updated_by_name'                => (string) ($row['updated_by_name'] ?? ''),
+        'quotation_items'                => $qItems,
+        'next_status'                    => null,
+    ]);
 }
 
 function apiMobileQuotationAddEdit(array $input)
@@ -3199,7 +3615,7 @@ function apiMobileQuotationDelete(array $input)
     if (!softDeleteQuotation($id)) {
         apiJson(false, 'Quotation not found or already deleted.', null, 404);
     }
-    apiJson(true, 'Quotation deleted successfully.');
+    apiJson(true, 'Quotation deleted successfully.', []);
 }
 
 function apiMobileQuotationApprove(array $input)

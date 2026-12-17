@@ -749,15 +749,18 @@ function apiMobileCustomerList(array $input)
 
 function apiMobileCustomerTypeList(array $input)
 {
-    $auth = apiMobileAuth(true);
-    apiMobileRequireAppOrWeb($auth, 'customers', 'view', 'customers', 'view');
+    // Public master list. No Bearer token.
     require_once __DIR__ . '/customer_helper.php';
     $opts = getCustomerTypeOptions();
     $items = [];
     foreach ($opts as $id => $name) {
-        $items[] = ['id' => (int) $id, 'name' => (string) $name];
+        $items[] = [
+            'id'     => (string) $id,
+            'name'   => (string) $name,
+            'status' => 'active',
+        ];
     }
-    apiJson(true, 'Customer type list fetched successfully.', $items);
+    apiJson(true, 'Cusotmer Type list by company.', $items);
 }
 
 function apiMobileCustomerAddEdit(array $input)
@@ -1428,20 +1431,53 @@ function apiMobileGetSalesStatus(array $input)
 
 function apiMobileGetTransportBy(array $input)
 {
-    apiMobileAuth(true);
-    apiJson(true, 'Transport by list fetched successfully.', apiMobileMasterSimpleList('transport_by', $input));
+    // Public master list. No Bearer token.
+    require_once __DIR__ . '/master_helper.php';
+    $items = [];
+    foreach (getActiveMasterRows('transport_by', 'sort_order ASC, name ASC') as $r) {
+        $items[] = [
+            'id'   => (int) ($r['id'] ?? 0),
+            'name' => (string) ($r['name'] ?? ''),
+        ];
+    }
+    apiJson(true, 'Transport by list fetched successfully.', $items);
 }
 
 function apiMobileGetTransportDetails(array $input)
 {
-    apiMobileAuth(true);
-    apiJson(true, 'Transport details fetched successfully.', apiMobileMasterSimpleList('transporter_details', $input));
+    // Public master list. No Bearer token. Optional transport_by_id filters the list.
+    require_once __DIR__ . '/master_helper.php';
+    $tbId = (int) ($input['transport_by_id'] ?? 0);
+    $items = [];
+    foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') as $r) {
+        $rowTb = (int) ($r['transport_by_id'] ?? 0);
+        if ($tbId > 0 && $rowTb !== $tbId) {
+            continue;
+        }
+        $items[] = [
+            'id'              => (int) ($r['id'] ?? 0),
+            'name'            => (string) ($r['name'] ?? ''),
+            'transport_by_id' => $rowTb,
+        ];
+    }
+    apiJson(true, 'Transport details fetched successfully.', $items);
 }
 
 function apiMobileGetTerms(array $input)
 {
-    apiMobileAuth(true);
-    apiJson(true, 'Terms list fetched successfully.', apiMobileMasterSimpleList('terms_conditions', $input));
+    // Public master list. No Bearer token.
+    require_once __DIR__ . '/master_helper.php';
+    $items = [];
+    foreach (getActiveMasterRows('terms_conditions', 'sort_order ASC, name ASC') as $r) {
+        $name = (string) ($r['name'] ?? '');
+        $items[] = [
+            'id'      => (int) ($r['id'] ?? 0),
+            'title'   => $name,
+            'name'    => $name,
+            'content' => (string) ($r['content'] ?? ''),
+        ];
+    }
+    apiJson(true, 'Terms list fetched successfully.', $items);
 }
 
 function apiMobileGetTermsInfo(array $input)
