@@ -188,11 +188,36 @@
         }
     }
 
+    function loadProductsForCustomer() {
+        var cid = parseInt(jQuery('#customer_id').val(), 10) || 0;
+        var $sel = jQuery('#quoProductSelect');
+        if (!$sel.length) return;
+        var baseUrl = (window.APP_BASE_URL || '').replace(/\/+$/, '');
+        var url = (baseUrl ? baseUrl + '/' : '') + 'quotation/ajax_customer_products.php?customer_id=' + cid;
+        jQuery.getJSON(url, function (res) {
+            if (!res || !res.ok || !Array.isArray(res.items)) return;
+            $sel.empty().append('<option value="">Select Items</option>');
+            res.items.forEach(function (it) {
+                var $opt = jQuery('<option></option>')
+                    .val(it.product_id)
+                    .text(it.label)
+                    .attr('data-variant-id', it.variant_id || 0)
+                    .attr('data-hsn', it.hsn || '')
+                    .attr('data-unit', it.unit || '')
+                    .attr('data-price', it.price || 0)
+                    .attr('data-gst-rate', it.gst_rate || 0);
+                $sel.append($opt);
+            });
+            $sel.val('').trigger('change.select2');
+        });
+    }
+
     function onCustomerChange() {
         syncGstUiForCountry();
         syncCurrencyUi();
         updateCustomerPreview();
         fillCustomerAddresses(true);
+        loadProductsForCustomer();
         recalcTotal();
     }
 

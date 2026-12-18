@@ -947,7 +947,7 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
         crmDocumentPdfRefreshAfterSave('quotation', $id, false);
     }
 
-    if ($isNew && $id > 0) {
+    if (!$isUpdate && $id > 0) {
         $qCols = function_exists('dbTableColumns') ? dbTableColumns($conn, 'quotation') : [];
         if (!in_array('sales_status_id', $qCols, true)) {
             @$conn->query("ALTER TABLE quotation ADD COLUMN sales_status_id INT DEFAULT 0");

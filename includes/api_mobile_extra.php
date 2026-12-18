@@ -3358,39 +3358,138 @@ function apiMobileGetProductInfo(array $input)
     apiMobileAuth(true);
     require_once __DIR__ . '/master_helper.php';
     ensureMasterTables();
-    $productId = (int) ($input['product_id'] ?? 0);
-    $variantId = (int) ($input['variant_id'] ?? 0);
-    if ($productId <= 0) {
+    $reqProductId = (int) ($input['product_id'] ?? 0);
+    $customerId = (int) ($input['customer_id'] ?? 0);
+    if ($reqProductId <= 0) {
         apiJson(false, 'product_id is required.', null, 422);
     }
+
     $conn = getDBConnection();
-    $res = $conn->query("SELECT * FROM master_products WHERE id = {$productId} AND status = 'active' LIMIT 1");
-    $p = ($res && ($r = $res->fetch_assoc())) ? $r : null;
+    $variant = null;
+    $p = null;
+
+    // Check if $reqProductId is a variant_id first, or a product_id
+    $vres = @$conn->query("SELECT * FROM master_product_variants WHERE id = {$reqProductId} AND status = 'active' LIMIT 1");
+    if ($vres && ($vr = $vres->fetch_assoc())) {
+        $variant = $vr;
+        $pRes = @$conn->query("SELECT * FROM master_products WHERE id = " . (int) $vr['product_id'] . " AND status = 'active' LIMIT 1");
+        if ($pRes && ($pr = $pRes->fetch_assoc())) {
+            $p = $pr;
+        }
+    }
+    if (!$p) {
+        $pRes = @$conn->query("SELECT * FROM master_products WHERE id = {$reqProductId} AND status = 'active' LIMIT 1");
+        if ($pRes && ($pr = $pRes->fetch_assoc())) {
+            $p = $pr;
+        }
+    }
     if (!$p) {
         apiJson(false, 'Product not found.', null, 404);
     }
-    $price = (float) ($p['price'] ?? 0);
-    $variant = null;
-    if ($variantId > 0) {
-        $vres = $conn->query("SELECT * FROM master_product_variants WHERE id = {$variantId} AND product_id = {$productId} AND status = 'active' LIMIT 1");
-        $variant = ($vres && ($vr = $vres->fetch_assoc())) ? $vr : null;
-        if ($variant) {
-            $vp = (float) ($variant['price'] ?? 0);
-            if ($vp > 0) {
-                $price = $vp;
+
+    $pid = (int) $p['id'];
+    $vid = $variant ? (int) $variant['id'] : (int) ($input['variant_id'] ?? 0);
+    $basePrice = (float) ($variant && (float) ($variant['price'] ?? 0) > 0 ? $variant['price'] : ($p['price'] ?? 0));
+    $sellingPrice = $basePrice;
+    $discountPct = 0.0;
+    $priceListProductId = '';
+    $isIndia = true;
+
+    if ($customerId > 0) {
+        $cRes = @$conn->query(
+            "SELECT c.price_list_id, mc.name AS country_name, mc.code AS country_code
+             FROM customers c
+             LEFT JOIN master_countries mc ON mc.id = c.country_id
+             WHERE c.id = {$customerId} LIMIT 1"
+        );
+        if ($cRes && ($cr = $cRes->fetch_assoc())) {
+            $cName = trim((string) ($cr['country_name'] ?? ''));
+            $cCode = trim((string) ($cr['country_code'] ?? ''));
+            if ($cName !== '' || $cCode !== '') {
+                $isIndia = (strtolower($cName) === 'india' || strtoupper($cCode) === 'IN');
+            }
+            $plId = (int) ($cr['price_list_id'] ?? 0);
+            if ($plId > 0) {
+                $plRes = @$conn->query(
+                    "SELECT * FROM price_list_items
+                     WHERE price_list_id = {$plId}
+                       AND (product_variant_id = {$reqProductId} OR variant_id = {$reqProductId} OR product_id = {$pid})
+                     ORDER BY (product_variant_id = {$reqProductId} OR variant_id = {$reqProductId}) DESC, id ASC
+                     LIMIT 1"
+                );
+                if ($plRes && ($plr = $plRes->fetch_assoc())) {
+                    $priceListProductId = (string) ($plr['id'] ?? '');
+                    if ((float) ($plr['rate'] ?? 0) > 0) {
+                        $sellingPrice = (float) $plr['rate'];
+                    }
+                    if ((float) ($plr['base_price'] ?? 0) > 0) {
+                        $basePrice = (float) $plr['base_price'];
+                    }
+                    $discountPct = (float) ($plr['discount_percent'] ?? 0);
+                }
             }
         }
     }
-    apiJson(true, 'Product info fetched successfully.', [
-        'product_id' => $productId,
-        'variant_id' => $variantId,
-        'name' => (string) ($p['name'] ?? ''),
-        'code' => (string) ($p['code'] ?? ''),
-        'hsn' => (string) ($p['hsn'] ?? ''),
-        'gst_rate' => (float) ($p['gst_rate'] ?? 0),
-        'price' => $price,
-        'unit' => (string) ($p['unit'] ?? ''),
-        'variant_name' => $variant ? (string) ($variant['name'] ?? '') : '',
+
+    $gstRate = $isIndia ? (float) ($p['gst_rate'] ?? 0) : 0.0;
+    $gstAmt = round($sellingPrice * ($gstRate / 100), 2);
+    $subTotal = round($sellingPrice + $gstAmt, 2);
+
+    $pName = (string) ($p['name'] ?? '');
+    $vName = $variant ? (string) ($variant['name'] ?? '') : '';
+    $pCode = (string) ($variant && ($variant['code'] ?? '') !== '' ? $variant['code'] : ($p['code'] ?? ''));
+    $fullProd = implode(' - ', array_filter([$pName, $vName, $pCode], static function ($x) { return $x !== ''; }));
+
+    $idStrOrNull = static function ($v) {
+        $n = (int) ($v ?? 0);
+        return $n > 0 ? (string) $n : null;
+    };
+
+    apiJson(true, 'Product info list.', [
+        'product_id'               => $pid,
+        'product_name'             => $pName,
+        'hsn_code'                 => ($p['hsn'] ?? '') !== '' ? (string) $p['hsn'] : null,
+        'product_category_id'      => $idStrOrNull($p['product_category_id'] ?? 0),
+        'product_sub_category_id'  => $idStrOrNull($p['product_subcategory_id'] ?? 0),
+        'product_tax_id'           => $idStrOrNull($p['product_tax_id'] ?? 0),
+        'unit_id'                  => $idStrOrNull($p['order_unit_id'] ?? 0),
+        'display_unit_id'          => $idStrOrNull($p['display_unit_id'] ?? 0),
+        'attachment'               => ($p['attachment'] ?? '') !== '' ? (string) $p['attachment'] : null,
+        'platform'                 => null,
+        'status'                   => (string) ($p['status'] ?? 'active'),
+        'created_by'               => $idStrOrNull($p['created_by'] ?? 0),
+        'updated_by'               => $idStrOrNull($p['updated_by'] ?? 0),
+        'deleted_by'               => null,
+        'created_at'               => (string) ($p['created_at'] ?? ''),
+        'updated_at'               => (string) ($p['updated_at'] ?? ''),
+        'deleted_at'               => null,
+        'id'                       => $vid > 0 ? $vid : $pid,
+        'product_code'             => $pCode,
+        'product_variant_id'       => $vid,
+        'variant_name'             => $vName,
+        'product_variant_price_id' => $vid,
+        'price'                    => $basePrice,
+        'product_weight'           => '0',
+        'inner_pack_qty'           => 0,
+        'outer_pack_qty'           => 0,
+        'including_gst'            => 0,
+        'display_unit_name'        => (string) ($p['unit'] ?? ''),
+        'gst'                      => $gstRate,
+        'description'              => '',
+        'discount'                 => number_format($discountPct, 2, '.', ''),
+        'price_list_product_id'    => $priceListProductId,
+        'quantity'                 => strtolower((string) ($p['unit'] ?? 'qty')),
+        'tax_type'                 => 'product_wise',
+        'is_quantity_decimal'      => 0,
+        'original_price'           => $basePrice,
+        'discounted_selling_price' => $sellingPrice,
+        'price_gst_amount'         => 0,
+        'gst_amount'               => $gstAmt,
+        'rate_in_amount'           => $sellingPrice,
+        'amount'                   => $sellingPrice,
+        'taxable_amount'           => $sellingPrice,
+        'subtotal'                 => $subTotal,
+        'product'                  => $fullProd !== '' ? $fullProd : $pName,
     ]);
 }
 
