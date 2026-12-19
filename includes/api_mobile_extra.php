@@ -1270,11 +1270,29 @@ function apiMobileLeaveList(array $input)
     require_once __DIR__ . '/leave_application_helper.php';
     ensureLeaveApplicationTables();
     list($page, $limit, $offset) = apiMobilePageLimit($input);
-    $uid = (int) ($auth['id'] ?? 0);
+    $cpRaw = $input['check_permission'] ?? ($_REQUEST['check_permission'] ?? null);
+    $hasCheckPerm = ($cpRaw === true || $cpRaw === 1 || $cpRaw === '1' || strtolower(trim((string) $cpRaw)) === 'true');
+    if (!$hasCheckPerm) {
+        apiJson(true, 'Your Leave Application List.', [
+            'total' => '0',
+            'perPage' => (string) $limit,
+            'currentPage' => (string) $page,
+            'totalPage' => '0',
+            'items' => [],
+        ]);
+    }
     $conn = getDBConnection();
     $search = trim((string) ($input['search'] ?? $input['q'] ?? ''));
     $status = trim((string) ($input['status'] ?? ''));
+    $filterFrom = substr(normalizeLeaveDateTime($input['fromdate_time'] ?? ''), 0, 10);
+    $filterTo = substr(normalizeLeaveDateTime($input['todate_time'] ?? ''), 0, 10);
     $where = ["l.status = 'active'"];
+    if ($filterFrom !== '') {
+        $where[] = "l.to_date >= '" . $conn->real_escape_string($filterFrom) . "'";
+    }
+    if ($filterTo !== '') {
+        $where[] = "l.from_date <= '" . $conn->real_escape_string($filterTo) . "'";
+    }
     if (!isAdmin() && !canAccess('leave_applications', 'all_data')) {
         if (!function_exists('teamScopeSql')) {
             require_once __DIR__ . '/permission_helper.php';
@@ -1296,34 +1314,49 @@ function apiMobileLeaveList(array $input)
     }
     $items = [];
     $res = $conn->query(
-        "SELECT l.*, lt.name AS leave_type_name, u.full_name AS employee_name
+        "SELECT l.*, lt.name AS leave_type_name
          FROM leave_applications l
          LEFT JOIN master_leave_types lt ON lt.id = l.leave_type_id
-         LEFT JOIN users u ON u.id = l.user_id
          WHERE {$whereSql}
          ORDER BY l.id DESC
          LIMIT {$limit} OFFSET {$offset}"
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
+            $fromDt = trim((string) ($row['fromdate_time'] ?? ''));
+            if ($fromDt === '' && (string) ($row['from_date'] ?? '') !== '') {
+                $fromDt = $row['from_date'] . ' 00:00:00';
+            }
+            $toDt = trim((string) ($row['todate_time'] ?? ''));
+            if ($toDt === '' && (string) ($row['to_date'] ?? '') !== '' && $row['to_date'] !== $row['from_date']) {
+                $toDt = $row['to_date'] . ' 00:00:00';
+            }
+            $att = trim(str_replace('\\', '/', (string) ($row['attachment'] ?? '')));
+            $reason = (string) ($row['reason'] ?? '');
             $items[] = [
-                'id' => (int) $row['id'],
-                'leave_no' => (string) ($row['leave_no'] ?? ''),
-                'user_id' => (int) ($row['user_id'] ?? 0),
-                'employee_name' => (string) ($row['employee_name'] ?? ''),
-                'leave_type_id' => (int) ($row['leave_type_id'] ?? 0),
+                'id' => (string) $row['id'],
+                'team_person_ids' => (string) ($row['user_id'] ?? ''),
+                'leave_type_id' => (string) ($row['leave_type_id'] ?? ''),
                 'leave_type_name' => (string) ($row['leave_type_name'] ?? ''),
-                'from_date' => (string) ($row['from_date'] ?? ''),
-                'to_date' => (string) ($row['to_date'] ?? ''),
-                'days' => (float) ($row['days'] ?? 0),
-                'reason' => (string) ($row['reason'] ?? ''),
-                'leave_status' => (string) ($row['leave_status'] ?? ''),
+                'fromdate_time' => $fromDt,
+                'todate_time' => $toDt,
+                'halfday_fullday' => (string) ($row['halfday_fullday'] ?? 'fullday'),
+                'singleday_multipleday' => (string) ($row['singleday_multipleday'] ?? 'singleday'),
+                'firsthalf_secondhalf' => (string) ($row['firsthalf_secondhalf'] ?? ''),
+                'leave_reason' => $reason,
+                'reason' => $reason,
+                'attachment_url' => $att !== '' ? app_full_url($att) : '',
+                'status' => strtolower((string) ($row['leave_status'] ?? 'pending')),
+                'reject' => (string) ($row['reject_reason'] ?? ''),
             ];
         }
     }
-    apiJson(true, 'Leave list fetched successfully.', [
+    apiJson(true, 'Your Leave Application List.', [
+        'total' => (string) $total,
+        'perPage' => (string) $limit,
+        'currentPage' => (string) $page,
+        'totalPage' => (string) ($limit > 0 ? (int) ceil($total / $limit) : 0),
         'items' => $items,
-        'pagination' => apiMobilePaginationPayload($total, $page, $limit),
     ]);
 }
 
@@ -1338,8 +1371,6 @@ function apiMobileLeaveTypeList(array $input)
         $items[] = [
             'id' => (int) ($r['id'] ?? 0),
             'name' => (string) ($r['name'] ?? ''),
-            'days_allowed' => (float) ($r['days_allowed'] ?? 0),
-            'status' => (string) ($r['status'] ?? 'active'),
         ];
     }
     apiJson(true, 'Leave type list fetched successfully.', $items);
@@ -1348,17 +1379,80 @@ function apiMobileLeaveTypeList(array $input)
 function apiMobileLeaveAddEdit(array $input)
 {
     $auth = apiMobileAuth(true);
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['edit_id'] ?? 0);
+    if ($id <= 0) {
+        $id = (int) ($input['id'] ?? 0);
+    }
     apiMobileRequireWebAccess('leave_applications', $id > 0 ? 'edit' : 'add');
     require_once __DIR__ . '/leave_application_helper.php';
-    $input['user_id'] = (int) ($input['user_id'] ?? $auth['id'] ?? 0);
+    ensureLeaveApplicationTables();
+    $existing = null;
+    if ($id > 0) {
+        $existing = getLeaveApplicationRow($id);
+        if (!$existing || !canAccessLeaveRecord($existing) || !dbIsStatusActive($existing['status'] ?? 0)) {
+            apiJson(false, 'Leave not found.', null, 404);
+        }
+    }
+    $input['latitude'] = trim((string) ($input['latitude'] ?? ''));
+    $input['longitude'] = trim((string) ($input['longitude'] ?? ''));
+    if ($input['latitude'] === '' || $input['longitude'] === '') {
+        apiJson(false, 'Latitude and longitude are required.', null, 400);
+    }
+    if (!is_numeric($input['latitude']) || abs((float) $input['latitude']) > 90
+        || !is_numeric($input['longitude']) || abs((float) $input['longitude']) > 180) {
+        apiJson(false, 'Invalid latitude or longitude.', null, 400);
+    }
+    $input['user_id'] = (int) ($input['user_id'] ?? ($existing['user_id'] ?? ($auth['id'] ?? 0)));
+    unset($input['attachment']);
+    if (!empty($_FILES['attachment']['tmp_name'])) {
+        $up = storeLeaveAttachmentUpload($_FILES['attachment']);
+        if (empty($up['ok'])) {
+            apiJson(false, (string) ($up['error'] ?? 'Attachment upload failed.'), null, 400);
+        }
+        if (!empty($up['path'])) {
+            $input['attachment'] = $up['path'];
+        }
+    }
     $result = saveLeaveApplication($input, $id, (int) ($auth['id'] ?? 0));
     if (empty($result['ok'])) {
         apiJson(false, (string) ($result['error'] ?? 'Save failed.'), null, 400);
     }
-    apiJson(true, $id > 0 ? 'Leave updated successfully.' : 'Leave added successfully.', [
-        'id' => (int) ($result['id'] ?? 0),
-        'leave_no' => (string) ($result['leave_no'] ?? ''),
+    $row = getLeaveApplicationRow((int) ($result['id'] ?? 0)) ?: [];
+    $isoTs = static function ($v) {
+        $v = trim((string) $v);
+        if ($v === '' || strpos($v, '0000-00-00') === 0) {
+            return null;
+        }
+        $dt = new DateTime($v);
+        $dt->setTimezone(new DateTimeZone('UTC'));
+        return $dt->format('Y-m-d\TH:i:s.000000\Z');
+    };
+    $strOrNull = static function ($v) {
+        $v = trim((string) $v);
+        return $v === '' ? null : $v;
+    };
+    $att = trim(str_replace('\\', '/', (string) ($row['attachment'] ?? '')));
+    $deletedBy = (int) ($row['deleted_by'] ?? 0);
+    apiJson(true, $id > 0 ? 'Update Leave by company.' : 'Add Leave by company.', [
+        'id' => (int) ($row['id'] ?? 0),
+        'team_person_ids' => (string) ($row['user_id'] ?? ''),
+        'leave_type_id' => (string) ($row['leave_type_id'] ?? ''),
+        'fromdate_time' => $strOrNull($row['fromdate_time'] ?? ''),
+        'todate_time' => $strOrNull($row['todate_time'] ?? ''),
+        'halfday_fullday' => (string) ($row['halfday_fullday'] ?? 'fullday'),
+        'singleday_multipleday' => (string) ($row['singleday_multipleday'] ?? 'singleday'),
+        'firsthalf_secondhalf' => $strOrNull($row['firsthalf_secondhalf'] ?? ''),
+        'leave_reason' => $strOrNull($row['reason'] ?? ''),
+        'rejection_reason' => $strOrNull($row['reject_reason'] ?? ''),
+        'attachment' => $att !== '' ? '/' . ltrim($att, '/') : null,
+        'status' => strtolower((string) ($row['leave_status'] ?? 'pending')),
+        'created_by' => (string) ($row['created_by'] ?? ''),
+        'updated_by' => (string) ($row['updated_by'] ?? ''),
+        'created_at' => $isoTs($row['created_at'] ?? ''),
+        'updated_at' => $isoTs($row['updated_at'] ?? ''),
+        'deleted_by' => $deletedBy > 0 ? (string) $deletedBy : null,
+        'deleted_at' => $isoTs($row['deleted_at'] ?? ''),
+        'attachment_url' => $att !== '' ? app_full_url($att) : null,
     ]);
 }
 
@@ -1367,9 +1461,9 @@ function apiMobileLeaveDelete(array $input)
     apiMobileAuth(true);
     apiMobileRequireWebAccess('leave_applications', 'delete');
     require_once __DIR__ . '/leave_application_helper.php';
-    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
+    $id = (int) ($input['leave_application_id'] ?? ($input['leavel_application_id'] ?? ($input['delete_id'] ?? ($input['id'] ?? 0))));
     if ($id <= 0) {
-        apiJson(false, 'delete_id is required.', null, 422);
+        apiJson(false, 'leave_application_id is required.', null, 422);
     }
     if (!softDeleteLeaveApplication($id)) {
         apiJson(false, 'Leave not found or already deleted.', null, 404);
@@ -4348,15 +4442,16 @@ function apiMobileQuotationAddEdit(array $input)
         $products = json_decode($products, true);
     }
     foreach ((array) $products as $p) {
-        if (!is_array($p) || (int) ($p['product_id'] ?? 0) <= 0) {
+        $productId = is_array($p) ? (int) ($p['product_id'] ?? ($p['item_id'] ?? 0)) : 0;
+        if ($productId <= 0) {
             continue;
         }
-        $data['product_id'][]          = (int) $p['product_id'];
-        $data['variant_id'][]          = (int) ($p['product_variant_price_id'] ?? ($p['product_variant_id'] ?? 0));
-        $data['description'][]         = (string) ($p['product_description'] ?? '');
-        $data['hsn'][]                 = (string) ($p['hsn_code'] ?? '');
+        $data['product_id'][]          = $productId;
+        $data['variant_id'][]          = (int) ($p['product_variant_price_id'] ?? ($p['product_variant_id'] ?? ($p['variant_id'] ?? 0)));
+        $data['description'][]         = (string) ($p['product_description'] ?? ($p['description'] ?? ''));
+        $data['hsn'][]                 = (string) ($p['hsn_code'] ?? ($p['hsn'] ?? ''));
         $data['unit'][]                = (string) ($p['unit'] ?? '');
-        $data['qty'][]                 = (float) ($p['quantity'] ?? 1);
+        $data['qty'][]                 = (float) ($p['quantity'] ?? ($p['qty'] ?? 1));
         $data['price'][]               = (float) ($p['price'] ?? 0);
         $data['discount_flat'][]       = (float) ($p['discount_flat'] ?? 0);
         $data['discount_percentage'][] = (float) ($p['discount_percentage'] ?? 0);

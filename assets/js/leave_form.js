@@ -4,39 +4,76 @@
     var toEl = document.getElementById('leave_to_date');
     var typeEl = document.getElementById('leave_type_id');
     var typeHint = document.getElementById('leave_type_hint');
+    var halfFullEl = document.getElementById('leave_halfday_fullday');
+    var firstSecondEl = document.getElementById('leave_firsthalf_secondhalf');
+    var firstSecondWrap = document.getElementById('leave_first_second_wrap');
+    var toWrap = document.getElementById('leave_to_wrap');
+    var statusEl = document.getElementById('leave_status');
+    var rejectWrap = document.getElementById('leave_reject_wrap');
     if (!form || !fromEl || !toEl || !typeEl) {
         return;
     }
 
-    function parseDate(v) {
-        v = (v || '').toString().trim();
-        if (!v) {
-            return null;
-        }
-        if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
-            var y = v.split('-');
-            return new Date(parseInt(y[0], 10), parseInt(y[1], 10) - 1, parseInt(y[2], 10));
-        }
-        if (/^\d{2}-\d{2}-\d{4}$/.test(v)) {
-            var d = v.split('-');
-            return new Date(parseInt(d[2], 10), parseInt(d[1], 10) - 1, parseInt(d[0], 10));
-        }
-        return null;
+    if (typeof flatpickr !== 'undefined') {
+        form.querySelectorAll('.js-leave-datetime').forEach(function (el) {
+            flatpickr(el, {
+                enableTime: true,
+                time_24hr: true,
+                dateFormat: 'd-m-Y H:i',
+                allowInput: true,
+                disableMobile: true,
+                appendTo: document.body
+            });
+        });
     }
 
-    function calcDays(fromVal, toVal) {
-        var a = parseDate(fromVal);
-        var b = parseDate(toVal);
-        if (!a || !b || isNaN(a.getTime()) || isNaN(b.getTime()) || b < a) {
-            return 0;
+    function isHalfDay() {
+        return !!halfFullEl && halfFullEl.value === 'halfday';
+    }
+
+    function setVisible(el, visible) {
+        if (!el) {
+            return;
         }
-        return Math.floor((b.getTime() - a.getTime()) / 86400000) + 1;
+        el.hidden = !visible;
+        el.style.display = visible ? '' : 'none';
+    }
+
+    function syncDayFields() {
+        var half = isHalfDay();
+        setVisible(firstSecondWrap, half);
+        if (firstSecondEl) {
+            firstSecondEl.required = half;
+        }
+        setVisible(toWrap, !half);
+        toEl.required = !half;
+    }
+
+    function syncStatus() {
+        if (statusEl) {
+            setVisible(rejectWrap, statusEl.value === 'Rejected');
+        }
+    }
+
+    // "DD-MM-YYYY HH:MM" (or date only) -> Date at midnight of that day
+    function parseDay(v) {
+        var m = String(v || '').trim().match(/^(\d{2})-(\d{2})-(\d{4})/);
+        if (!m) {
+            return null;
+        }
+        return new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10));
+    }
+
+    function parseDateTime(v) {
+        var m = String(v || '').trim().match(/^(\d{2})-(\d{2})-(\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/);
+        if (!m) {
+            return null;
+        }
+        return new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10),
+            parseInt(m[4] || '0', 10), parseInt(m[5] || '0', 10));
     }
 
     function formatDays(n) {
-        if (!n && n !== 0) {
-            return '0';
-        }
         if (Math.floor(n) === n) {
             return String(n);
         }
@@ -56,9 +93,7 @@
             return;
         }
         var maxDays = selectedMaxDays();
-        typeHint.textContent = maxDays > 0
-            ? ('Allowed: ' + formatDays(maxDays) + ' day(s)')
-            : '';
+        typeHint.textContent = maxDays > 0 ? ('Allowed: ' + formatDays(maxDays) + ' day(s)') : '';
     }
 
     function showError(msg) {
@@ -70,35 +105,56 @@
     }
 
     form.addEventListener('submit', function (e) {
-        var fromVal = fromEl.value || '';
-        var toVal = toEl.value || '';
+        function fail(msg) {
+            e.preventDefault();
+            showError(msg);
+        }
         if (!typeEl.value) {
-            e.preventDefault();
-            showError('Leave type is required.');
-            return;
+            return fail('Leave type is required.');
         }
-        if (!fromVal || !toVal) {
-            e.preventDefault();
-            showError('Valid from / to dates are required.');
-            return;
+        if (isHalfDay() && firstSecondEl && !firstSecondEl.value) {
+            return fail('First half / second half is required for half day leave.');
         }
-        var days = calcDays(fromVal, toVal);
-        if (days <= 0) {
-            e.preventDefault();
-            showError('To date must be on or after from date.');
-            return;
+        var fromDt = parseDateTime(fromEl.value);
+        if (!fromDt) {
+            return fail('Valid from date is required.');
+        }
+        var days = 0.5;
+        if (!isHalfDay()) {
+            var toDt = parseDateTime(toEl.value);
+            if (!toDt) {
+                return fail('Valid to date is required.');
+            }
+            if (toDt < fromDt) {
+                return fail('To date must be on or after from date.');
+            }
+            days = Math.floor((parseDay(toEl.value) - parseDay(fromEl.value)) / 86400000) + 1;
         }
         var maxDays = selectedMaxDays();
         if (maxDays <= 0) {
-            e.preventDefault();
-            showError('Days allowed is not configured for this leave type.');
-            return;
+            return fail('Days allowed is not configured for this leave type.');
         }
         if (days > maxDays) {
-            e.preventDefault();
-            showError('Maximum ' + formatDays(maxDays) + ' day(s) allowed for this leave type. You selected ' + days + ' days.');
+            return fail('Maximum ' + formatDays(maxDays) + ' day(s) allowed for this leave type. You selected ' + formatDays(days) + ' days.');
         }
     });
+
+    if (halfFullEl) {
+        halfFullEl.addEventListener('change', syncDayFields);
+    }
+    if (statusEl) {
+        statusEl.addEventListener('change', syncStatus);
+    }
+    if (window.jQuery) {
+        if (halfFullEl) {
+            jQuery(halfFullEl).on('change select2:select', syncDayFields);
+        }
+        if (statusEl) {
+            jQuery(statusEl).on('change select2:select', syncStatus);
+        }
+    }
+    syncDayFields();
+    syncStatus();
 
     typeEl.addEventListener('change', updateTypeHint);
     if (window.jQuery) {

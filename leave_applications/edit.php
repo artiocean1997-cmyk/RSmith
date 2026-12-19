@@ -28,7 +28,7 @@ $leaveTypeOptions = [];
 foreach ($leaveTypeRows as $lt) {
     $leaveTypeOptions[(int) $lt['id']] = (string) $lt['name'];
 }
-$canPickUser = isAdmin() || canAccess('leave_applications', 'all_data');
+$canPickUser = isAdmin();
 $pageTitle = 'Edit Leave';
 $extraJs = ['assets/js/leave_form.js'];
 $useSidebar = true;

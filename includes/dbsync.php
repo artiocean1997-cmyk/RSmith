@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 110; // quotation.pdf_url
+    return 112; // leave_applications latitude / longitude
 }
 
 /**
@@ -2124,10 +2124,18 @@ function getDbSchemaSql()
                 leave_no VARCHAR(40) NOT NULL,
                 user_id INT NOT NULL DEFAULT 0,
                 leave_type_id INT NOT NULL DEFAULT 0,
+                halfday_fullday VARCHAR(20) NOT NULL DEFAULT 'fullday',
+                singleday_multipleday VARCHAR(20) NOT NULL DEFAULT 'singleday',
+                firsthalf_secondhalf VARCHAR(20) DEFAULT NULL,
                 from_date DATE NOT NULL,
                 to_date DATE NOT NULL,
+                fromdate_time DATETIME NULL DEFAULT NULL,
+                todate_time DATETIME NULL DEFAULT NULL,
                 days DECIMAL(8,2) NOT NULL DEFAULT 0.00,
                 reason TEXT DEFAULT NULL,
+                attachment VARCHAR(255) DEFAULT NULL,
+                latitude VARCHAR(40) DEFAULT NULL,
+                longitude VARCHAR(40) DEFAULT NULL,
                 leave_status VARCHAR(40) NOT NULL DEFAULT 'Pending',
                 approved_by INT NOT NULL DEFAULT 0,
                 approved_at DATETIME NULL DEFAULT NULL,
@@ -2345,6 +2353,11 @@ function dbIsSchemaCurrent(mysqli $conn)
     $expCols = dbTableColumns($conn, 'expenses');
     if (!in_array('attachment', $expCols, true) || !in_array('km_qty', $expCols, true)
         || !in_array('latitude', $expCols, true) || !in_array('longitude', $expCols, true)) {
+        return false;
+    }
+    $leaveCols = dbTableColumns($conn, 'leave_applications');
+    if (!in_array('halfday_fullday', $leaveCols, true) || !in_array('fromdate_time', $leaveCols, true)
+        || !in_array('attachment', $leaveCols, true) || !in_array('latitude', $leaveCols, true)) {
         return false;
     }
     $inqCols = dbTableColumns($conn, 'inquiries');
@@ -2803,6 +2816,16 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'expenses', 'attachment', 'VARCHAR(255) DEFAULT NULL AFTER km_qty', $log);
     dbAddColumnIfMissing($conn, 'expenses', 'latitude', 'VARCHAR(40) DEFAULT NULL AFTER attachment', $log);
     dbAddColumnIfMissing($conn, 'expenses', 'longitude', 'VARCHAR(40) DEFAULT NULL AFTER latitude', $log);
+
+    // Leave applications — half/full day, single/multiple day, attachment
+    dbAddColumnIfMissing($conn, 'leave_applications', 'halfday_fullday', "VARCHAR(20) NOT NULL DEFAULT 'fullday' AFTER leave_type_id", $log);
+    dbAddColumnIfMissing($conn, 'leave_applications', 'singleday_multipleday', "VARCHAR(20) NOT NULL DEFAULT 'singleday' AFTER halfday_fullday", $log);
+    dbAddColumnIfMissing($conn, 'leave_applications', 'firsthalf_secondhalf', 'VARCHAR(20) DEFAULT NULL AFTER singleday_multipleday', $log);
+    dbAddColumnIfMissing($conn, 'leave_applications', 'fromdate_time', 'DATETIME NULL DEFAULT NULL AFTER to_date', $log);
+    dbAddColumnIfMissing($conn, 'leave_applications', 'todate_time', 'DATETIME NULL DEFAULT NULL AFTER fromdate_time', $log);
+    dbAddColumnIfMissing($conn, 'leave_applications', 'attachment', 'VARCHAR(255) DEFAULT NULL AFTER reason', $log);
+    dbAddColumnIfMissing($conn, 'leave_applications', 'latitude', 'VARCHAR(40) DEFAULT NULL AFTER attachment', $log);
+    dbAddColumnIfMissing($conn, 'leave_applications', 'longitude', 'VARCHAR(40) DEFAULT NULL AFTER latitude', $log);
 
     // Attendance — mobile punch geo + images
     dbAddColumnIfMissing($conn, 'attendance', 'check_in_latitude', 'VARCHAR(40) DEFAULT NULL AFTER remarks', $log);

@@ -128,6 +128,57 @@ function calcLeaveDays($fromDate, $toDate)
     return (int) floor(($end - $start) / 86400) + 1;
 }
 
+/**
+ * Parse Y-m-d / Y-m-d H:i[:s] / d-m-Y [H:i[:s]] / datetime-local into "Y-m-d H:i:s".
+ */
+function normalizeLeaveDateTime($value)
+{
+    $v = trim(str_replace('T', ' ', (string) $value));
+    if ($v === '') {
+        return '';
+    }
+    foreach (['Y-m-d H:i:s', 'Y-m-d H:i', 'Y-m-d', 'd-m-Y H:i:s', 'd-m-Y H:i', 'd-m-Y', 'd/m/Y H:i', 'd/m/Y'] as $fmt) {
+        $dt = DateTime::createFromFormat('!' . $fmt, $v);
+        if ($dt && $dt->format($fmt) === $v) {
+            return $dt->format('Y-m-d H:i:s');
+        }
+    }
+    return '';
+}
+
+function normalizeLeaveChoice($value, array $allowed, $default)
+{
+    $v = strtolower(preg_replace('/[\s_-]+/', '', (string) $value));
+    return in_array($v, $allowed, true) ? $v : $default;
+}
+
+/**
+ * Store leave attachment from $_FILES['attachment'].
+ *
+ * @return array{ok:bool,path:string,error:string}
+ */
+function storeLeaveAttachmentUpload(array $file)
+{
+    if ((int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return ['ok' => true, 'path' => '', 'error' => ''];
+    }
+    if ((int) ($file['error'] ?? 0) !== UPLOAD_ERR_OK) {
+        return ['ok' => false, 'path' => '', 'error' => 'Attachment upload failed.'];
+    }
+    $ext = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+    $allowed = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+    if ($ext === '' || !in_array($ext, $allowed, true)) {
+        return ['ok' => false, 'path' => '', 'error' => 'Attachment type not allowed. Use: jpg, jpeg, png, webp, pdf.'];
+    }
+    $dir = crmModuleUploadDir('leave_applications');
+    $baseName = 'leave_' . date('YmdHis') . '_' . bin2hex(random_bytes(4));
+    $savedExt = crmSaveUploadedFileAsWebp((string) ($file['tmp_name'] ?? ''), $dir . $baseName, $ext);
+    if ($savedExt === false) {
+        return ['ok' => false, 'path' => '', 'error' => 'Could not save attachment.'];
+    }
+    return ['ok' => true, 'path' => crmModuleUploadRel('leave_applications', $baseName . $savedExt), 'error' => ''];
+}
+
 function canAccessLeaveRecord(array $row)
 {
     if (!function_exists('canAccessTeamOwnedRecord')) {
@@ -192,25 +243,48 @@ function saveLeaveApplication(array $data, $id = 0, $userId = 0)
             return ['ok' => false, 'error' => 'Not allowed for this employee.'];
         }
     }
-    if (!function_exists('normalizeDatePost')) {
-        require_once __DIR__ . '/date_helper.php';
-    }
     $no = trim((string) ($data['leave_no'] ?? ''));
     $leaveTypeId = (int) ($data['leave_type_id'] ?? 0);
-    $fromDate = normalizeDatePost($data['from_date'] ?? '');
-    $toDate = normalizeDatePost($data['to_date'] ?? '');
-    $reason = trim((string) ($data['reason'] ?? ''));
+    $halfFull = normalizeLeaveChoice($data['halfday_fullday'] ?? '', ['halfday', 'fullday'], 'fullday');
+    $singleMulti = normalizeLeaveChoice($data['singleday_multipleday'] ?? '', ['singleday', 'multipleday'], 'singleday');
+    if ($halfFull === 'halfday') {
+        $singleMulti = 'singleday';
+    }
+    $firstSecond = $halfFull === 'halfday'
+        ? normalizeLeaveChoice($data['firsthalf_secondhalf'] ?? '', ['firsthalf', 'secondhalf'], '')
+        : '';
+    $fromDt = normalizeLeaveDateTime($data['fromdate_time'] ?? ($data['from_date'] ?? ''));
+    $toDt = $halfFull === 'halfday'
+        ? ''
+        : normalizeLeaveDateTime($data['todate_time'] ?? ($data['to_date'] ?? ''));
+    if ($singleMulti === 'singleday' && $toDt !== '' && substr($toDt, 0, 10) !== substr($fromDt, 0, 10)) {
+        $toDt = '';
+    }
+    $reason = trim((string) ($data['leave_reason'] ?? ($data['reason'] ?? '')));
+    $attachment = trim((string) ($data['attachment'] ?? ''));
+    $latitude = trim((string) ($data['latitude'] ?? ''));
+    $longitude = trim((string) ($data['longitude'] ?? ''));
     if ($leaveTypeId <= 0) {
         return ['ok' => false, 'error' => 'Leave type is required.'];
     }
-    if ($fromDate === '' || $toDate === ''
-        || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)
-        || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
-        return ['ok' => false, 'error' => 'Valid from / to dates are required.'];
+    if ($halfFull === 'halfday' && $firstSecond === '') {
+        return ['ok' => false, 'error' => 'First half / second half is required for half day leave.'];
     }
-    $days = (float) calcLeaveDays($fromDate, $toDate);
-    if ($days <= 0) {
-        return ['ok' => false, 'error' => 'To date must be on or after from date.'];
+    if ($fromDt === '') {
+        return ['ok' => false, 'error' => 'Valid from date is required.'];
+    }
+    if ($singleMulti === 'multipleday' && $toDt === '') {
+        return ['ok' => false, 'error' => 'Valid to date is required for multiple day leave.'];
+    }
+    $fromDate = substr($fromDt, 0, 10);
+    $toDate = $singleMulti === 'multipleday' ? substr($toDt, 0, 10) : $fromDate;
+    if ($singleMulti === 'multipleday') {
+        $days = (float) calcLeaveDays($fromDate, $toDate);
+        if ($days < 2) {
+            return ['ok' => false, 'error' => 'To date must be after from date for multiple day leave.'];
+        }
+    } else {
+        $days = $halfFull === 'halfday' ? 0.5 : 1.0;
     }
     $maxDays = getLeaveTypeDaysAllowed($leaveTypeId);
     if ($maxDays <= 0) {
@@ -220,7 +294,7 @@ function saveLeaveApplication(array $data, $id = 0, $userId = 0)
         $maxLabel = (floor($maxDays) == $maxDays) ? (string) (int) $maxDays : rtrim(rtrim(number_format($maxDays, 2, '.', ''), '0'), '.');
         return [
             'ok' => false,
-            'error' => 'Maximum ' . $maxLabel . ' day(s) allowed for this leave type. You selected ' . (int) $days . ' days.',
+            'error' => 'Maximum ' . $maxLabel . ' day(s) allowed for this leave type. You selected ' . rtrim(rtrim(number_format($days, 2, '.', ''), '0'), '.') . ' days.',
         ];
     }
 
@@ -233,11 +307,43 @@ function saveLeaveApplication(array $data, $id = 0, $userId = 0)
             return ['ok' => false, 'error' => 'Only pending leave can be edited.'];
         }
         $no = (string) ($existing['leave_no'] ?? $no);
+        if ($attachment === '') {
+            $attachment = trim((string) ($existing['attachment'] ?? ''));
+        }
+        if ($latitude === '' && $longitude === '') {
+            $latitude = trim((string) ($existing['latitude'] ?? ''));
+            $longitude = trim((string) ($existing['longitude'] ?? ''));
+        }
     } elseif ($no === '' && isLeaveNoAuto()) {
         $no = generateLeaveNo($conn);
     }
     if ($no === '') {
         return ['ok' => false, 'error' => 'Leave number is required.'];
+    }
+
+    $overlap = $conn->query(
+        "SELECT id, leave_no, from_date, to_date, halfday_fullday, firsthalf_secondhalf
+         FROM leave_applications
+         WHERE user_id = " . (int) $employeeId . "
+           AND status = 'active'
+           AND leave_status <> 'Rejected'
+           AND id <> " . (int) $id . "
+           AND from_date <= '" . $conn->real_escape_string($toDate) . "'
+           AND to_date >= '" . $conn->real_escape_string($fromDate) . "'"
+    );
+    if ($overlap) {
+        while ($o = $overlap->fetch_assoc()) {
+            $otherHalf = strtolower((string) ($o['halfday_fullday'] ?? '')) === 'halfday';
+            $otherSide = strtolower((string) ($o['firsthalf_secondhalf'] ?? ''));
+            if ($halfFull === 'halfday' && $otherHalf && $otherSide !== '' && $otherSide !== $firstSecond) {
+                continue;
+            }
+            $range = date('d-m-Y', strtotime((string) $o['from_date']));
+            if ((string) $o['to_date'] !== (string) $o['from_date']) {
+                $range .= ' to ' . date('d-m-Y', strtotime((string) $o['to_date']));
+            }
+            return ['ok' => false, 'error' => 'Leave already applied for this date (' . $range . ', ' . $o['leave_no'] . ').'];
+        }
     }
 
     $escNo = $conn->real_escape_string($no);
@@ -249,26 +355,41 @@ function saveLeaveApplication(array $data, $id = 0, $userId = 0)
     $escFrom = $conn->real_escape_string($fromDate);
     $escTo = $conn->real_escape_string($toDate);
     $escReason = $conn->real_escape_string($reason);
+    $sqlStr = static function ($v) use ($conn) {
+        return $v === '' ? 'NULL' : ("'" . $conn->real_escape_string($v) . "'");
+    };
+    $escHalfFull = $conn->real_escape_string($halfFull);
+    $escSingleMulti = $conn->real_escape_string($singleMulti);
 
     if ($id > 0) {
         $ok = $conn->query(
             "UPDATE leave_applications SET
                 user_id = " . (int) $employeeId . ',
                 leave_type_id = ' . (int) $leaveTypeId . ",
+                halfday_fullday = '" . $escHalfFull . "',
+                singleday_multipleday = '" . $escSingleMulti . "',
+                firsthalf_secondhalf = " . $sqlStr($firstSecond) . ",
                 from_date = '" . $escFrom . "',
                 to_date = '" . $escTo . "',
-                days = " . (float) $days . ",
+                fromdate_time = " . $sqlStr($fromDt) . ',
+                todate_time = ' . $sqlStr($toDt) . ',
+                days = ' . (float) $days . ",
                 reason = '" . $escReason . "',
-                updated_by = " . (int) $userId . '
+                attachment = " . $sqlStr($attachment) . ',
+                latitude = ' . $sqlStr($latitude) . ',
+                longitude = ' . $sqlStr($longitude) . ',
+                updated_by = ' . (int) $userId . '
              WHERE id = ' . (int) $id
         );
         return $ok ? ['ok' => true, 'id' => $id, 'leave_no' => $no] : ['ok' => false, 'error' => 'Update failed.'];
     }
 
     $ok = $conn->query(
-        "INSERT INTO leave_applications (leave_no, user_id, leave_type_id, from_date, to_date, days, reason, leave_status, status, created_by, updated_by)
-         VALUES ('" . $escNo . "', " . (int) $employeeId . ', ' . (int) $leaveTypeId . ", '" . $escFrom . "', '" . $escTo . "', "
-        . (float) $days . ", '" . $escReason . "', 'Pending', 'active', " . (int) $userId . ', ' . (int) $userId . ')'
+        "INSERT INTO leave_applications (leave_no, user_id, leave_type_id, halfday_fullday, singleday_multipleday, firsthalf_secondhalf,
+            from_date, to_date, fromdate_time, todate_time, days, reason, attachment, latitude, longitude, leave_status, status, created_by, updated_by)
+         VALUES ('" . $escNo . "', " . (int) $employeeId . ', ' . (int) $leaveTypeId . ", '" . $escHalfFull . "', '" . $escSingleMulti . "', "
+        . $sqlStr($firstSecond) . ", '" . $escFrom . "', '" . $escTo . "', " . $sqlStr($fromDt) . ', ' . $sqlStr($toDt) . ', '
+        . (float) $days . ", '" . $escReason . "', " . $sqlStr($attachment) . ', ' . $sqlStr($latitude) . ', ' . $sqlStr($longitude) . ", 'Pending', 'active', " . (int) $userId . ', ' . (int) $userId . ')'
     );
     if (!$ok) {
         return ['ok' => false, 'error' => 'Save failed.'];
