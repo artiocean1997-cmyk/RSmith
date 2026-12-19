@@ -365,6 +365,7 @@ function apiMobileGetProfile(array $input, $successMessage = 'Get Profile succes
         'status'                               => $statusStr,
         'gemini_api_key'                       => (string) ($row['gemini_api_key'] ?? ''),
         'punch_in_time'                        => $punchInTime,
+        'token'                                => (string) ($auth['token'] ?? apiGetBearerToken()),
     ]);
 }
 
