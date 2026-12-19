@@ -291,7 +291,56 @@ function getQuotationRow($id)
         return null;
     }
     $res = $conn->query('SELECT * FROM quotation WHERE id = ' . $id . ' LIMIT 1');
-    return ($res && ($row = $res->fetch_assoc())) ? $row : null;
+    $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
+    if ($row !== null) {
+        $tcId = (int) ($row['terms_condition_id'] ?? 0);
+        if ($tcId > 0) {
+            $row['terms_conditions'] = getQuotationTermsContent($tcId, $conn);
+        }
+        $tbId = (int) ($row['transport_by_id'] ?? 0);
+        if ($tbId > 0) {
+            $row['transport_by'] = getQuotationMasterName('master_transport_by', $tbId, $conn);
+        }
+        $tdId = (int) ($row['transport_details_id'] ?? 0);
+        if ($tdId > 0) {
+            $row['transporter_detail'] = getQuotationMasterName('master_transporter_details', $tdId, $conn);
+        }
+        $row['transport_by_name'] = (string) ($row['transport_by'] ?? '');
+        $row['transport_details_name'] = (string) ($row['transporter_detail'] ?? '');
+    }
+    return $row;
+}
+
+/**
+ * Master row name by id (transport_by / transporter_details).
+ */
+function getQuotationMasterName($table, $id, $conn = null)
+{
+    $id = (int) $id;
+    if ($id <= 0) {
+        return '';
+    }
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    $res = $conn->query('SELECT name FROM `' . $table . '` WHERE id = ' . $id . ' LIMIT 1');
+    return ($res && ($r = $res->fetch_assoc())) ? (string) ($r['name'] ?? '') : '';
+}
+
+/**
+ * Terms & Conditions master content by id (quotation stores only the id).
+ */
+function getQuotationTermsContent($termsId, $conn = null)
+{
+    $termsId = (int) $termsId;
+    if ($termsId <= 0) {
+        return '';
+    }
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    $res = $conn->query('SELECT content FROM master_terms_conditions WHERE id = ' . $termsId . ' LIMIT 1');
+    return ($res && ($r = $res->fetch_assoc())) ? (string) ($r['content'] ?? '') : '';
 }
 
 function quotationRoundMoney($n)
@@ -742,11 +791,39 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
 
     $inquiryId = (int) ($data['inquiry_id'] ?? 0);
     $customerId = (int) ($data['customer_id'] ?? 0);
-    $transportBy = trim((string) ($data['transport_by'] ?? ''));
-    $transporterDetail = trim((string) ($data['transporter_detail'] ?? ''));
+    $transportById = (int) ($data['transport_by_id'] ?? 0);
+    $transportDetailsId = (int) ($data['transport_details_id'] ?? 0);
+    if ($transportById > 0) {
+        $tbRes = $conn->query(
+            "SELECT id FROM master_transport_by WHERE id = {$transportById} AND deleted_at IS NULL LIMIT 1"
+        );
+        if (!$tbRes || !$tbRes->fetch_assoc()) {
+            return ['ok' => false, 'error' => 'Selected Transport By not found.', 'id' => $id];
+        }
+    }
+    if ($transportDetailsId > 0) {
+        $tdRes = $conn->query(
+            "SELECT transport_by_id FROM master_transporter_details WHERE id = {$transportDetailsId} AND deleted_at IS NULL LIMIT 1"
+        );
+        $tdRow = $tdRes ? $tdRes->fetch_assoc() : null;
+        if (!$tdRow) {
+            return ['ok' => false, 'error' => 'Selected Transporter Detail not found.', 'id' => $id];
+        }
+        if ((int) ($tdRow['transport_by_id'] ?? 0) !== $transportById) {
+            return ['ok' => false, 'error' => 'Transporter Detail does not belong to the selected Transport By.', 'id' => $id];
+        }
+    }
     $transportCharges = round((float) ($data['transport_charges'] ?? 0), 2);
     $freightCharges = round((float) ($data['freight_charges'] ?? 0), 2);
-    $termsConditions = sanitizeQuotationHtml($data['terms_conditions'] ?? '');
+    $termsConditionId = (int) ($data['terms_condition_id'] ?? ($data['term_condition_id'] ?? 0));
+    if ($termsConditionId > 0) {
+        $tcRes = $conn->query(
+            "SELECT id FROM master_terms_conditions WHERE id = {$termsConditionId} AND deleted_at IS NULL LIMIT 1"
+        );
+        if (!$tcRes || !$tcRes->fetch_assoc()) {
+            return ['ok' => false, 'error' => 'Selected Terms & Conditions not found.', 'id' => $id];
+        }
+    }
     $remarks = sanitizeQuotationHtml($data['remarks'] ?? '');
 
     if ($customerId <= 0) {
@@ -869,11 +946,14 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
                 address = '" . $conn->real_escape_string($address) . "',
                 billing_address = '" . $conn->real_escape_string($billingAddress) . "',
                 shipping_address = '" . $conn->real_escape_string($shippingAddress) . "',
-                transport_by = '" . $conn->real_escape_string($transportBy) . "',
-                transporter_detail = '" . $conn->real_escape_string($transporterDetail) . "',
+                transport_by_id = " . $transportById . ",
+                transport_details_id = " . $transportDetailsId . ",
+                transport_by = " . ($transportById > 0 ? 'NULL' : 'transport_by') . ",
+                transporter_detail = " . ($transportDetailsId > 0 ? 'NULL' : 'transporter_detail') . ",
                 transport_charges = " . number_format($transportCharges, 2, '.', '') . ",
                 freight_charges = " . number_format($freightCharges, 2, '.', '') . ",
-                terms_conditions = '" . $conn->real_escape_string($termsConditions) . "',
+                terms_condition_id = " . $termsConditionId . ",
+                terms_conditions = " . ($termsConditionId > 0 ? 'NULL' : 'terms_conditions') . ",
                 remarks = '" . $conn->real_escape_string($remarks) . "',
                 updated_by = " . $actingUserId . "
              WHERE id = " . $id
@@ -886,8 +966,8 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
             "INSERT INTO quotation
              (quotation_no, quotation_date, expiry_date, inquiry_id, customer_id, customer_name, company_name, gstin, apply_gst,
               email, phone, whatsapp, country_id, state_id, city_id, area_id, address,
-              billing_address, shipping_address, transport_by, transporter_detail,
-              transport_charges, freight_charges, terms_conditions, remarks,
+              billing_address, shipping_address, transport_by_id, transport_details_id,
+              transport_charges, freight_charges, terms_condition_id, remarks,
               subtotal, grand_total, status, created_by, updated_by)
              VALUES (
                 '" . $conn->real_escape_string($quotationNo) . "',
@@ -909,11 +989,11 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
                 '" . $conn->real_escape_string($address) . "',
                 '" . $conn->real_escape_string($billingAddress) . "',
                 '" . $conn->real_escape_string($shippingAddress) . "',
-                '" . $conn->real_escape_string($transportBy) . "',
-                '" . $conn->real_escape_string($transporterDetail) . "',
+                " . $transportById . ",
+                " . $transportDetailsId . ",
                 " . number_format($transportCharges, 2, '.', '') . ",
                 " . number_format($freightCharges, 2, '.', '') . ",
-                '" . $conn->real_escape_string($termsConditions) . "',
+                " . $termsConditionId . ",
                 '" . $conn->real_escape_string($remarks) . "',
                 0, 0, 'active',
                 " . $actingUserId . ",

@@ -2033,17 +2033,22 @@ function apiMobileCustomerDelete(array $input)
 
 function apiMobileFollowupReasonList(array $input)
 {
-    apiMobileAuth(true);
-    apiMobileRequireWebAccess('inquiry', 'view');
-    // Only active reasons
-    $input['status'] = 'active';
-    $raw = apiMobileMasterSimpleList('follow_up_reasons', $input);
+    // Public master list. No Bearer token. Returns every non-deleted row.
+    require_once __DIR__ . '/master_helper.php';
+    ensureMasterTables();
+    $conn = getDBConnection();
+    $table = resolveMasterTableName('follow_up_reasons');
+    $res = $conn->query(
+        "SELECT id, name FROM `{$table}` WHERE deleted_at IS NULL ORDER BY sort_order ASC, name ASC"
+    );
     $items = [];
-    foreach ($raw as $row) {
-        $items[] = [
-            'id'              => (string) ((int) ($row['id'] ?? 0)),
-            'followup_reason' => (string) ($row['name'] ?? ''),
-        ];
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $items[] = [
+                'id'              => (string) ((int) ($row['id'] ?? 0)),
+                'followup_reason' => (string) ($row['name'] ?? ''),
+            ];
+        }
     }
     apiJson(true, 'Follow-up reason list fetched successfully.', $items);
 }
@@ -3598,9 +3603,8 @@ function apiMobileGetTransportDetails(array $input)
             continue;
         }
         $items[] = [
-            'id'              => (int) ($r['id'] ?? 0),
-            'name'            => (string) ($r['name'] ?? ''),
-            'transport_by_id' => $rowTb,
+            'id'                => (string) ((int) ($r['id'] ?? 0)),
+            'transport_details' => (string) ($r['name'] ?? ''),
         ];
     }
     apiJson(true, 'Transport details fetched successfully.', $items);
@@ -3612,37 +3616,56 @@ function apiMobileGetTerms(array $input)
     require_once __DIR__ . '/master_helper.php';
     $items = [];
     foreach (getActiveMasterRows('terms_conditions', 'sort_order ASC, name ASC') as $r) {
-        $name = (string) ($r['name'] ?? '');
         $items[] = [
-            'id'      => (int) ($r['id'] ?? 0),
-            'title'   => $name,
-            'name'    => $name,
-            'content' => (string) ($r['content'] ?? ''),
+            'id'         => (string) ((int) ($r['id'] ?? 0)),
+            'terms_name' => (string) ($r['name'] ?? ''),
         ];
     }
-    apiJson(true, 'Terms list fetched successfully.', $items);
+    apiJson(true, 'Terms list.', $items);
 }
 
 function apiMobileGetTermsInfo(array $input)
 {
     apiMobileAuth(true);
     require_once __DIR__ . '/master_helper.php';
-    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
+    $id = (int) ($input['terms_id'] ?? 0);
     if ($id <= 0) {
-        apiJson(false, 'delete_id is required.', null, 422);
+        apiJson(false, 'terms_id is required.', null, 422);
     }
     $conn = getDBConnection();
-    $table = resolveMasterTableName('terms_conditions');
-    $res = $conn->query("SELECT * FROM `{$table}` WHERE id = {$id} LIMIT 1");
+    $res = $conn->query("SELECT * FROM master_terms_conditions WHERE id = {$id} LIMIT 1");
     $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
     if (!$row) {
         apiJson(false, 'Terms not found.', null, 404);
     }
-    apiJson(true, 'Terms info fetched successfully.', [
-        'id' => (int) $row['id'],
-        'name' => (string) ($row['name'] ?? ''),
-        'details' => (string) ($row['details'] ?? ($row['description'] ?? ($row['content'] ?? ''))),
-    ]);
+    $userIdOrNull = static function ($v) {
+        $n = (int) ($v ?? 0);
+        return $n > 0 ? (string) $n : null;
+    };
+    $isoUtc = static function ($v) {
+        $v = trim((string) ($v ?? ''));
+        if ($v === '' || strpos($v, '0000-00-00') === 0) {
+            return null;
+        }
+        try {
+            $dt = new DateTime($v);
+        } catch (Exception $e) {
+            return null;
+        }
+        return $dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
+    };
+    apiJson(true, 'Terms list.', [
+        'id'                         => (int) $row['id'],
+        'title'                      => (string) ($row['name'] ?? ''),
+        'terms_and_condition_detail' => (string) ($row['content'] ?? ''),
+        'status'                     => (string) ($row['status'] ?? ''),
+        'created_by'                 => $userIdOrNull($row['created_by'] ?? 0),
+        'updated_by'                 => $userIdOrNull($row['updated_by'] ?? 0),
+        'created_at'                 => $isoUtc($row['created_at'] ?? null),
+        'updated_at'                 => $isoUtc($row['updated_at'] ?? null),
+        'deleted_by'                 => $userIdOrNull($row['deleted_by'] ?? 0),
+        'deleted_at'                 => $isoUtc($row['deleted_at'] ?? null),
+    ], 200, ['_int_id_keys' => ['id']]);
 }
 
 /* ===== Quotation v2 ===== */
@@ -3888,6 +3911,22 @@ function apiMobileQuotationDetail(array $input)
     };
 
     $rawItems = getQuotationItems($id);
+    $productMap = [];
+    $productIds = array_values(array_unique(array_filter(array_map(static function ($it) {
+        return (int) ($it['product_id'] ?? 0);
+    }, $rawItems))));
+    if ($productIds !== []) {
+        $pres = $conn->query(
+            'SELECT id, product_category_id, product_subcategory_id, product_tax_id,
+                    order_unit_id, display_unit_id, attachment
+             FROM master_products WHERE id IN (' . implode(',', $productIds) . ')'
+        );
+        if ($pres) {
+            while ($pr = $pres->fetch_assoc()) {
+                $productMap[(int) $pr['id']] = $pr;
+            }
+        }
+    }
     $qItems = [];
     $totalQty = 0.0;
     $totalTaxable = 0.0;
@@ -3924,6 +3963,7 @@ function apiMobileQuotationDetail(array $input)
         $vName = (string) ($it['variant_name'] ?? '');
         $pCode = (string) ($it['product_code'] ?? '');
         $fullProd = implode(' - ', array_filter([$pName, $vName, $pCode], static function ($x) { return $x !== ''; }));
+        $prod = $productMap[(int) ($it['product_id'] ?? 0)] ?? [];
 
         $qItems[] = [
             'item_id'                   => (string) ($it['id'] ?? ''),
@@ -3931,12 +3971,12 @@ function apiMobileQuotationDetail(array $input)
             'product_name'              => $pName,
             'product_description'       => (string) ($it['description'] ?? ($it['product_description'] ?? '')),
             'hsn_code'                  => (string) ($it['hsn'] ?? ''),
-            'product_category_id'       => $idStr($it['product_category_id'] ?? 0),
-            'product_sub_category_id'   => $idStr($it['product_subcategory_id'] ?? 0),
-            'product_tax_id'            => $idStr($it['product_tax_id'] ?? 0),
-            'unit_id'                   => $idStr($it['unit_id'] ?? 0),
-            'display_unit_id'           => $idStr($it['display_unit_id'] ?? 0),
-            'attachment'                => (string) ($it['attachment'] ?? ''),
+            'product_category_id'       => $idStr($prod['product_category_id'] ?? 0),
+            'product_sub_category_id'   => $idStr($prod['product_subcategory_id'] ?? 0),
+            'product_tax_id'            => $idStr($prod['product_tax_id'] ?? 0),
+            'unit_id'                   => $idStr($prod['order_unit_id'] ?? 0),
+            'display_unit_id'           => $idStr($prod['display_unit_id'] ?? 0),
+            'attachment'                => (string) ($prod['attachment'] ?? ''),
             'platform'                  => (string) ($it['platform'] ?? ''),
             'status'                    => 'active',
             'id'                        => (string) ($it['id'] ?? ''),
@@ -4002,18 +4042,25 @@ function apiMobileQuotationDetail(array $input)
     $tcId = (int) ($row['terms_condition_id'] ?? 0);
     $tcTitle = '';
     if ($tcId > 0) {
-        $tcRes = @$conn->query("SELECT title FROM master_terms_conditions WHERE id = {$tcId} LIMIT 1");
+        $tcRes = @$conn->query("SELECT name FROM master_terms_conditions WHERE id = {$tcId} LIMIT 1");
         if ($tcRes && ($tcr = $tcRes->fetch_assoc())) {
-            $tcTitle = (string) ($tcr['title'] ?? '');
+            $tcTitle = (string) ($tcr['name'] ?? '');
         }
     }
 
-    $plId = (int) ($row['price_list_id'] ?? 0);
+    $plId = (int) ($cust['price_list_id'] ?? 0);
     $plTitle = '';
     if ($plId > 0) {
-        $plRes = @$conn->query("SELECT title FROM price_lists WHERE id = {$plId} LIMIT 1");
+        $plRes = @$conn->query(
+            "SELECT title, price_list_no FROM price_list WHERE id = {$plId} AND deleted_at IS NULL LIMIT 1"
+        );
         if ($plRes && ($plr = $plRes->fetch_assoc())) {
-            $plTitle = (string) ($plr['title'] ?? '');
+            $plTitle = trim((string) ($plr['title'] ?? ''));
+            if ($plTitle === '') {
+                $plTitle = trim((string) ($plr['price_list_no'] ?? ''));
+            }
+        } else {
+            $plId = 0;
         }
     }
 

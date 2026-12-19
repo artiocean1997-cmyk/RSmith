@@ -547,12 +547,16 @@
         jQuery('.js-ckeditor').each(function () {
             var el = this;
             var id = el.id || ('ck_' + Math.random().toString(36).slice(2));
+            var isReadOnly = el.getAttribute('data-readonly') === '1';
             CKE.ClassicEditor.create(el, {
                 licenseKey: 'GPL',
                 plugins: plugins,
-                toolbar: { items: toolbar, shouldNotGroupWhenFull: true },
+                toolbar: { items: isReadOnly ? [] : toolbar, shouldNotGroupWhenFull: true },
                 placeholder: el.getAttribute('placeholder') || ''
             }).then(function (editor) {
+                if (isReadOnly) {
+                    editor.enableReadOnlyMode('quo-master-terms');
+                }
                 ckEditors[id] = editor;
             }).catch(function (err) {
                 console.error('CKEditor init failed', err);
@@ -588,16 +592,11 @@
 
     function applyTemplateFromSelect($sel) {
         var target = $sel.data('target') || 'terms_conditions';
-        var tplId = $sel.val();
-        // Empty selection = keep manual editor content (do not clear)
-        if (!tplId) return;
-        var list = window.QUO_TERMS_TEMPLATES || [];
-        var tpl = findTemplate(list, tplId);
-        if (!tpl) return;
-        setEditorHtml(target, tpl.content || '');
+        var tpl = findTemplate(window.QUO_TERMS_TEMPLATES || [], $sel.val());
+        setEditorHtml(target, tpl ? (tpl.content || '') : '');
     }
 
-    // Terms master → CKEditor (optional)
+    // Terms master → read-only CKEditor preview
     $form.on('change', '.js-quo-tpl', function () {
         applyTemplateFromSelect(jQuery(this));
     });

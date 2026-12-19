@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 106; // users.profile_image, app_role_permissions.can_approval
+    return 108; // quotation.transport_by_id, quotation.transport_details_id
 }
 
 /**
@@ -1012,6 +1012,9 @@ function getDbSchemaSql()
             "CREATE TABLE IF NOT EXISTS quotation (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 quotation_no VARCHAR(40) NOT NULL,
+                transport_by_id INT NOT NULL DEFAULT 0,
+                transport_details_id INT NOT NULL DEFAULT 0,
+                terms_condition_id INT NOT NULL DEFAULT 0,
                 quotation_date DATE NOT NULL,
                 expiry_date DATE DEFAULT NULL,
                 inquiry_id INT NOT NULL DEFAULT 0,
@@ -3276,6 +3279,9 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'quotation', 'transport_by', 'VARCHAR(150) DEFAULT NULL AFTER shipping_address', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'transporter_detail', 'TEXT DEFAULT NULL AFTER transport_by', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'terms_conditions', 'TEXT DEFAULT NULL AFTER transporter_detail', $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'terms_condition_id', 'INT NOT NULL DEFAULT 0 AFTER transporter_detail', $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'transport_by_id', 'INT NOT NULL DEFAULT 0 AFTER shipping_address', $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'transport_details_id', 'INT NOT NULL DEFAULT 0 AFTER transport_by_id', $log);
     if (function_exists('dbDropColumnIfExists')) {
         dbDropColumnIfExists($conn, 'inquiries', 'subject', $log);
     }

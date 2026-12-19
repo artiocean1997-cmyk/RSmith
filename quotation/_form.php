@@ -67,6 +67,30 @@ foreach (getActiveMasterRows('terms_conditions', 'sort_order ASC, name ASC') as 
         'content' => (string) ($tpl['content'] ?? ''),
     ];
 }
+$selectedTermsId = (int) ($row['terms_condition_id'] ?? 0);
+$selectedTermsContent = (string) ($row['terms_conditions'] ?? '');
+if ($selectedTermsId > 0) {
+    $selectedTermsContent = '';
+    foreach ($termsTemplates as $tpl) {
+        if ($tpl['id'] === $selectedTermsId) {
+            $selectedTermsContent = $tpl['content'];
+            break;
+        }
+    }
+    if ($selectedTermsContent === '') {
+        $tcRes = getDBConnection()->query(
+            'SELECT id, name, content FROM master_terms_conditions WHERE id = ' . $selectedTermsId . ' LIMIT 1'
+        );
+        if ($tcRes && ($tcRow = $tcRes->fetch_assoc())) {
+            $selectedTermsContent = (string) ($tcRow['content'] ?? '');
+            $termsTemplates[] = [
+                'id' => (int) $tcRow['id'],
+                'name' => (string) ($tcRow['name'] ?? ''),
+                'content' => $selectedTermsContent,
+            ];
+        }
+    }
+}
 $transportByOptions = [];
 foreach (getActiveMasterRows('transport_by', 'sort_order ASC, name ASC') as $tpl) {
     $transportByOptions[] = [
@@ -81,6 +105,45 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
         'name' => (string) ($tpl['name'] ?? ''),
         'transport_by_id' => (int) ($tpl['transport_by_id'] ?? 0),
     ];
+}
+$selectedTransportById = (int) ($row['transport_by_id'] ?? 0);
+$selectedTransportDetailsId = (int) ($row['transport_details_id'] ?? 0);
+$legacyTransportBy = trim((string) ($row['transport_by'] ?? ''));
+$legacyTransporterDetail = trim((string) ($row['transporter_detail'] ?? ''));
+if ($selectedTransportById <= 0 && $legacyTransportBy !== '') {
+    foreach ($transportByOptions as $opt) {
+        if (strcasecmp($opt['name'], $legacyTransportBy) === 0) {
+            $selectedTransportById = $opt['id'];
+            break;
+        }
+    }
+}
+if ($selectedTransportDetailsId <= 0 && $legacyTransporterDetail !== '') {
+    foreach ($transporterDetailOptions as $opt) {
+        if (strcasecmp($opt['name'], $legacyTransporterDetail) === 0
+            && ($selectedTransportById <= 0 || $opt['transport_by_id'] === $selectedTransportById)) {
+            $selectedTransportDetailsId = $opt['id'];
+            break;
+        }
+    }
+}
+if ($selectedTransportById > 0 && !in_array($selectedTransportById, array_column($transportByOptions, 'id'), true)) {
+    $nm = getQuotationMasterName('master_transport_by', $selectedTransportById);
+    if ($nm !== '') {
+        $transportByOptions[] = ['id' => $selectedTransportById, 'name' => $nm];
+    }
+}
+if ($selectedTransportDetailsId > 0 && !in_array($selectedTransportDetailsId, array_column($transporterDetailOptions, 'id'), true)) {
+    $tdRes = getDBConnection()->query(
+        'SELECT id, name, transport_by_id FROM master_transporter_details WHERE id = ' . $selectedTransportDetailsId . ' LIMIT 1'
+    );
+    if ($tdRes && ($tdRow = $tdRes->fetch_assoc())) {
+        $transporterDetailOptions[] = [
+            'id' => (int) $tdRow['id'],
+            'name' => (string) ($tdRow['name'] ?? ''),
+            'transport_by_id' => (int) ($tdRow['transport_by_id'] ?? 0),
+        ];
+    }
 }
 ?>
 <form method="post" action="<?php echo app_url('quotation/save.php'); ?>" class="crm-form" id="quotationForm" autocomplete="off"
@@ -178,61 +241,41 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
             <div class="col-md-12" id="quoCustomerPreviewWrap" hidden>
                 <div class="quo-customer-preview" id="quoCustomerPreview"></div>
             </div>
-            <?php
-            $curTransportBy = trim((string) ($row['transport_by'] ?? ''));
-            $curTransporterDetail = trim((string) ($row['transporter_detail'] ?? ''));
-            $transportByNames = array_map(static function ($o) {
-                return (string) ($o['name'] ?? '');
-            }, $transportByOptions);
-            $transporterDetailNames = array_map(static function ($o) {
-                return (string) ($o['name'] ?? '');
-            }, $transporterDetailOptions);
-            ?>
             <div class="col-md-4">
                 <div class="form-group">
                     <label for="transport_by">Transport By</label>
-                    <select id="transport_by" name="transport_by" class="form-control js-select2 js-quo-tags"
-                        data-placeholder="Select or type transport by…">
-                        <option value="">Select or type…</option>
+                    <select id="transport_by" name="transport_by_id" class="form-control js-select2"
+                        data-placeholder="Select transport by…">
+                        <option value="">Select…</option>
                         <?php foreach ($transportByOptions as $opt):
                             $nm = (string) ($opt['name'] ?? '');
                             if ($nm === '') continue;
                         ?>
-                            <option value="<?php echo htmlspecialchars($nm); ?>"
-                                data-id="<?php echo (int) ($opt['id'] ?? 0); ?>"
-                                <?php echo $curTransportBy === $nm ? 'selected' : ''; ?>>
+                            <option value="<?php echo (int) $opt['id']; ?>"
+                                data-id="<?php echo (int) $opt['id']; ?>"
+                                <?php echo $selectedTransportById === (int) $opt['id'] ? 'selected' : ''; ?>>
                                 <?php echo htmlspecialchars($nm); ?>
                             </option>
                         <?php endforeach; ?>
-                        <?php if ($curTransportBy !== '' && !in_array($curTransportBy, $transportByNames, true)): ?>
-                            <option value="<?php echo htmlspecialchars($curTransportBy); ?>" selected>
-                                <?php echo htmlspecialchars($curTransportBy); ?>
-                            </option>
-                        <?php endif; ?>
                     </select>
                 </div>
             </div>
             <div class="col-md-4">
                 <div class="form-group">
                     <label for="transporter_detail">Transporter Detail</label>
-                    <select id="transporter_detail" name="transporter_detail" class="form-control js-select2 js-quo-tags"
-                        data-placeholder="Select or type transporter…">
-                        <option value="">Select or type…</option>
+                    <select id="transporter_detail" name="transport_details_id" class="form-control js-select2"
+                        data-placeholder="Select transporter…">
+                        <option value="">Select…</option>
                         <?php foreach ($transporterDetailOptions as $opt):
                             $nm = (string) ($opt['name'] ?? '');
                             if ($nm === '') continue;
                         ?>
-                            <option value="<?php echo htmlspecialchars($nm); ?>"
+                            <option value="<?php echo (int) $opt['id']; ?>"
                                 data-transport-by-id="<?php echo (int) ($opt['transport_by_id'] ?? 0); ?>"
-                                <?php echo $curTransporterDetail === $nm ? 'selected' : ''; ?>>
+                                <?php echo $selectedTransportDetailsId === (int) $opt['id'] ? 'selected' : ''; ?>>
                                 <?php echo htmlspecialchars($nm); ?>
                             </option>
                         <?php endforeach; ?>
-                        <?php if ($curTransporterDetail !== '' && !in_array($curTransporterDetail, $transporterDetailNames, true)): ?>
-                            <option value="<?php echo htmlspecialchars($curTransporterDetail); ?>" selected>
-                                <?php echo htmlspecialchars($curTransporterDetail); ?>
-                            </option>
-                        <?php endif; ?>
                     </select>
                 </div>
             </div>
@@ -610,18 +653,18 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                 <div class="form-group">
                     <label for="terms_template">Terms &amp; Conditions</label>
                     <div class="quo-tpl-row">
-                        <select id="terms_template" class="form-control js-select2 js-quo-tpl"
+                        <select id="terms_template" name="terms_condition_id" class="form-control js-select2 js-quo-tpl"
                             data-target="terms_conditions" data-placeholder="Select from master (optional)…">
                             <option value="">Select from master (optional)…</option>
                             <?php foreach ($termsTemplates as $tpl): ?>
-                                <option value="<?php echo (int) $tpl['id']; ?>"><?php echo htmlspecialchars($tpl['name']); ?></option>
+                                <option value="<?php echo (int) $tpl['id']; ?>" <?php echo $selectedTermsId === (int) $tpl['id'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($tpl['name']); ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <small class="form-help">Optional: select a template to fill the editor below, or type manually.</small>
-                    <textarea id="terms_conditions" name="terms_conditions" class="form-control js-ckeditor" rows="8"
-                        placeholder="Payment, delivery, warranty terms &amp; conditions"><?php
-                                                                                            echo str_ireplace('</textarea>', '&lt;/textarea&gt;', (string) ($row['terms_conditions'] ?? ''));
+                    <small class="form-help">Select a template from Terms &amp; Conditions master. Content is managed in the master only.</small>
+                    <textarea id="terms_conditions" class="form-control js-ckeditor" rows="8" data-readonly="1"
+                        placeholder="Select terms from master to preview"><?php
+                                                                                            echo str_ireplace('</textarea>', '&lt;/textarea&gt;', $selectedTermsContent);
                                                                                             ?></textarea>
                 </div>
             </div>
