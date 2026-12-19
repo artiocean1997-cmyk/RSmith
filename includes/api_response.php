@@ -41,9 +41,10 @@ class ApiResponse
      * Pagination counters stay integers (and bool flags untouched).
      *
      * @param mixed $value
+     * @param array $keepIntKeys Keys left as integers (set via $extra['_int_id_keys'])
      * @return mixed
      */
-    public static function stringifyIdFields($value)
+    public static function stringifyIdFields($value, array $keepIntKeys = [])
     {
         if (!is_array($value)) {
             return $value;
@@ -68,10 +69,14 @@ class ApiResponse
         $out = [];
         foreach ($value as $k => $v) {
             if (is_array($v)) {
-                $out[$k] = self::stringifyIdFields($v);
+                $out[$k] = self::stringifyIdFields($v, $keepIntKeys);
                 continue;
             }
             $key = (string) $k;
+            if (in_array($key, $keepIntKeys, true)) {
+                $out[$k] = (int) ($v ?? 0);
+                continue;
+            }
             if (isset($paginationKeys[$key])) {
                 $out[$k] = $v;
                 continue;
@@ -113,11 +118,17 @@ class ApiResponse
             unset($extra['extraData']);
         }
 
+        $keepIntKeys = [];
+        if (isset($extra['_int_id_keys']) && is_array($extra['_int_id_keys'])) {
+            $keepIntKeys = $extra['_int_id_keys'];
+        }
+        unset($extra['_int_id_keys']);
+
         if ($extra !== []) {
-            $extra = self::stringifyIdFields($extra);
+            $extra = self::stringifyIdFields($extra, $keepIntKeys);
         }
         if (is_array($data)) {
-            $data = self::stringifyIdFields($data);
+            $data = self::stringifyIdFields($data, $keepIntKeys);
         }
 
         foreach ($extra as $k => $v) {

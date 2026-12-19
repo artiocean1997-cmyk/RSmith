@@ -3523,7 +3523,7 @@ function apiMobileGetProductInfo(array $input)
         'gst'                      => $gstRate,
         'description'              => '',
         'discount'                 => number_format($discountPct, 2, '.', ''),
-        'price_list_product_id'    => $priceListProductId,
+        'price_list_product_id'    => (int) $priceListProductId,
         'quantity'                 => strtolower((string) ($p['unit'] ?? 'qty')),
         'tax_type'                 => 'product_wise',
         'is_quantity_decimal'      => 0,
@@ -3536,6 +3536,8 @@ function apiMobileGetProductInfo(array $input)
         'taxable_amount'           => $sellingPrice,
         'subtotal'                 => $subTotal,
         'product'                  => $fullProd !== '' ? $fullProd : $pName,
+    ], 200, [
+        '_int_id_keys' => ['product_id', 'id', 'product_variant_id', 'product_variant_price_id', 'price_list_product_id'],
     ]);
 }
 
