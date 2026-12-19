@@ -1343,6 +1343,7 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
                     'follow_up_date'      => $nextFuDate,
                     'follow_up_status_id' => (int) ($data['follow_up_status_id'] ?? 0),
                     'inquiry_status_id'   => (int) ($data['inquiry_status_id'] ?? 0),
+                    'follow_up_through'   => 'Inquiry Created',
                     'follow_up_details'   => $fuDetails,
                     'created_by'          => $createdBy > 0 ? $createdBy : $updatedBy,
                 ]);
