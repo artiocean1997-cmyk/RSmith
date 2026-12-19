@@ -1181,14 +1181,33 @@ function apiHandleProductList($mode, array $input)
 
     if ($mode === 'product') {
         $result = productApiList($input);
-        apiJson(true, 'Product list fetched successfully.', $result['items'] ?? []);
+        apiJson(
+            true,
+            'Product list fetched successfully.',
+            ($result['pagination'] ?? []) + ['items' => $result['items'] ?? []]
+        );
     }
     if ($mode === 'subcategory') {
         $result = productApiSubcategoryList($input);
-        apiJson(true, 'Product subcategory list fetched successfully.', $result['items'] ?? []);
+        $rawPath = strtolower(trim(str_replace('\\', '/', (string) ($_GET['action'] ?? '')), '/'));
+        if ($rawPath === 'product/sub-category/list') {
+            foreach ($result['items'] as &$item) {
+                unset($item['status'], $item['platform'], $item['created_at'], $item['updated_at']);
+            }
+            unset($item);
+        }
+        apiJson(
+            true,
+            'Product Sub Category list fetched successfully.',
+            ($result['pagination'] ?? []) + ['items' => $result['items'] ?? []]
+        );
     }
     $result = productApiCategoryList($input);
-    apiJson(true, 'Product category list fetched successfully.', $result['items'] ?? []);
+    apiJson(
+        true,
+        'Product category list fetched successfully.',
+        ($result['pagination'] ?? []) + ['items' => $result['items'] ?? []]
+    );
 }
 
 /** GET|POST /api/(inquiry_status|follow_up_status|source_of_inquiry)/list */
@@ -1363,6 +1382,19 @@ function apiHandleInquiryAddEdit(array $input)
         $input['created_by'] = $userId;
     }
 
+    $trackLat = trim((string) ($input['tracking_latitude'] ?? ($input['latitude'] ?? '')));
+    $trackLng = trim((string) ($input['tracking_longitude'] ?? ($input['longitude'] ?? '')));
+    $trackAddress = trim((string) ($input['tracking_address'] ?? ''));
+    if (!$isEdit) {
+        if ($trackLat === '' || $trackLng === '') {
+            apiJson(false, 'tracking_latitude and tracking_longitude are required.', null, 422);
+        }
+        if (!is_numeric($trackLat) || !is_numeric($trackLng)
+            || abs((float) $trackLat) > 90 || abs((float) $trackLng) > 180) {
+            apiJson(false, 'tracking_latitude and tracking_longitude must be valid coordinates.', null, 422);
+        }
+    }
+
     $attRes = inquiryPrepareAttachmentUpload(
         $input,
         $_FILES['attachment'] ?? null,
@@ -1399,6 +1431,11 @@ function apiHandleInquiryAddEdit(array $input)
             "UPDATE inquiries SET platform = '" . $conn->real_escape_string($plat) . "' WHERE id = " . $savedId
         );
     }
+    if (!$isEdit) {
+        require_once __DIR__ . '/includes/api_mobile_extra.php';
+        apiMobileLogUserTracking($userId, 15, $trackLat, $trackLng, $trackAddress, $input['current_datetime'] ?? '');
+    }
+
     $payload = apiInquiryPayload($savedId);
     if (!is_array($payload)) {
         $payload = ['id' => $savedId];

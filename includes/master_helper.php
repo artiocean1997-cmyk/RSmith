@@ -1127,6 +1127,7 @@ function masterNameUniqueScopeColumns(array $config)
         'product_subcategories'  => ['product_category_id'],
         'expense_subcategories'  => ['category_id', 'expense_type'],
         'product_variants'       => ['product_id'],
+        'products'               => ['product_category_id', 'product_subcategory_id'],
         'transporter_details'    => ['transport_by_id'],
     ];
     return $map[$config['key'] ?? ''] ?? [];
@@ -1354,6 +1355,9 @@ function validateMasterData(array $config, array $data, $excludeId = 0)
         if ($nameVal !== '' && masterNameExists($config, $nameVal, (int) $excludeId, $data)) {
             if (($config['key'] ?? '') === 'expense_subcategories') {
                 return $nameLabel . ' already exists for this Category and Type.';
+            }
+            if (($config['key'] ?? '') === 'products') {
+                return $nameLabel . ' already exists for this Category and Sub Category.';
             }
             return $nameLabel . ' already exists.';
         }

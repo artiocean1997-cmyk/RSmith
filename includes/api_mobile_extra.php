@@ -82,17 +82,6 @@ function apiMobileMasterSimpleList($table, array $input, $orderBy = 'sort_order 
         ? apiNormalizeRecordStatusFilter($input['status'] ?? 'active')
         : 'active';
     $where = [];
-    $isAdm = function_exists('isAdmin') && isAdmin();
-    if (!$isAdm) {
-        $hasAll = function_exists('canAccess') && canAccess('customers', 'all_data');
-        if (!$hasAll) {
-            if (function_exists('teamScopeSql')) {
-                $where[] = teamScopeSql('c.created_by');
-            } else {
-                $where[] = 'c.created_by = ' . (int) ($auth['id'] ?? 0);
-            }
-        }
-    }
     if ($status === 'active') {
         $where[] = "status = 'active'";
     } elseif ($status === 'inactive') {
@@ -505,6 +494,7 @@ function apiMobileAddCurrentLocation(array $input)
     if (!$ok) {
         apiJson(false, 'Failed to save location.', null, 500);
     }
+    apiMobileLogUserTracking($uid, 25, $lat, $lng, $address, $input['current_datetime'] ?? '');
     apiJson(true, 'Location saved successfully.', [
         'tracking_latitude'  => $lat,
         'tracking_longitude' => $lng,
@@ -512,6 +502,53 @@ function apiMobileAddCurrentLocation(array $input)
         'platform'           => $platform,
         'address'            => $address,
     ]);
+}
+
+/**
+ * Insert a user_tracking row. $type values are listed in the user_tracking.type column comment.
+ * $datetime is the device time (Y-m-d H:i:s); server time is used when missing or invalid.
+ */
+function apiMobileLogUserTracking($userId, $type, $lat = '', $lng = '', $address = '', $datetime = '')
+{
+    $userId = (int) $userId;
+    if ($userId <= 0) {
+        return false;
+    }
+    $conn = getDBConnection();
+    if (!function_exists('dbTableExists')) {
+        require_once __DIR__ . '/dbsync.php';
+    }
+    if (!dbTableExists($conn, 'user_tracking')) {
+        return false;
+    }
+    $esc = static function ($v, $max) use ($conn) {
+        $v = trim((string) $v);
+        if ($v === '') {
+            return 'NULL';
+        }
+        return "'" . $conn->real_escape_string(substr($v, 0, $max)) . "'";
+    };
+    $datetime = trim((string) $datetime);
+    $ts = $datetime !== '' ? strtotime($datetime) : false;
+    $dtSql = $ts ? ("'" . date('Y-m-d H:i:s', $ts) . "'") : 'NOW()';
+    return (bool) $conn->query(
+        'INSERT INTO user_tracking (user_id, type, latitude, longitude, address, current_datetime, status, created_by)
+         VALUES (' . $userId . ', ' . (int) $type . ', ' . $esc($lat, 40) . ', ' . $esc($lng, 40) . ', '
+        . $esc($address, 500) . ', ' . $dtSql . ", 'active', " . $userId . ')'
+    );
+}
+
+function apiMobileRequireTrackingLocation(array $input)
+{
+    $lat = trim((string) ($input['tracking_latitude'] ?? ($input['latitude'] ?? '')));
+    $lng = trim((string) ($input['tracking_longitude'] ?? ($input['longitude'] ?? '')));
+    if ($lat === '' || $lng === '') {
+        apiJson(false, 'tracking_latitude and tracking_longitude are required.', null, 422);
+    }
+    if (!is_numeric($lat) || !is_numeric($lng) || abs((float) $lat) > 90 || abs((float) $lng) > 180) {
+        apiJson(false, 'tracking_latitude and tracking_longitude must be valid coordinates.', null, 422);
+    }
+    return [$lat, $lng, trim((string) ($input['tracking_address'] ?? ''))];
 }
 
 function apiMobileVerifyAppKey(array $input)
@@ -1070,6 +1107,7 @@ function apiMobilePunchInOut(array $input)
         }
         $punchId = (int) $conn->insert_id;
         attendanceSyncDayFromPunches($attendanceId);
+        apiMobileLogUserTracking($uid, 3, $lat, $lng, $address, $attDate . ' ' . $punchTime);
         $fresh = getAttendancePunchRow($punchId);
         apiJson(true, 'Punched in successfully.', $fresh ? apiMobilePunchRowPayload($fresh) : null);
     }
@@ -1110,6 +1148,7 @@ function apiMobilePunchInOut(array $input)
     if ($attendanceId > 0) {
         attendanceSyncDayFromPunches($attendanceId);
     }
+    apiMobileLogUserTracking($uid, 4, $lat, $lng, $address, $attDate . ' ' . $punchTime);
     $fresh = getAttendancePunchRow((int) $open['id']);
     apiJson(true, 'Punched out successfully.', $fresh ? apiMobilePunchRowPayload($fresh) : null);
 }
@@ -1418,6 +1457,10 @@ function apiMobileLeaveAddEdit(array $input)
     if (empty($result['ok'])) {
         apiJson(false, (string) ($result['error'] ?? 'Save failed.'), null, 400);
     }
+    if ($id <= 0) {
+        apiMobileLogUserTracking((int) ($auth['id'] ?? 0), 8, $input['latitude'], $input['longitude'],
+            $input['tracking_address'] ?? '', $input['current_datetime'] ?? '');
+    }
     $row = getLeaveApplicationRow((int) ($result['id'] ?? 0)) ?: [];
     $isoTs = static function ($v) {
         $v = trim((string) $v);
@@ -1675,6 +1718,10 @@ function apiMobileExpenseAddEdit(array $input)
     $result = saveExpense($input, $id, (int) ($auth['id'] ?? 0));
     if (empty($result['ok'])) {
         apiJson(false, (string) ($result['error'] ?? 'Save failed.'), null, 400);
+    }
+    if ($id <= 0) {
+        apiMobileLogUserTracking((int) ($auth['id'] ?? 0), 6, $input['latitude'], $input['longitude'],
+            $input['tracking_address'] ?? '', $input['current_datetime'] ?? '');
     }
     $row = getExpenseRow((int) ($result['id'] ?? 0)) ?: [];
     $isoTs = static function ($v) {
@@ -2042,6 +2089,7 @@ function apiMobileCustomerAddEdit(array $input)
     if ($mobileNumber === '') {
         apiJson(false, 'mobile_number is required.', null, 422);
     }
+    $tracking = $id <= 0 ? apiMobileRequireTrackingLocation($input) : null;
 
     $countryId = (int) ($input['country_id'] ?? 0);
     $stateId = (int) ($input['state_id'] ?? 0);
@@ -2085,6 +2133,9 @@ function apiMobileCustomerAddEdit(array $input)
         apiJson(false, (string) ($result['error'] ?? 'Save failed.'), null, 400);
     }
     $savedId = (int) ($result['id'] ?? 0);
+    if ($tracking) {
+        apiMobileLogUserTracking($uid, 18, $tracking[0], $tracking[1], $tracking[2], $input['current_datetime'] ?? '');
+    }
 
     $conn = getDBConnection();
     $custCols = function_exists('dbTableColumns') ? dbTableColumns($conn, 'customers') : [];
@@ -2744,6 +2795,7 @@ function apiMobileFollowUpAddEdit(array $input)
     if ($followupType === 'customer' && $customerId <= 0) {
         apiJson(false, 'customer_id is required.', null, 422);
     }
+    $tracking = $id <= 0 ? apiMobileRequireTrackingLocation($input) : null;
 
     $mapped = [
         'followup_type'        => $followupType,
@@ -2840,6 +2892,8 @@ function apiMobileFollowUpAddEdit(array $input)
             apiJson(false, 'Failed to add follow-up. inquiry_id/customer_id and date_time are required.', null, 400);
         }
         $msg = 'Add Follow successfully.';
+        apiMobileLogUserTracking((int) ($auth['id'] ?? 0), 21, $tracking[0], $tracking[1], $tracking[2],
+            $input['current_datetime'] ?? '');
     }
 
     // Keep inquiry next follow-up date in sync with stored follow-up date
@@ -3114,14 +3168,33 @@ function apiMobileVisitList(array $input)
     require_once __DIR__ . '/visit_helper.php';
     ensureVisitTables();
     list($page, $limit, $offset) = apiMobilePageLimit($input);
-    $uid = (int) ($auth['id'] ?? 0);
+    $cpRaw = $input['check_permission'] ?? ($_REQUEST['check_permission'] ?? null);
+    $hasCheckPerm = ($cpRaw === true || $cpRaw === 1 || $cpRaw === '1' || strtolower(trim((string) $cpRaw)) === 'true');
+    if (!$hasCheckPerm) {
+        apiJson(true, 'Visit list by company.', [
+            'total' => '0',
+            'perPage' => (string) $limit,
+            'currentPage' => (string) $page,
+            'totalPage' => '0',
+            'items' => [],
+        ]);
+    }
     $conn = getDBConnection();
     $from = trim((string) ($input['from_date'] ?? ''));
     $to = trim((string) ($input['to_date'] ?? ''));
     $search = trim((string) ($input['search'] ?? ''));
+    $modelRaw = strtolower(trim((string) ($input['model'] ?? '')));
+    $model = in_array($modelRaw, ['customer', 'customers'], true) ? 'customers'
+        : (in_array($modelRaw, ['inquiry', 'inquiries'], true) ? 'inquiries' : '');
     $where = ["v.status = 'active'"];
     if (!isAdmin() && !canAccess('visits', 'all_data')) {
-        $where[] = 'v.visited_by = ' . $uid;
+        if (!function_exists('teamScopeSql')) {
+            require_once __DIR__ . '/permission_helper.php';
+        }
+        $where[] = teamScopeSql('v.visited_by');
+    }
+    if ($model !== '') {
+        $where[] = "v.model = '{$model}'";
     }
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
         $where[] = "v.visit_date >= '" . $conn->real_escape_string($from) . "'";
@@ -3131,7 +3204,7 @@ function apiMobileVisitList(array $input)
     }
     if ($search !== '') {
         $like = apiMobileEscLike($conn, $search);
-        $where[] = "(v.visit_no LIKE '{$like}' OR v.customer_name LIKE '{$like}' OR v.purpose LIKE '{$like}')";
+        $where[] = "(v.visit_no LIKE '{$like}' OR v.customer_name LIKE '{$like}' OR v.meet_person_name LIKE '{$like}')";
     }
     $whereSql = implode(' AND ', $where);
     $total = 0;
@@ -3139,17 +3212,231 @@ function apiMobileVisitList(array $input)
     if ($tres && ($t = $tres->fetch_assoc())) {
         $total = (int) $t['c'];
     }
-    $items = [];
+    $rows = [];
+    $ids = ['inquiries' => [], 'customers' => []];
     $res = $conn->query("SELECT * FROM visits v WHERE {$whereSql} ORDER BY v.id DESC LIMIT {$limit} OFFSET {$offset}");
     if ($res) {
         while ($row = $res->fetch_assoc()) {
-            $items[] = apiMobileVisitPayload($row);
+            $rows[] = $row;
+            $m = (string) ($row['model'] ?? '');
+            if (isset($ids[$m]) && (int) ($row['model_id'] ?? 0) > 0) {
+                $ids[$m][] = (int) $row['model_id'];
+            }
         }
     }
-    apiJson(true, 'Visit list fetched successfully.', [
+    $records = ['inquiries' => [], 'customers' => []];
+    foreach ($ids as $table => $list) {
+        if ($list === []) {
+            continue;
+        }
+        $r = $conn->query("SELECT * FROM {$table} WHERE id IN (" . implode(',', array_unique($list)) . ')');
+        while ($r && ($rec = $r->fetch_assoc())) {
+            $records[$table][(int) $rec['id']] = $rec;
+        }
+    }
+    $items = [];
+    foreach ($rows as $row) {
+        $m = (string) ($row['model'] ?? '');
+        $rec = $records[$m][(int) ($row['model_id'] ?? 0)] ?? null;
+        $items[] = apiMobileVisitListItem($row, $m, $rec);
+    }
+    apiJson(true, 'Visit list by company.', [
+        'total' => (string) $total,
+        'perPage' => (string) $limit,
+        'currentPage' => (string) $page,
+        'totalPage' => (string) ($limit > 0 ? (int) ceil($total / $limit) : 0),
         'items' => $items,
-        'pagination' => apiMobilePaginationPayload($total, $page, $limit),
     ]);
+}
+
+function apiMobileVisitModelData($model, $rec)
+{
+    if (!is_array($rec)) {
+        return null;
+    }
+    $intOrNull = static function ($v) {
+        return (int) $v > 0 ? (string) (int) $v : null;
+    };
+    $strOrNull = static function ($v) {
+        $v = trim((string) $v);
+        return $v !== '' ? $v : null;
+    };
+    $common = [
+        'country_id' => $intOrNull($rec['country_id'] ?? 0),
+        'state_id'   => $intOrNull($rec['state_id'] ?? 0),
+        'city_id'    => $intOrNull($rec['city_id'] ?? 0),
+        'area_id'    => $intOrNull($rec['area_id'] ?? 0),
+        'pincode'    => $strOrNull($rec['pincode'] ?? ''),
+    ];
+    $audit = [
+        'status'     => ucfirst((string) ($rec['status'] ?? '')),
+        'created_by' => $intOrNull($rec['created_by'] ?? 0),
+        'updated_by' => $intOrNull($rec['updated_by'] ?? 0),
+        'deleted_by' => $intOrNull($rec['deleted_by'] ?? 0),
+        'created_at' => $strOrNull($rec['created_at'] ?? ''),
+        'updated_at' => $strOrNull($rec['updated_at'] ?? ''),
+        'deleted_at' => $strOrNull($rec['deleted_at'] ?? ''),
+    ];
+    if ($model === 'customers') {
+        return ['id' => (int) $rec['id']] + [
+            'client_code'      => (string) ($rec['customer_code'] ?? ''),
+            'customer_name'    => (string) ($rec['customer_name'] ?? ''),
+            'contact_person'   => $strOrNull($rec['contact_person'] ?? ''),
+            'mobile_no'        => $strOrNull($rec['phone'] ?? ''),
+            'whatsapp_no'      => $strOrNull($rec['whatsapp'] ?? ''),
+            'email'            => $strOrNull($rec['email'] ?? ''),
+            'gstin'            => $strOrNull($rec['gstin'] ?? ''),
+            'address'          => $strOrNull($rec['address'] ?? ''),
+            'billing_address'  => $strOrNull($rec['billing_address'] ?? ''),
+            'shipping_address' => $strOrNull($rec['shipping_address'] ?? ''),
+            'inquiry_id'       => $intOrNull($rec['inquiry_id'] ?? 0),
+        ] + $common + $audit;
+    }
+    $att = trim(str_replace('\\', '/', (string) ($rec['attachment'] ?? '')));
+    return ['id' => (int) $rec['id']] + [
+        'inquiry_no'           => (string) ($rec['inquiry_no'] ?? ''),
+        'customer_name'        => (string) ($rec['customer_name'] ?? ''),
+        'contact_person_name'  => $strOrNull($rec['contact_person_name'] ?? ''),
+        'mobile_no'            => $strOrNull($rec['phone'] ?? ''),
+        'whatsapp_no'          => $strOrNull($rec['whatsapp'] ?? ''),
+        'email'                => $strOrNull($rec['email'] ?? ''),
+        'website'              => $strOrNull($rec['website'] ?? ''),
+        'inquiry_status_id'    => $intOrNull($rec['inquiry_status_id'] ?? 0),
+        'followup_status_id'   => $intOrNull($rec['follow_up_status_id'] ?? 0),
+        'source_of_inquiry_id' => $intOrNull($rec['inquiry_source_id'] ?? 0),
+        'requirement_details'  => $strOrNull($rec['requirement_details'] ?? ''),
+        'address'              => $strOrNull($rec['address'] ?? ''),
+        'inquiry_date'         => $strOrNull($rec['inquiry_date'] ?? ''),
+    ] + $common + [
+        'inquiry_created_by'   => $intOrNull($rec['created_by'] ?? 0),
+        'inquiry_assigned_to'  => $intOrNull($rec['assign_to'] ?? 0),
+        'attachment'           => $att !== '' ? ('/' . ltrim($att, '/')) : null,
+        'followup_date'        => $strOrNull($rec['follow_up_date'] ?? ''),
+        'followup_details'     => $strOrNull($rec['follow_up_details'] ?? ''),
+        'platform'             => $strOrNull($rec['platform'] ?? ''),
+        'customer_id'          => $intOrNull($rec['customer_id'] ?? 0),
+        'platform_unique_id'   => $strOrNull($rec['integration_uid'] ?? ''),
+        'created_type'         => 'Team',
+    ] + $audit;
+}
+
+function apiMobileVisitListItem(array $row, $model, $rec)
+{
+    $str = static function ($key) use ($row) {
+        return (string) ($row[$key] ?? '');
+    };
+    $img = static function ($p) {
+        $p = trim(str_replace('\\', '/', (string) $p));
+        return $p !== '' ? ('/' . ltrim($p, '/')) : '';
+    };
+    $inquiryName = '';
+    $inquiryNo = '';
+    $customerName = '';
+    $clientCode = '';
+    if ($model === 'inquiries' && is_array($rec)) {
+        $inquiryName = implode(' ~ ', array_filter([
+            trim((string) ($rec['customer_name'] ?? '')),
+            trim((string) ($rec['contact_person_name'] ?? '')),
+        ], 'strlen'));
+        $inquiryNo = (string) ($rec['inquiry_no'] ?? '');
+    } elseif ($model === 'customers') {
+        $customerName = is_array($rec) ? (string) ($rec['customer_name'] ?? '') : $str('customer_name');
+        $clientCode = is_array($rec) ? (string) ($rec['customer_code'] ?? '') : '';
+    }
+    $extra = json_decode($str('extra_detail'), true);
+    return [
+        'id'                    => $str('id'),
+        'model'                 => $model,
+        'model_id'              => (string) (int) ($row['model_id'] ?? 0),
+        'inquiry_name'          => $inquiryName,
+        'inquiry_no'            => $inquiryNo,
+        'customer_name'         => $customerName,
+        'client_code'           => $clientCode,
+        'model_data'            => apiMobileVisitModelData($model, $rec),
+        'meet_person_name'      => $str('meet_person_name'),
+        'visit_start_date'      => $str('started_at'),
+        'visit_start_remark'    => $str('start_remark'),
+        'visit_start_latitude'  => $str('start_latitude'),
+        'visit_start_longitude' => $str('start_longitude'),
+        'visit_start_address'   => $str('start_address'),
+        'start_image'           => $img($row['start_image'] ?? ''),
+        'start_image_url'       => apiMobileVisitImageUrl($row['start_image'] ?? ''),
+        'extra_detail'          => is_array($extra) ? $extra : (object) [],
+        'visit_stop_date'       => $str('ended_at'),
+        'visit_stop_remark'     => $str('end_remark'),
+        'visit_stop_latitude'   => $str('end_latitude'),
+        'visit_stop_longitude'  => $str('end_longitude'),
+        'visit_stop_address'    => $str('end_address'),
+        'stop_image'            => $img($row['stop_image'] ?? ''),
+        'stop_image_url'        => apiMobileVisitImageUrl($row['stop_image'] ?? ''),
+        'total_time_duration'   => apiMobileVisitStoredDuration($row),
+        'platform'              => $str('platform'),
+        'created_at'            => $str('created_at'),
+        'updated_at'            => $str('updated_at'),
+    ];
+}
+
+function apiMobileIsYes($value)
+{
+    if (is_bool($value)) {
+        return $value;
+    }
+    return in_array(strtolower(trim((string) $value)), ['1', 'yes', 'true', 'y', 'on'], true);
+}
+
+function apiMobileIsoDateTime($value)
+{
+    $ts = strtotime((string) $value);
+    if ($ts === false) {
+        $ts = time();
+    }
+    return gmdate('Y-m-d\TH:i:s.000000\Z', $ts);
+}
+
+/**
+ * Store visit start/stop image from $_FILES as uploads/visit/{Y-m}/{Ymd-His}-visit-{kind}-{uid}.webp.
+ *
+ * @return array{ok:bool,path:string,error:string}
+ */
+function apiMobileStoreVisitImage($kind, $userId, array $fileKeys)
+{
+    $file = null;
+    foreach ($fileKeys as $fk) {
+        if (!empty($_FILES[$fk]) && is_array($_FILES[$fk])) {
+            $file = $_FILES[$fk];
+            break;
+        }
+    }
+    if ($file === null || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return ['ok' => true, 'path' => '', 'error' => ''];
+    }
+    if ((int) ($file['error'] ?? 0) !== UPLOAD_ERR_OK) {
+        return ['ok' => false, 'path' => '', 'error' => 'Image upload failed.'];
+    }
+    $ext = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+    if ($ext === '' || !in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true)) {
+        return ['ok' => false, 'path' => '', 'error' => 'Image type not allowed. Use: jpg, jpeg, png, webp.'];
+    }
+    $month = date('Y-m');
+    $dir = crmModuleUploadDir('visit') . $month . DIRECTORY_SEPARATOR;
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    $baseName = date('Ymd-His') . '-visit-' . $kind . '-' . (int) $userId;
+    $savedExt = crmSaveUploadedFileAsWebp((string) ($file['tmp_name'] ?? ''), $dir . $baseName, $ext);
+    if ($savedExt === false) {
+        return ['ok' => false, 'path' => '', 'error' => 'Could not save uploaded image.'];
+    }
+    return ['ok' => true, 'path' => crmModuleUploadRel('visit', $month . '/' . $baseName . $savedExt), 'error' => ''];
+}
+
+function apiMobileVisitImageUrl($path)
+{
+    $path = trim(str_replace('\\', '/', (string) $path));
+    if ($path === '') {
+        return 'https://placehold.co/125x125?text=Visit';
+    }
+    return function_exists('app_full_url') ? app_full_url($path) : ('/' . ltrim($path, '/'));
 }
 
 function apiMobileVisitStart(array $input)
@@ -3159,34 +3446,212 @@ function apiMobileVisitStart(array $input)
     require_once __DIR__ . '/visit_helper.php';
     ensureVisitTables();
     $uid = (int) ($auth['id'] ?? 0);
-    $data = [
-        'customer_id' => (int) ($input['customer_id'] ?? 0),
-        'purpose' => trim((string) ($input['purpose'] ?? '')),
-        'notes' => trim((string) ($input['notes'] ?? $input['remarks'] ?? '')),
-        'visited_by' => $uid,
-        'visit_date' => date('Y-m-d'),
-    ];
-    $result = saveVisit($data, 0, $uid);
-    if (empty($result['ok'])) {
-        apiJson(false, (string) ($result['error'] ?? 'Failed to start visit.'), null, 400);
-    }
-    $id = (int) ($result['id'] ?? 0);
-    $lat = trim((string) ($input['latitude'] ?? ''));
-    $lng = trim((string) ($input['longitude'] ?? ''));
-    $address = trim((string) ($input['address'] ?? ''));
     $conn = getDBConnection();
-    $conn->query(
-        "UPDATE visits SET
-            visit_status = 'ongoing',
-            started_at = NOW(),
-            start_latitude = '" . $conn->real_escape_string($lat) . "',
-            start_longitude = '" . $conn->real_escape_string($lng) . "',
-            start_address = '" . $conn->real_escape_string($address) . "',
-            updated_by = {$uid}
-         WHERE id = {$id}"
+
+    $platform = strtolower(trim((string) ($input['platform'] ?? '')));
+    if (!in_array($platform, ['android', 'ios', 'web'], true)) {
+        $platform = 'android';
+    }
+    $model = strtolower(trim((string) ($input['model'] ?? '')));
+    $model = in_array($model, ['customer', 'customers'], true) ? 'customers' : 'inquiries';
+    $modelId = (int) ($input['model_id'] ?? 0);
+    $meetPerson = trim((string) ($input['meet_person_name'] ?? ''));
+    $remark = trim((string) ($input['visit_start_remark'] ?? ''));
+    $lat = trim((string) ($input['visit_start_latitude'] ?? ($input['latitude'] ?? '')));
+    $lng = trim((string) ($input['visit_start_longitude'] ?? ($input['longitude'] ?? '')));
+    $address = trim((string) ($input['visit_start_address'] ?? ($input['address'] ?? '')));
+    $addFollowUp = apiMobileIsYes($input['add_as_followup'] ?? '');
+    $updateAddress = apiMobileIsYes($input['update_customer_address'] ?? '');
+
+    if ($modelId <= 0) {
+        apiJson(false, 'model_id is required.', null, 422);
+    }
+    if ($lat === '' || $lng === '') {
+        apiJson(false, 'visit_start_latitude and visit_start_longitude are required.', null, 422);
+    }
+    if (!is_numeric($lat) || !is_numeric($lng) || abs((float) $lat) > 90 || abs((float) $lng) > 180) {
+        apiJson(false, 'visit_start_latitude and visit_start_longitude must be valid coordinates.', null, 422);
+    }
+    $startDate = apiMobileParseDateTime($input['visit_start_date'] ?? '');
+
+    $customerId = 0;
+    $customerName = '';
+    if ($model === 'customers') {
+        $res = $conn->query("SELECT id, customer_name FROM customers WHERE id = {$modelId} AND status = 'active' LIMIT 1");
+        $rec = ($res && ($r = $res->fetch_assoc())) ? $r : null;
+        if (!$rec) {
+            apiJson(false, 'Customer not found.', null, 404);
+        }
+        $customerId = (int) $rec['id'];
+        $customerName = (string) ($rec['customer_name'] ?? '');
+    } else {
+        $res = $conn->query(
+            "SELECT id, customer_id, customer_name, company_name FROM inquiries WHERE id = {$modelId} AND status = 'active' LIMIT 1"
+        );
+        $rec = ($res && ($r = $res->fetch_assoc())) ? $r : null;
+        if (!$rec) {
+            apiJson(false, 'Inquiry not found.', null, 404);
+        }
+        $customerId = (int) ($rec['customer_id'] ?? 0);
+        $customerName = trim((string) ($rec['customer_name'] ?? ''));
+        if ($customerName === '') {
+            $customerName = (string) ($rec['company_name'] ?? '');
+        }
+    }
+
+    $up = apiMobileStoreVisitImage('start', $uid, ['start_image', 'visit_start_image', 'image']);
+    if (empty($up['ok'])) {
+        apiJson(false, (string) ($up['error'] ?? 'Image upload failed.'), null, 422);
+    }
+    $imagePath = (string) ($up['path'] ?? '');
+
+    $extra = ['add_as_followup' => $addFollowUp ? 'yes' : 'no'];
+    if ($addFollowUp) {
+        require_once __DIR__ . '/followup_helper.php';
+        list($throughId, $throughName) = apiMobileFollowUpResolveThrough($conn, 'Visit');
+        $followUpId = addFollowUp([
+            'followup_type'        => $model === 'customers' ? 'customer' : 'inquiry',
+            'inquiry_id'           => $model === 'inquiries' ? $modelId : 0,
+            'customer_id'          => $model === 'customers' ? $modelId : $customerId,
+            'follow_up_date'       => substr($startDate, 0, 10),
+            'follow_up_time'       => substr($startDate, 11, 8),
+            'follow_up_through_id' => $throughId,
+            'follow_up_through'    => $throughName !== '' ? $throughName : 'Visit',
+            'follow_up_details'    => $remark,
+            'notes'                => $remark,
+            'platform'             => $platform,
+            'created_by'           => $uid,
+        ]);
+        if ($followUpId > 0) {
+            $extra['followup_id'] = $followUpId;
+        }
+    }
+    if ($updateAddress && $address !== '') {
+        $addrEsc = $conn->real_escape_string($address);
+        $table = $model === 'customers' ? 'customers' : 'inquiries';
+        $conn->query("UPDATE {$table} SET address = '{$addrEsc}', updated_by = {$uid} WHERE id = {$modelId}");
+        $extra['update_customer_address'] = 'yes';
+    }
+    $extraJson = json_encode($extra);
+
+    $esc = static function ($v) use ($conn) {
+        $v = trim((string) $v);
+        return $v === '' ? 'NULL' : ("'" . $conn->real_escape_string($v) . "'");
+    };
+    $visitNo = generateVisitNo($conn);
+    $ok = $conn->query(
+        "INSERT INTO visits
+         (visit_no, visit_date, customer_id, customer_name, purpose, notes, visited_by,
+          platform, model, model_id, meet_person_name, visit_status, started_at,
+          start_latitude, start_longitude, start_address, start_remark, start_image, extra_detail,
+          status, created_by, updated_by)
+         VALUES (
+            " . $esc($visitNo) . ", '" . substr($startDate, 0, 10) . "', {$customerId}, '"
+            . $conn->real_escape_string($customerName) . "', NULL, " . $esc($remark) . ", {$uid},
+            " . $esc($platform) . ", " . $esc($model) . ", {$modelId}, " . $esc($meetPerson) . ",
+            'ongoing', '{$startDate}',
+            " . $esc($lat) . ", " . $esc($lng) . ", " . $esc($address) . ", " . $esc($remark) . ", "
+            . $esc($imagePath) . ", " . $esc($extraJson) . ",
+            'active', {$uid}, {$uid}
+         )"
     );
-    $row = getVisitRow($id);
-    apiJson(true, 'Visit started successfully.', $row ? apiMobileVisitPayload($row) : ['id' => $id]);
+    if (!$ok) {
+        apiJson(false, 'Failed to start visit.' . ($conn->error !== '' ? ' ' . $conn->error : ''), null, 500);
+    }
+    $id = (int) $conn->insert_id;
+
+    apiMobileLogUserTracking($uid, 12, $lat, $lng, $address, $startDate);
+
+    apiJson(true, 'Add Visit successfully.', apiMobileVisitResponsePayload(getVisitRow($id) ?: ['id' => $id], false));
+}
+
+/**
+ * Device datetime → Y-m-d H:i:s. Accepts "Y-m-d H:i:s", "Y-m-d H-i-s" and a trailing comma; falls back to now.
+ */
+function apiMobileParseDateTime($raw)
+{
+    $raw = rtrim(trim((string) $raw), ',');
+    if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T](\d{2})[:\-](\d{2})(?:[:\-](\d{2}))?/', $raw, $m)) {
+        $raw = $m[1] . ' ' . $m[2] . ':' . $m[3] . ':' . ($m[4] ?? '00');
+    }
+    $ts = $raw !== '' ? strtotime($raw) : false;
+    return date('Y-m-d H:i:s', $ts !== false ? $ts : time());
+}
+
+function apiMobileVisitDuration($start, $end)
+{
+    $s = strtotime((string) $start);
+    $e = strtotime((string) $end);
+    if ($s === false || $e === false || trim((string) $end) === '' || $e < $s) {
+        return '-';
+    }
+    $sec = $e - $s;
+    return sprintf('%02d:%02d:%02d', intdiv($sec, 3600), intdiv($sec % 3600, 60), $sec % 60);
+}
+
+function apiMobileVisitStoredDuration(array $row)
+{
+    $stored = trim((string) ($row['visit_duration'] ?? ''));
+    return $stored !== '' ? $stored : apiMobileVisitDuration($row['started_at'] ?? '', $row['ended_at'] ?? '');
+}
+
+function apiMobileVisitResponsePayload(array $row, $withStop = true)
+{
+    static $companyId = null;
+    if ($companyId === null) {
+        $companyId = 1;
+        $co = getDBConnection()->query('SELECT id FROM company_settings ORDER BY id ASC LIMIT 1');
+        if ($co && ($cr = $co->fetch_assoc())) {
+            $companyId = (int) ($cr['id'] ?? 1);
+        }
+    }
+    $str = static function ($key) use ($row) {
+        return (string) ($row[$key] ?? '');
+    };
+    $imgPath = static function ($p) {
+        $p = trim(str_replace('\\', '/', (string) $p));
+        return $p !== '' ? ('/' . ltrim($p, '/')) : null;
+    };
+    $uid = (int) ($row['visited_by'] ?? 0);
+    $out = [
+        'platform'              => $str('platform'),
+        'model'                 => $str('model'),
+        'model_id'              => (string) (int) ($row['model_id'] ?? 0),
+        'meet_person_name'      => $str('meet_person_name'),
+        'visit_start_date'      => $str('started_at'),
+        'visit_start_remark'    => $str('start_remark'),
+        'visit_start_latitude'  => $str('start_latitude'),
+        'visit_start_longitude' => $str('start_longitude'),
+        'visit_start_address'   => $str('start_address'),
+    ];
+    if ($withStop) {
+        $out += [
+            'visit_stop_date'      => $str('ended_at'),
+            'visit_stop_remark'    => $str('end_remark'),
+            'visit_stop_latitude'  => $str('end_latitude'),
+            'visit_stop_longitude' => $str('end_longitude'),
+            'visit_stop_address'   => $str('end_address'),
+        ];
+    }
+    $out += [
+        'company_id'          => $companyId,
+        'start_image'         => $imgPath($row['start_image'] ?? ''),
+    ];
+    if ($withStop) {
+        $out['stop_image'] = $imgPath($row['stop_image'] ?? '');
+    }
+    $out += [
+        'team_person_id'      => $uid,
+        'created_by'          => (int) ($row['created_by'] ?? $uid),
+        'extra_detail'        => $str('extra_detail'),
+        'updated_at'          => apiMobileIsoDateTime($row['updated_at'] ?? ($row['created_at'] ?? '')),
+        'created_at'          => apiMobileIsoDateTime($row['created_at'] ?? ''),
+        'id'                  => (int) ($row['id'] ?? 0),
+        'start_image_url'     => apiMobileVisitImageUrl($row['start_image'] ?? ''),
+        'stop_image_url'      => apiMobileVisitImageUrl($row['stop_image'] ?? ''),
+        'total_time_duration' => apiMobileVisitStoredDuration($row),
+    ];
+    return $out;
 }
 
 function apiMobileVisitEnd(array $input)
@@ -3195,40 +3660,61 @@ function apiMobileVisitEnd(array $input)
     apiMobileRequireWebAccess('visits', 'edit');
     require_once __DIR__ . '/visit_helper.php';
     ensureVisitTables();
-    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
+    $id = (int) ($input['visit_id'] ?? ($input['id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'delete_id is required.', null, 422);
+        apiJson(false, 'visit_id is required.', null, 422);
     }
     $row = getVisitRow($id);
     if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
         apiJson(false, 'Visit not found.', null, 404);
     }
+    if ((string) ($row['visit_status'] ?? '') === 'completed') {
+        apiJson(false, 'Visit already ended.', null, 409);
+    }
     $uid = (int) ($auth['id'] ?? 0);
-    $lat = trim((string) ($input['latitude'] ?? ''));
-    $lng = trim((string) ($input['longitude'] ?? ''));
-    $address = trim((string) ($input['address'] ?? ''));
-    $remarks = trim((string) ($input['remarks'] ?? $input['notes'] ?? ''));
+    $lat = trim((string) ($input['visit_stop_latitude'] ?? ($input['latitude'] ?? '')));
+    $lng = trim((string) ($input['visit_stop_longitude'] ?? ($input['longitude'] ?? '')));
+    $address = trim((string) ($input['visit_stop_address'] ?? ($input['address'] ?? '')));
+    $remark = trim((string) ($input['visit_stop_remark'] ?? ($input['remarks'] ?? '')));
+    if ($lat === '' || $lng === '') {
+        apiJson(false, 'visit_stop_latitude and visit_stop_longitude are required.', null, 422);
+    }
+    if (!is_numeric($lat) || !is_numeric($lng) || abs((float) $lat) > 90 || abs((float) $lng) > 180) {
+        apiJson(false, 'visit_stop_latitude and visit_stop_longitude must be valid coordinates.', null, 422);
+    }
+    $stopDate = apiMobileParseDateTime($input['visit_stop_date'] ?? '');
+
+    $up = apiMobileStoreVisitImage('stop', $uid, ['stop_image', 'visit_stop_image', 'image']);
+    if (empty($up['ok'])) {
+        apiJson(false, (string) ($up['error'] ?? 'Image upload failed.'), null, 422);
+    }
+    $imagePath = (string) ($up['path'] ?? '');
+
     $conn = getDBConnection();
-    $notes = (string) ($row['notes'] ?? '');
-    if ($remarks !== '') {
-        $notes = trim($notes . ($notes !== '' ? "\\n" : '') . $remarks);
+    $esc = static function ($v) use ($conn) {
+        $v = trim((string) $v);
+        return $v === '' ? 'NULL' : ("'" . $conn->real_escape_string($v) . "'");
+    };
+    $sets = [
+        "visit_status = 'completed'",
+        "ended_at = '{$stopDate}'",
+        'visit_duration = ' . $esc(str_replace('-', '', apiMobileVisitDuration($row['started_at'] ?? '', $stopDate))),
+        'end_latitude = ' . $esc($lat),
+        'end_longitude = ' . $esc($lng),
+        'end_address = ' . $esc($address),
+        'end_remark = ' . $esc($remark),
+        'updated_by = ' . $uid,
+    ];
+    if ($imagePath !== '') {
+        $sets[] = 'stop_image = ' . $esc($imagePath);
     }
-    $ok = $conn->query(
-        "UPDATE visits SET
-            visit_status = 'completed',
-            ended_at = NOW(),
-            end_latitude = '" . $conn->real_escape_string($lat) . "',
-            end_longitude = '" . $conn->real_escape_string($lng) . "',
-            end_address = '" . $conn->real_escape_string($address) . "',
-            notes = '" . $conn->real_escape_string($notes) . "',
-            updated_by = {$uid}
-         WHERE id = {$id}"
-    );
+    $ok = $conn->query('UPDATE visits SET ' . implode(', ', $sets) . ' WHERE id = ' . $id);
     if (!$ok) {
-        apiJson(false, 'Failed to end visit.', null, 500);
+        apiJson(false, 'Failed to end visit.' . ($conn->error !== '' ? ' ' . $conn->error : ''), null, 500);
     }
-    $fresh = getVisitRow($id);
-    apiJson(true, 'Visit ended successfully.', $fresh ? apiMobileVisitPayload($fresh) : ['id' => $id]);
+
+    apiMobileLogUserTracking($uid, 13, $lat, $lng, $address, $stopDate);
+    apiJson(true, 'Visit ended successfully.', apiMobileVisitResponsePayload(getVisitRow($id) ?: ['id' => $id]));
 }
 
 function apiMobileVisitDelete(array $input)
@@ -3248,12 +3734,78 @@ function apiMobileVisitDelete(array $input)
 
 /* ===== Product masters CRUD ===== */
 
+function apiMobileProductCategoryRowPayload(array $row)
+{
+    $nullableInt = static function ($v) {
+        $v = (int) ($v ?? 0);
+        return $v > 0 ? $v : null;
+    };
+    $deletedAt = trim((string) ($row['deleted_at'] ?? ''));
+    $payload = ['id' => (int) ($row['id'] ?? 0)];
+    if (array_key_exists('product_category_id', $row)) {
+        $payload['product_category_id'] = (string) (int) ($row['product_category_id'] ?? 0);
+    }
+    return $payload + [
+        'name'       => (string) ($row['name'] ?? ''),
+        'status'     => apiRecordStatusLabel($row['status'] ?? ''),
+        'platform'   => (string) ($row['platform'] ?? 'web'),
+        'created_by' => (string) (int) ($row['created_by'] ?? 0),
+        'updated_by' => (int) ($row['updated_by'] ?? 0),
+        'created_at' => apiMobileIsoDateTime($row['created_at'] ?? ''),
+        'updated_at' => apiMobileIsoDateTime($row['updated_at'] ?? ''),
+        'deleted_by' => $nullableInt($row['deleted_by'] ?? 0),
+        'deleted_at' => ($deletedAt === '' || strpos($deletedAt, '0000-00-00') === 0)
+            ? null
+            : apiMobileIsoDateTime($deletedAt),
+    ];
+}
+
 function apiMobileProductCategoryAddEdit(array $input)
 {
     $auth = apiMobileAuth(true);
-    apiMobileRequireAppOrWeb($auth, 'product_category', !empty($input['id']) ? 'update' : 'add', 'masters', 'edit');
-    $id = apiMobileMasterSaveByKey('product_categories', $input);
-    apiJson(true, 'Product category saved successfully.', ['id' => $id]);
+    $id = (int) ($input['edit_id'] ?? ($input['id'] ?? 0));
+    apiMobileRequireAppOrWeb($auth, 'product_category', $id > 0 ? 'update' : 'add', 'masters', 'edit');
+    require_once __DIR__ . '/master_helper.php';
+    ensureMasterTables();
+    $conn = getDBConnection();
+
+    if ($id > 0) {
+        $res = $conn->query('SELECT id FROM master_product_categories WHERE id = ' . $id . " AND status = 'active' LIMIT 1");
+        if (!$res || !$res->fetch_assoc()) {
+            apiJson(false, 'Product category not found.', null, 404);
+        }
+    }
+
+    $name = trim((string) ($input['name'] ?? ''));
+    if ($name === '') {
+        apiJson(false, 'name is required.', null, 422);
+    }
+    require_once __DIR__ . '/masters_config.php';
+    if (masterNameExists(getMasterConfig('product_categories'), $name, $id)) {
+        apiJson(false, 'Product category name already exists.', null, 422);
+    }
+
+    $isEdit = $id > 0;
+    $id = apiMobileMasterSaveByKey('product_categories', ['id' => $id, 'name' => $name]);
+
+    $sets = [];
+    if (array_key_exists('platform', $input)) {
+        $sets[] = "platform = '" . $conn->real_escape_string(normalizeApiPlatform($input['platform'])) . "'";
+    }
+    if (array_key_exists('status', $input)) {
+        $sets[] = "status = '" . $conn->real_escape_string(dbNormalizeRecordStatus($input['status'])) . "'";
+    }
+    if ($sets) {
+        $conn->query('UPDATE master_product_categories SET ' . implode(', ', $sets) . ' WHERE id = ' . $id);
+    }
+
+    $res = $conn->query('SELECT * FROM master_product_categories WHERE id = ' . $id . ' LIMIT 1');
+    $row = $res ? $res->fetch_assoc() : null;
+    apiJson(
+        true,
+        $isEdit ? 'Update Product Category successfully.' : 'Add Product Category successfully.',
+        apiMobileProductCategoryRowPayload($row ?: ['id' => $id])
+    );
 }
 
 function apiMobileProductCategoryDelete(array $input)
@@ -3267,9 +3819,59 @@ function apiMobileProductCategoryDelete(array $input)
 function apiMobileProductSubCategoryAddEdit(array $input)
 {
     $auth = apiMobileAuth(true);
-    apiMobileRequireAppOrWeb($auth, 'product_subcategory', !empty($input['id']) ? 'update' : 'add', 'masters', 'edit');
-    $id = apiMobileMasterSaveByKey('product_subcategories', $input);
-    apiJson(true, 'Product subcategory saved successfully.', ['id' => $id]);
+    $id = (int) ($input['edit_id'] ?? ($input['id'] ?? 0));
+    apiMobileRequireAppOrWeb($auth, 'product_subcategory', $id > 0 ? 'update' : 'add', 'masters', 'edit');
+    require_once __DIR__ . '/master_helper.php';
+    ensureMasterTables();
+    $conn = getDBConnection();
+
+    if ($id > 0) {
+        $res = $conn->query('SELECT id FROM master_product_subcategories WHERE id = ' . $id . " AND status = 'active' LIMIT 1");
+        if (!$res || !$res->fetch_assoc()) {
+            apiJson(false, 'Product sub category not found.', null, 404);
+        }
+    }
+
+    $categoryId = (int) ($input['product_category_id'] ?? 0);
+    if ($categoryId <= 0) {
+        apiJson(false, 'product_category_id is required.', null, 422);
+    }
+    $res = $conn->query('SELECT id FROM master_product_categories WHERE id = ' . $categoryId . " AND status = 'active' LIMIT 1");
+    if (!$res || !$res->fetch_assoc()) {
+        apiJson(false, 'Product category not found.', null, 404);
+    }
+
+    $name = trim((string) ($input['name'] ?? ''));
+    if ($name === '') {
+        apiJson(false, 'name is required.', null, 422);
+    }
+    require_once __DIR__ . '/masters_config.php';
+    $data = ['product_category_id' => $categoryId, 'name' => $name];
+    if (masterNameExists(getMasterConfig('product_subcategories'), $name, $id, $data)) {
+        apiJson(false, 'Product sub category name already exists in this category.', null, 422);
+    }
+
+    $isEdit = $id > 0;
+    $id = apiMobileMasterSaveByKey('product_subcategories', ['id' => $id] + $data);
+
+    $sets = [];
+    if (array_key_exists('platform', $input)) {
+        $sets[] = "platform = '" . $conn->real_escape_string(normalizeApiPlatform($input['platform'])) . "'";
+    }
+    if (array_key_exists('status', $input)) {
+        $sets[] = "status = '" . $conn->real_escape_string(dbNormalizeRecordStatus($input['status'])) . "'";
+    }
+    if ($sets) {
+        $conn->query('UPDATE master_product_subcategories SET ' . implode(', ', $sets) . ' WHERE id = ' . $id);
+    }
+
+    $res = $conn->query('SELECT * FROM master_product_subcategories WHERE id = ' . $id . ' LIMIT 1');
+    $row = $res ? $res->fetch_assoc() : null;
+    apiJson(
+        true,
+        $isEdit ? 'Update Product Sub Category successfully.' : 'Add Product Sub Category successfully.',
+        apiMobileProductCategoryRowPayload($row ?: ['id' => $id, 'product_category_id' => $categoryId])
+    );
 }
 
 function apiMobileProductSubCategoryDelete(array $input)
@@ -3429,40 +4031,281 @@ function apiMobileUnitDelete(array $input)
     apiJson(true, 'Unit deleted successfully.');
 }
 
+/**
+ * Store product image from $_FILES['attachment'] (same folder/format as web master form).
+ *
+ * @return string relative path, '' when no file was sent
+ */
+function apiMobileStoreProductAttachment()
+{
+    $file = $_FILES['attachment'] ?? null;
+    if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return '';
+    }
+    if ((int) ($file['error'] ?? 0) !== UPLOAD_ERR_OK) {
+        apiJson(false, 'Attachment upload failed.', null, 422);
+    }
+    $ext = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+    if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+        apiJson(false, 'Only image files allowed. Use: JPG, JPEG, PNG, WEBP', null, 422);
+    }
+    $dirRel = function_exists('crmModuleUploadRel') ? crmModuleUploadRel('products') : 'uploads/products';
+    $dirAbs = function_exists('crmModuleUploadDir')
+        ? rtrim(crmModuleUploadDir('products'), '/\\')
+        : (dirname(__DIR__) . '/' . $dirRel);
+    if (!is_dir($dirAbs)) {
+        @mkdir($dirAbs, 0775, true);
+    }
+    $baseName = 'products_' . date('YmdHis') . '_' . bin2hex(random_bytes(4));
+    $savedExt = crmSaveUploadedFileAsWebp((string) $file['tmp_name'], $dirAbs . '/' . $baseName, $ext);
+    if ($savedExt === false) {
+        apiJson(false, 'Could not save attachment.', null, 500);
+    }
+    return rtrim($dirRel, '/') . '/' . $baseName . $savedExt;
+}
+
+function apiMobileProductRowPayload(array $row)
+{
+    $attachment = trim(str_replace('\\', '/', (string) ($row['attachment'] ?? '')));
+    $deletedBy = (int) ($row['deleted_by'] ?? 0);
+    $deletedAt = trim((string) ($row['deleted_at'] ?? ''));
+    return [
+        'id'                      => (int) ($row['id'] ?? 0),
+        'product_category_id'     => (string) (int) ($row['product_category_id'] ?? 0),
+        'product_sub_category_id' => (string) (int) ($row['product_subcategory_id'] ?? 0),
+        'product_name'            => (string) ($row['name'] ?? ''),
+        'product_tax_id'          => (string) (int) ($row['product_tax_id'] ?? 0),
+        'unit_id'                 => (string) (int) ($row['order_unit_id'] ?? 0),
+        'display_unit_id'         => (string) (int) ($row['display_unit_id'] ?? 0),
+        'hsn_code'                => (string) ($row['hsn'] ?? ''),
+        'attachment'              => $attachment === '' ? '' : '/' . ltrim($attachment, '/'),
+        'platform'                => (string) ($row['platform'] ?? ''),
+        'status'                  => apiRecordStatusLabel($row['status'] ?? 'active'),
+        'created_by'              => (string) (int) ($row['created_by'] ?? 0),
+        'updated_by'              => (int) ($row['updated_by'] ?? 0),
+        'deleted_by'              => $deletedBy > 0 ? $deletedBy : null,
+        'created_at'              => apiMobileIsoDateTime($row['created_at'] ?? ''),
+        'updated_at'              => apiMobileIsoDateTime($row['updated_at'] ?? ''),
+        'deleted_at'              => ($deletedAt === '' || strpos($deletedAt, '0000-00-00') === 0)
+            ? null
+            : apiMobileIsoDateTime($deletedAt),
+        'attachment_url'          => $attachment === '' ? '' : app_full_url($attachment),
+    ];
+}
+
 function apiMobileProductAddEdit(array $input)
 {
     $auth = apiMobileAuth(true);
-    apiMobileRequireAppOrWeb($auth, 'product', !empty($input['id']) ? 'update' : 'add', 'masters', 'edit');
+    $id = (int) ($input['edit_id'] ?? ($input['id'] ?? 0));
+    apiMobileRequireAppOrWeb($auth, 'product', $id > 0 ? 'update' : 'add', 'masters', 'edit');
     require_once __DIR__ . '/masters_config.php';
     require_once __DIR__ . '/master_helper.php';
-    $id = apiMobileMasterSaveByKey('products', $input);
-    if (!empty($input['variants']) && is_array($input['variants'])) {
-        $post = [
-            'variant_id' => [],
-            'variant_master_id' => [],
-            'variant_name' => [],
-            'variant_code' => [],
-            'variant_price' => [],
-            'variant_min_stock' => [],
-            'variant_max_stock' => [],
-        ];
-        foreach ($input['variants'] as $v) {
-            if (!is_array($v)) {
-                continue;
-            }
-            $post['variant_id'][] = (int) ($v['id'] ?? 0);
-            $post['variant_master_id'][] = (int) ($v['variant_master_id'] ?? 0);
-            $post['variant_name'][] = (string) ($v['name'] ?? '');
-            $post['variant_code'][] = (string) ($v['code'] ?? '');
-            $post['variant_price'][] = (float) ($v['price'] ?? 0);
-            $post['variant_min_stock'][] = (float) ($v['min_stock_qty'] ?? 0);
-            $post['variant_max_stock'][] = (float) ($v['max_stock_qty'] ?? 0);
-        }
-        if ($post['variant_name'] !== []) {
-            saveProductVariantsGrid(getDBConnection(), $id, $post);
+    ensureMasterTables();
+    $conn = getDBConnection();
+    $cfg = getMasterConfig('products');
+
+    $existing = null;
+    if ($id > 0) {
+        $res = $conn->query('SELECT * FROM master_products WHERE id = ' . $id . " AND status = 'active' LIMIT 1");
+        $existing = $res ? $res->fetch_assoc() : null;
+        if (!$existing) {
+            apiJson(false, 'Product not found.', null, 404);
         }
     }
-    apiJson(true, 'Product saved successfully.', ['id' => $id]);
+
+    $orderUnitId = (int) ($input['unit_id'] ?? ($input['order_unit_id'] ?? 0));
+    $data = [
+        'product_category_id'    => (int) ($input['product_category_id'] ?? 0),
+        'product_subcategory_id' => (int) ($input['product_sub_category_id'] ?? ($input['product_subcategory_id'] ?? 0)),
+        'name'                   => trim((string) ($input['product_name'] ?? ($input['name'] ?? ''))),
+        'product_tax_id'         => (int) ($input['product_tax_id'] ?? 0),
+        'order_unit_id'          => $orderUnitId,
+        'display_unit_id'        => (int) ($input['display_unit_id'] ?? $orderUnitId),
+        'hsn'                    => trim((string) ($input['hsn_code'] ?? ($input['hsn'] ?? ''))),
+    ];
+    $error = validateMasterData($cfg, $data, $id);
+    if ($error !== '') {
+        apiJson(false, $error, null, 422);
+    }
+    $subRes = $conn->query(
+        'SELECT id FROM master_product_subcategories WHERE id = ' . $data['product_subcategory_id']
+        . ' AND product_category_id = ' . $data['product_category_id'] . " AND status = 'active' LIMIT 1"
+    );
+    if (!$subRes || !$subRes->fetch_assoc()) {
+        apiJson(false, 'Product sub category does not belong to this category.', null, 422);
+    }
+
+    $variantPost = apiMobileProductVariantsFromInput($conn, $input, $id);
+    if ($variantPost === null && $id <= 0) {
+        apiJson(false, 'At least one variant is required.', null, 422);
+    }
+
+    // SO/quotation still read the legacy `unit` text column
+    $uRes = $conn->query('SELECT name FROM master_units WHERE id = ' . $orderUnitId . ' LIMIT 1');
+    if ($uRes && ($uRow = $uRes->fetch_assoc())) {
+        $data['unit'] = trim((string) ($uRow['name'] ?? ''));
+    }
+
+    $attachment = apiMobileStoreProductAttachment();
+    if ($attachment !== '') {
+        $data['attachment'] = $attachment;
+    }
+
+    $isEdit = $id > 0;
+    $result = saveMasterRow($cfg, $data, $id);
+    if (empty($result['ok'])) {
+        if ($attachment !== '') {
+            @unlink(dirname(__DIR__) . '/' . $attachment);
+        }
+        apiJson(false, (string) ($result['error'] ?? 'Save failed.'), null, 400);
+    }
+    $id = (int) ($result['id'] ?? $id);
+
+    $oldAttachment = ltrim(trim((string) ($existing['attachment'] ?? '')), '/');
+    if ($attachment !== '' && $oldAttachment !== '' && $oldAttachment !== $attachment) {
+        $oldAbs = dirname(__DIR__) . '/' . $oldAttachment;
+        if (is_file($oldAbs)) {
+            @unlink($oldAbs);
+        }
+    }
+
+    $cols = dbTableColumns($conn, 'master_products');
+    $sets = [];
+    if (array_key_exists('platform', $input) && in_array('platform', $cols, true)) {
+        $sets[] = "platform = '" . $conn->real_escape_string(normalizeApiPlatform($input['platform'])) . "'";
+    }
+    if (array_key_exists('status', $input)) {
+        $sets[] = "status = '" . $conn->real_escape_string(dbNormalizeRecordStatus($input['status'])) . "'";
+    }
+    if ($sets) {
+        $conn->query('UPDATE master_products SET ' . implode(', ', $sets) . ' WHERE id = ' . $id);
+    }
+
+    if ($variantPost !== null) {
+        saveProductVariantsGrid($conn, $id, $variantPost);
+    }
+
+    $res = $conn->query('SELECT * FROM master_products WHERE id = ' . $id . ' LIMIT 1');
+    $row = $res ? $res->fetch_assoc() : null;
+    $payload = apiMobileProductRowPayload($row ?: ['id' => $id]);
+    if (array_key_exists('platform', $input) && !in_array('platform', $cols, true)) {
+        $payload['platform'] = normalizeApiPlatform($input['platform']);
+    }
+    $payload['variants'] = apiMobileProductVariantRows($conn, $id);
+    apiJson(true, $isEdit ? 'Update product successfully.' : 'Add product successfully.', $payload);
+}
+
+/**
+ * Parse + validate `variants` from the request into the web grid format used by saveProductVariantsGrid().
+ * Accepts a JSON array, a JSON string (multipart), or form arrays variants[0][name].
+ * Returns null when `variants` was not sent (edit keeps existing variants).
+ */
+function apiMobileProductVariantsFromInput(mysqli $conn, array $input, $productId)
+{
+    if (!array_key_exists('variants', $input)) {
+        return null;
+    }
+    $variants = $input['variants'];
+    if (is_string($variants)) {
+        $variants = json_decode($variants, true);
+        if (!is_array($variants)) {
+            apiJson(false, 'variants must be a valid JSON array.', null, 422);
+        }
+    }
+    if (!is_array($variants)) {
+        apiJson(false, 'variants must be an array.', null, 422);
+    }
+
+    $masterNames = [];
+    $mRes = $conn->query("SELECT id, name FROM master_product_variant_masters WHERE status = 'active'");
+    if ($mRes) {
+        while ($m = $mRes->fetch_assoc()) {
+            $masterNames[(int) $m['id']] = trim((string) $m['name']);
+        }
+    }
+    $ownIds = [];
+    if ((int) $productId > 0) {
+        $oRes = $conn->query('SELECT id FROM master_product_variants WHERE product_id = ' . (int) $productId);
+        if ($oRes) {
+            while ($o = $oRes->fetch_assoc()) {
+                $ownIds[(int) $o['id']] = true;
+            }
+        }
+    }
+
+    $post = [
+        'variant_id' => [], 'variant_master_id' => [], 'variant_name' => [], 'variant_code' => [],
+        'variant_price' => [], 'variant_description' => [], 'variant_weight' => [],
+        'variant_min_stock' => [], 'variant_max_stock' => [], 'variant_including_gst' => [],
+    ];
+    foreach (array_values($variants) as $i => $v) {
+        if (!is_array($v)) {
+            apiJson(false, 'variants[' . $i . '] must be an object.', null, 422);
+        }
+        $rowId = (int) ($v['id'] ?? ($v['product_variant_id'] ?? 0));
+        if ($rowId > 0 && !isset($ownIds[$rowId])) {
+            apiJson(false, 'variants[' . $i . '].id does not belong to this product.', null, 422);
+        }
+        $masterId = (int) ($v['variant_master_id'] ?? ($v['variant_id'] ?? 0));
+        if ($masterId > 0 && !isset($masterNames[$masterId])) {
+            apiJson(false, 'variants[' . $i . '].variant_master_id not found.', null, 422);
+        }
+        $name = trim((string) ($v['name'] ?? ($v['variant_name'] ?? '')));
+        if ($name === '' && $masterId > 0) {
+            $name = $masterNames[$masterId];
+        }
+        if ($name === '') {
+            apiJson(false, 'variants[' . $i . '] needs variant_master_id or name.', null, 422);
+        }
+        $price = $v['price'] ?? 0;
+        if (!is_numeric($price) || (float) $price < 0) {
+            apiJson(false, 'variants[' . $i . '].price must be a number >= 0.', null, 422);
+        }
+        $post['variant_id'][] = $rowId;
+        $post['variant_master_id'][] = $masterId;
+        $post['variant_name'][] = $name;
+        $post['variant_code'][] = trim((string) ($v['code'] ?? ''));
+        $post['variant_price'][] = (float) $price;
+        $post['variant_description'][] = trim((string) ($v['description'] ?? ''));
+        $post['variant_weight'][] = (float) ($v['weight'] ?? 0);
+        $post['variant_min_stock'][] = (float) ($v['min_stock_qty'] ?? 0);
+        $post['variant_max_stock'][] = (float) ($v['max_stock_qty'] ?? 0);
+        $post['variant_including_gst'][] = apiMobileIsYes($v['including_gst'] ?? 0) ? 1 : 0;
+    }
+    if ($post['variant_name'] === []) {
+        apiJson(false, 'At least one variant is required.', null, 422);
+    }
+    $dupError = validateProductVariantsGrid($post);
+    if ($dupError !== '') {
+        apiJson(false, $dupError, null, 422);
+    }
+    return $post;
+}
+
+function apiMobileProductVariantRows(mysqli $conn, $productId)
+{
+    $rows = [];
+    $res = $conn->query(
+        'SELECT * FROM master_product_variants WHERE product_id = ' . (int) $productId
+        . " AND status = 'active' ORDER BY sort_order ASC, id ASC"
+    );
+    if ($res) {
+        while ($v = $res->fetch_assoc()) {
+            $rows[] = [
+                'id'                => (int) $v['id'],
+                'variant_master_id' => (int) ($v['variant_id'] ?? 0),
+                'name'              => (string) ($v['name'] ?? ''),
+                'code'              => (string) ($v['code'] ?? ''),
+                'price'             => (float) ($v['price'] ?? 0),
+                'description'       => (string) ($v['description'] ?? ''),
+                'weight'            => (float) ($v['weight'] ?? 0),
+                'min_stock_qty'     => (float) ($v['min_stock_qty'] ?? 0),
+                'max_stock_qty'     => (float) ($v['max_stock_qty'] ?? 0),
+                'including_gst'     => (int) ($v['including_gst'] ?? 0),
+            ];
+        }
+    }
+    return $rows;
 }
 
 function apiMobileGetProductAndVariant(array $input)
@@ -4422,6 +5265,8 @@ function apiMobileQuotationAddEdit(array $input)
         }
     }
 
+    $tracking = $id <= 0 ? apiMobileRequireTrackingLocation($input) : null;
+
     $data = [
         'quotation_date'                 => (string) ($input['quotation_date'] ?? ''),
         'customer_id'                    => (int) ($input['customer_id'] ?? 0),
@@ -4496,6 +5341,10 @@ function apiMobileQuotationAddEdit(array $input)
         . ', tracking_address = ' . $esc($input['tracking_address'] ?? '')
         . ' WHERE id = ' . $savedId
     );
+    if ($tracking) {
+        apiMobileLogUserTracking((int) ($auth['id'] ?? 0), 30, $tracking[0], $tracking[1], $tracking[2],
+            $input['current_datetime'] ?? '');
+    }
 
     $saved = getQuotationRow($savedId);
     apiJson(true, $id > 0 ? 'Quotation updated successfully.' : 'Quotation created successfully.', [
@@ -5121,6 +5970,18 @@ function apiMobileSalesOrderAddEdit(array $input)
         }
     }
 
+    $trackLat = trim((string) ($input['tracking_latitude'] ?? ($input['latitude'] ?? '')));
+    $trackLng = trim((string) ($input['tracking_longitude'] ?? ($input['longitude'] ?? '')));
+    if ($id <= 0) {
+        if ($trackLat === '' || $trackLng === '') {
+            apiJson(false, 'tracking_latitude and tracking_longitude are required.', null, 422);
+        }
+        if (!is_numeric($trackLat) || !is_numeric($trackLng)
+            || abs((float) $trackLat) > 90 || abs((float) $trackLng) > 180) {
+            apiJson(false, 'tracking_latitude and tracking_longitude must be valid coordinates.', null, 422);
+        }
+    }
+
     $conn = getDBConnection();
     $masterName = static function ($table, $masterId) use ($conn) {
         $masterId = (int) $masterId;
@@ -5191,6 +6052,16 @@ function apiMobileSalesOrderAddEdit(array $input)
     $result = saveSalesOrder($data, $id, (int) ($auth['id'] ?? 0));
     if (empty($result['ok'])) {
         apiJson(false, (string) ($result['error'] ?? 'Save failed.'), null, 400);
+    }
+    if ($id <= 0) {
+        apiMobileLogUserTracking(
+            (int) ($auth['id'] ?? 0),
+            27,
+            $trackLat,
+            $trackLng,
+            $input['tracking_address'] ?? '',
+            $input['current_datetime'] ?? ''
+        );
     }
     apiJson(true, $id > 0 ? 'Sales order updated successfully.' : 'Sales order added successfully.', [
         'id' => (int) ($result['id'] ?? 0),

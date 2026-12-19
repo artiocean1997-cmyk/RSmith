@@ -481,6 +481,9 @@ REQUEST PARAMETERS
   city_id               integer   No
   area_id               integer   No
   address               string    No
+  tracking_latitude     string    Yes        User current latitude (user_tracking: 15 add / 16 edit)
+  tracking_longitude    string    Yes        User current longitude
+  tracking_address      string    No         User current location address
   requirement_details   string    No
   attachment            file|str  No         File upload via multipart/form-data (key: attachment),
                                              or data-URI ("data:image/png;base64,...") in JSON.

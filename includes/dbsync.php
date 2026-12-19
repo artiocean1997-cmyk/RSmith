@@ -18,7 +18,17 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 113; // sales_orders.terms_condition_id
+    return 118; // visits: visit_duration
+}
+
+function dbUserTrackingTypeComment()
+{
+    return '1 = Login, 2 = LogOut, 3 = Attendance In, 4 = Attendance Out, 5 = Attendance Auto Out, '
+        . '6 = Expense Add, 7 = Complain Add, 8 = Leave Add, '
+        . '12 = Visit Start, 13 = Visit End, 14 = Visit Delete, 15 = Inquiry Add, 16 = Inquiry Edit, 17 = Inquiry Delete, '
+        . '18 = Customer Add, 19 = Customer Edit, 20 = Customer Delete, 21 = Follow up Add, 22 = Follow up Edit, '
+        . '23 = Follow up Delete, 24 = Tracking Sync, 25 = Visit In Process, 26 = Live Tracking, 27 = Order Add, '
+        . '28 = Order Edit, 29 = Order Delete, 30 = Quotation Add, 31 = Quotation Edit, 32 = Quotation Delete';
 }
 
 /**
@@ -2090,6 +2100,27 @@ function getDbSchemaSql()
                 INDEX idx_att_punches_open (user_id, attendance_date, check_out)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
+        'user_tracking' =>
+            "CREATE TABLE IF NOT EXISTS user_tracking (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL DEFAULT 0,
+                type TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '" . dbUserTrackingTypeComment() . "',
+                latitude VARCHAR(40) DEFAULT NULL,
+                longitude VARCHAR(40) DEFAULT NULL,
+                address VARCHAR(500) DEFAULT NULL,
+                current_datetime DATETIME NULL DEFAULT NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'active' COMMENT 'active, inactive',
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NULL DEFAULT NULL,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_by INT NULL DEFAULT NULL,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                INDEX idx_user_tracking_user_datetime (user_id, current_datetime),
+                INDEX idx_user_tracking_type (type),
+                INDEX idx_user_tracking_status (status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
         'expenses' =>
             "CREATE TABLE IF NOT EXISTS expenses (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -2386,7 +2417,13 @@ function dbIsSchemaCurrent(mysqli $conn)
         return false;
     }
     $visitCols = dbTableColumns($conn, 'visits');
-    if (!in_array('started_at', $visitCols, true) || !in_array('visit_status', $visitCols, true)) {
+    if (
+        !in_array('started_at', $visitCols, true)
+        || !in_array('visit_status', $visitCols, true)
+        || !in_array('extra_detail', $visitCols, true)
+        || !in_array('stop_image', $visitCols, true)
+        || !in_array('visit_duration', $visitCols, true)
+    ) {
         return false;
     }
     $fuCols = dbTableColumns($conn, 'inquiry_follow_ups');
@@ -2896,6 +2933,16 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'visits', 'end_latitude', 'VARCHAR(40) DEFAULT NULL AFTER start_address', $log);
     dbAddColumnIfMissing($conn, 'visits', 'end_longitude', 'VARCHAR(40) DEFAULT NULL AFTER end_latitude', $log);
     dbAddColumnIfMissing($conn, 'visits', 'end_address', 'VARCHAR(255) DEFAULT NULL AFTER end_longitude', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'platform', "VARCHAR(20) NOT NULL DEFAULT 'web' AFTER visited_by", $log);
+    dbAddColumnIfMissing($conn, 'visits', 'model', 'VARCHAR(40) DEFAULT NULL AFTER platform', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'model_id', 'INT NOT NULL DEFAULT 0 AFTER model', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'meet_person_name', 'VARCHAR(150) DEFAULT NULL AFTER model_id', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'start_remark', 'TEXT DEFAULT NULL AFTER start_address', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'start_image', 'VARCHAR(255) DEFAULT NULL AFTER start_remark', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'end_remark', 'TEXT DEFAULT NULL AFTER end_address', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'stop_image', 'VARCHAR(255) DEFAULT NULL AFTER end_remark', $log);
+    dbAddColumnIfMissing($conn, 'visits', 'visit_duration', "VARCHAR(20) DEFAULT NULL COMMENT 'HH:MM:SS (ended_at - started_at)' AFTER ended_at", $log);
+    dbAddColumnIfMissing($conn, 'visits', 'extra_detail', 'TEXT DEFAULT NULL AFTER stop_image', $log);
 
     // Users — last known mobile location
     dbAddColumnIfMissing($conn, 'users', 'last_latitude', 'VARCHAR(40) DEFAULT NULL AFTER address', $log);
@@ -3310,6 +3357,12 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'quotation', 'terms_conditions', 'TEXT DEFAULT NULL AFTER transporter_detail', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'terms_condition_id', 'INT NOT NULL DEFAULT 0 AFTER transporter_detail', $log);
     dbAddColumnIfMissing($conn, 'sales_orders', 'terms_condition_id', 'INT NOT NULL DEFAULT 0 AFTER transporter_detail', $log);
+    if (dbTableExists($conn, 'user_tracking')) {
+        $conn->query(
+            "ALTER TABLE `user_tracking` MODIFY COLUMN `type` TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '"
+            . $conn->real_escape_string(dbUserTrackingTypeComment()) . "'"
+        );
+    }
     dbAddColumnIfMissing($conn, 'quotation', 'transport_by_id', 'INT NOT NULL DEFAULT 0 AFTER shipping_address', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'transport_details_id', 'INT NOT NULL DEFAULT 0 AFTER transport_by_id', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'regards', 'TEXT DEFAULT NULL AFTER remarks', $log);
