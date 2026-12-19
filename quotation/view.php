@@ -143,6 +143,9 @@ require_once __DIR__ . '/../includes/header.php';
         $remarksHtml = function_exists('sanitizeQuotationHtml')
             ? sanitizeQuotationHtml($row['remarks'] ?? '')
             : trim((string) ($row['remarks'] ?? ''));
+        $regardsHtml = function_exists('sanitizeQuotationHtml')
+            ? sanitizeQuotationHtml($row['regards'] ?? '')
+            : trim((string) ($row['regards'] ?? ''));
         ?>
         <div class="crm-view-grid">
             <div class="crm-view-item">
@@ -231,8 +234,14 @@ require_once __DIR__ . '/../includes/header.php';
             <?php endif; ?>
             <?php if ($remarksHtml !== ''): ?>
             <div class="crm-view-item crm-view-item-wide">
-                <span class="crm-view-label">Remarks</span>
+                <span class="crm-view-label">Notes</span>
                 <div class="crm-view-value ck-content quo-html-content"><?php echo $remarksHtml; ?></div>
+            </div>
+            <?php endif; ?>
+            <?php if ($regardsHtml !== ''): ?>
+            <div class="crm-view-item crm-view-item-wide">
+                <span class="crm-view-label">Regards</span>
+                <div class="crm-view-value ck-content quo-html-content"><?php echo $regardsHtml; ?></div>
             </div>
             <?php endif; ?>
         </div>

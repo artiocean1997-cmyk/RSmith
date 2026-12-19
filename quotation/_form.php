@@ -69,25 +69,23 @@ foreach (getActiveMasterRows('terms_conditions', 'sort_order ASC, name ASC') as 
 }
 $selectedTermsId = (int) ($row['terms_condition_id'] ?? 0);
 $selectedTermsContent = (string) ($row['terms_conditions'] ?? '');
-if ($selectedTermsId > 0) {
-    $selectedTermsContent = '';
+if ($selectedTermsId > 0 && !in_array($selectedTermsId, array_column($termsTemplates, 'id'), true)) {
+    $tcRes = getDBConnection()->query(
+        'SELECT id, name, content FROM master_terms_conditions WHERE id = ' . $selectedTermsId . ' LIMIT 1'
+    );
+    if ($tcRes && ($tcRow = $tcRes->fetch_assoc())) {
+        $termsTemplates[] = [
+            'id' => (int) $tcRow['id'],
+            'name' => (string) ($tcRow['name'] ?? ''),
+            'content' => (string) ($tcRow['content'] ?? ''),
+        ];
+    }
+}
+if ($selectedTermsId > 0 && trim($selectedTermsContent) === '') {
     foreach ($termsTemplates as $tpl) {
         if ($tpl['id'] === $selectedTermsId) {
             $selectedTermsContent = $tpl['content'];
             break;
-        }
-    }
-    if ($selectedTermsContent === '') {
-        $tcRes = getDBConnection()->query(
-            'SELECT id, name, content FROM master_terms_conditions WHERE id = ' . $selectedTermsId . ' LIMIT 1'
-        );
-        if ($tcRes && ($tcRow = $tcRes->fetch_assoc())) {
-            $selectedTermsContent = (string) ($tcRow['content'] ?? '');
-            $termsTemplates[] = [
-                'id' => (int) $tcRow['id'],
-                'name' => (string) ($tcRow['name'] ?? ''),
-                'content' => $selectedTermsContent,
-            ];
         }
     }
 }
@@ -647,7 +645,7 @@ if ($selectedTransportDetailsId > 0 && !in_array($selectedTransportDetailsId, ar
     </div>
 
     <div class="crm-form-section">
-        <h3 class="crm-form-section-title"><i class="fa-solid fa-note-sticky"></i> Remarks &amp; Terms</h3>
+        <h3 class="crm-form-section-title"><i class="fa-solid fa-note-sticky"></i> Notes &amp; Terms</h3>
         <div class="crm-row">
             <div class="col-md-12">
                 <div class="form-group">
@@ -661,44 +659,40 @@ if ($selectedTransportDetailsId > 0 && !in_array($selectedTransportDetailsId, ar
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <small class="form-help">Select a template from Terms &amp; Conditions master. Content is managed in the master only.</small>
-                    <textarea id="terms_conditions" class="form-control js-ckeditor" rows="8" data-readonly="1"
-                        placeholder="Select terms from master to preview"><?php
+                    <small class="form-help">Select a template to fill the editor below, then edit if needed.</small>
+                    <textarea id="terms_conditions" name="terms_conditions" class="form-control js-ckeditor" rows="8"
+                        placeholder="Payment, delivery, warranty terms &amp; conditions"><?php
                                                                                             echo str_ireplace('</textarea>', '&lt;/textarea&gt;', $selectedTermsContent);
                                                                                             ?></textarea>
                 </div>
             </div>
             <div class="col-md-12">
                 <div class="form-group">
-                    <label for="remarks">Remarks</label>
+                    <label for="remarks">Notes</label>
+                    <textarea id="remarks" name="remarks" class="form-control js-ckeditor" rows="6"
+                        placeholder="Optional notes"><?php
+                                                        echo str_ireplace('</textarea>', '&lt;/textarea&gt;', (string) ($row['remarks'] ?? ''));
+                                                        ?></textarea>
+                </div>
+            </div>
+            <div class="col-md-12">
+                <div class="form-group">
+                    <label for="regards">Regards</label>
                     <?php
-                    $remarksVal = (string) ($row['remarks'] ?? '');
-                    if (!$isEdit && $remarksVal === '') {
-                        $uName = htmlspecialchars(getUserName());
-                        $uPhone = '';
-                        $uid = (int) ($_SESSION['user_id'] ?? 0);
-                        if ($uid > 0) {
-                            $connR = getDBConnection();
-                            $rp = $connR->query('SELECT phone FROM users WHERE id = ' . $uid . ' LIMIT 1');
-                            if ($rp && ($rpu = $rp->fetch_assoc())) {
-                                $uPhone = htmlspecialchars(trim((string) ($rpu['phone'] ?? '')));
-                            }
-                        }
-                        $lines = [];
-                        if ($uName && $uName !== 'User') {
-                            $lines[] = $uName;
-                        }
-                        if ($uPhone) {
-                            $lines[] = $uPhone;
-                        }
+                    $regardsVal = (string) ($row['regards'] ?? '');
+                    if (!$isEdit && $regardsVal === '' && isset($customerOptions[$selectedCustomerId])) {
+                        $lines = array_filter([
+                            htmlspecialchars(trim((string) ($customerOptions[$selectedCustomerId]['name'] ?? ''))),
+                            htmlspecialchars(trim((string) ($customerOptions[$selectedCustomerId]['phone'] ?? ''))),
+                        ]);
                         if ($lines) {
-                            $remarksVal = '<p>' . implode('<br>', $lines) . '</p>';
+                            $regardsVal = '<p>' . implode('<br>', $lines) . '</p>';
                         }
                     }
                     ?>
-                    <textarea id="remarks" name="remarks" class="form-control js-ckeditor" rows="6"
-                        placeholder="Optional remarks"><?php
-                                                        echo str_ireplace('</textarea>', '&lt;/textarea&gt;', $remarksVal);
+                    <textarea id="regards" name="regards" class="form-control js-ckeditor" rows="6"
+                        placeholder="Optional regards"><?php
+                                                        echo str_ireplace('</textarea>', '&lt;/textarea&gt;', $regardsVal);
                                                         ?></textarea>
                 </div>
             </div>

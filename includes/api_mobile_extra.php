@@ -3858,6 +3858,7 @@ function apiMobileQuotationList(array $input)
                 'is_revise'           => false,
                 'is_repeat'           => false,
                 'next_status'         => apiMobileQuotationNextStatus($conn, $stId),
+                'pdf_url'             => getQuotationPdfUrl($row['pdf_url'] ?? ''),
             ];
         }
     }
@@ -4163,23 +4164,121 @@ function apiMobileQuotationDetail(array $input)
         'updated_by_name'                => (string) ($row['updated_by_name'] ?? ''),
         'quotation_items'                => $qItems,
         'next_status'                    => apiMobileQuotationNextStatus($conn, $statusId),
+        'pdf_url'                        => getQuotationPdfUrl($row['pdf_url'] ?? ''),
     ]);
+}
+
+/**
+ * App sends plain text with \n; the web editor expects HTML.
+ */
+function apiMobilePlainToHtml($text)
+{
+    $text = trim((string) $text);
+    if ($text === '' || $text !== strip_tags($text)) {
+        return $text;
+    }
+    return '<p>' . nl2br(htmlspecialchars($text), false) . '</p>';
 }
 
 function apiMobileQuotationAddEdit(array $input)
 {
     $auth = apiMobileAuth(true);
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['edit_id'] ?? ($input['id'] ?? 0));
     apiMobileRequireAppOrWeb($auth, 'quotation', $id > 0 ? 'update' : 'add', 'quotation', $id > 0 ? 'edit' : 'add');
     require_once __DIR__ . '/quotation_helper.php';
-    $result = saveQuotation($input, $id, (int) ($auth['id'] ?? 0));
+
+    if ($id > 0) {
+        $existing = getQuotationRow($id);
+        if (!$existing || !canAccessQuotationRecord($existing) || !dbIsStatusActive($existing['status'] ?? 0)) {
+            apiJson(false, 'Quotation not found.', null, 404);
+        }
+        if (isQuotationExpired($existing)) {
+            apiJson(false, 'Expired quotation cannot be edited.', null, 400);
+        }
+    }
+
+    $data = [
+        'quotation_date'                 => (string) ($input['quotation_date'] ?? ''),
+        'customer_id'                    => (int) ($input['customer_id'] ?? 0),
+        'inquiry_id'                     => (int) ($input['inquiry_id'] ?? 0),
+        'terms_condition_id'             => (int) ($input['term_condition_id'] ?? ($input['terms_condition_id'] ?? 0)),
+        'terms_conditions'               => apiMobilePlainToHtml($input['term_and_condition'] ?? ''),
+        'transport_by_id'                => (int) ($input['transport_by_id'] ?? 0),
+        'transport_details_id'           => (int) ($input['transport_details_id'] ?? 0),
+        'gstin'                          => (string) ($input['gst_no'] ?? ''),
+        'apply_gst'                      => (string) ($input['is_gst_applicable'] ?? '1') === '1' ? '1' : '0',
+        'billing_address'                => (string) ($input['billing_address'] ?? ''),
+        'shipping_address'               => (string) ($input['shipping_address'] ?? ''),
+        'cash_discount_percentage'       => (float) ($input['cash_discount_percentage'] ?? 0),
+        'cash_discount_amount'           => (float) ($input['cash_discount_amount'] ?? 0),
+        'additional_discount_percentage' => (float) ($input['additional_discount_percentage'] ?? 0),
+        'additional_discount_amount'     => (float) ($input['additional_discount_amount'] ?? 0),
+        'freight_charges'                => (float) ($input['packing_forwarding_charge'] ?? 0),
+        'transport_charges'              => (float) ($input['transport_charge'] ?? 0),
+        'is_tcs_applicable'              => (string) ($input['is_tcs_applicable'] ?? '0') === '1' ? '1' : '0',
+        'tcs_amount'                     => (float) ($input['tcs_amount'] ?? 0),
+        'remarks'                        => apiMobilePlainToHtml($input['notes'] ?? ($input['remarks'] ?? '')),
+        'regards'                        => apiMobilePlainToHtml($input['regards'] ?? ''),
+        'product_id'                     => [],
+        'variant_id'                     => [],
+        'description'                    => [],
+        'hsn'                            => [],
+        'unit'                           => [],
+        'qty'                            => [],
+        'price'                          => [],
+        'discount_flat'                  => [],
+        'discount_percentage'            => [],
+        'gst_rate'                       => [],
+    ];
+    if ($id > 0) {
+        $data['quotation_no'] = (string) ($existing['quotation_no'] ?? '');
+    }
+
+    $products = $input['products'] ?? [];
+    if (is_string($products)) {
+        $products = json_decode($products, true);
+    }
+    foreach ((array) $products as $p) {
+        if (!is_array($p) || (int) ($p['product_id'] ?? 0) <= 0) {
+            continue;
+        }
+        $data['product_id'][]          = (int) $p['product_id'];
+        $data['variant_id'][]          = (int) ($p['product_variant_price_id'] ?? ($p['product_variant_id'] ?? 0));
+        $data['description'][]         = (string) ($p['product_description'] ?? '');
+        $data['hsn'][]                 = (string) ($p['hsn_code'] ?? '');
+        $data['unit'][]                = (string) ($p['unit'] ?? '');
+        $data['qty'][]                 = (float) ($p['quantity'] ?? 1);
+        $data['price'][]               = (float) ($p['price'] ?? 0);
+        $data['discount_flat'][]       = (float) ($p['discount_flat'] ?? 0);
+        $data['discount_percentage'][] = (float) ($p['discount_percentage'] ?? 0);
+        $data['gst_rate'][]            = (float) ($p['gst_in_percentage'] ?? 0);
+    }
+
+    $result = saveQuotation($data, $id, (int) ($auth['id'] ?? 0));
     if (empty($result['ok'])) {
         apiJson(false, (string) ($result['error'] ?? 'Save failed.'), null, 400);
     }
-    apiJson(true, $id > 0 ? 'Quotation updated successfully.' : 'Quotation added successfully.', [
-        'id' => (int) ($result['id'] ?? 0),
-        'quotation_no' => (string) ($result['quotation_no'] ?? ''),
-    ]);
+    $savedId = (int) ($result['id'] ?? 0);
+
+    $conn = getDBConnection();
+    $esc = static function ($v) use ($conn) {
+        $v = trim((string) ($v ?? ''));
+        return $v === '' ? 'NULL' : ("'" . $conn->real_escape_string($v) . "'");
+    };
+    $conn->query(
+        'UPDATE quotation SET latitude = ' . $esc($input['tracking_latitude'] ?? '')
+        . ', longitude = ' . $esc($input['tracking_longitude'] ?? '')
+        . ', tracking_address = ' . $esc($input['tracking_address'] ?? '')
+        . ' WHERE id = ' . $savedId
+    );
+
+    $saved = getQuotationRow($savedId);
+    apiJson(true, $id > 0 ? 'Quotation updated successfully.' : 'Quotation created successfully.', [
+        'id'             => $savedId,
+        'quotation_no'   => (string) ($result['quotation_no'] ?? ''),
+        'quotation_date' => (string) ($saved['quotation_date'] ?? ''),
+        'pdf_url'        => getQuotationPdfUrl($saved['pdf_url'] ?? ''),
+    ], 200, ['_int_id_keys' => ['id']]);
 }
 
 function apiMobileQuotationDelete(array $input)
@@ -4202,20 +4301,58 @@ function apiMobileQuotationApprove(array $input)
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'quotation', 'update', 'quotation', 'edit');
     require_once __DIR__ . '/quotation_helper.php';
-    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
+    $id = (int) ($input['id'] ?? 0);
+    $nextStatusId = (int) ($input['next_status_id'] ?? 0);
     if ($id <= 0) {
-        apiJson(false, 'delete_id is required.', null, 422);
+        apiJson(false, 'id is required.', null, 422);
+    }
+    if ($nextStatusId <= 0) {
+        apiJson(false, 'next_status_id is required.', null, 422);
     }
     $row = getQuotationRow($id);
-    if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
+    if (!$row || !canAccessQuotationRecord($row) || !dbIsStatusActive($row['status'] ?? 0)) {
         apiJson(false, 'Quotation not found.', null, 404);
     }
-    // Quotation table has no separate approve workflow column yet — acknowledge + return current row.
-    apiJson(true, 'Quotation approve acknowledged.', [
-        'id' => $id,
-        'quotation_no' => (string) ($row['quotation_no'] ?? ''),
-        'note' => 'Quotation approve status column not present; record remains active.',
-    ]);
+    if (isQuotationExpired($row)) {
+        apiJson(false, 'Expired quotation status cannot be changed.', null, 400);
+    }
+
+    $conn = getDBConnection();
+    $statusData = apiMobileQuotationStatusData($conn);
+    if (!in_array($nextStatusId, $statusData['flow'], true)) {
+        apiJson(false, 'Invalid next_status_id.', null, 422);
+    }
+    if ($nextStatusId === (int) ($row['sales_status_id'] ?? 0)) {
+        apiJson(false, 'Quotation is already in this status.', null, 400);
+    }
+    $statusName = strtolower((string) ($statusData['all'][$nextStatusId]['name'] ?? ''));
+    if (strpos($statusName, 'order generat') !== false) {
+        apiJson(false, 'Create a sales order from this quotation to mark it as Order Generated.', null, 400);
+    }
+
+    $sets = [
+        'sales_status_id = ' . $nextStatusId,
+        'updated_by = ' . (int) ($auth['id'] ?? 0),
+    ];
+    if (strpos($statusName, 'approv') !== false) {
+        $sets[] = 'is_approved = 1';
+    }
+    if (!$conn->query('UPDATE quotation SET ' . implode(', ', $sets) . ' WHERE id = ' . $id)) {
+        apiJson(false, 'Failed to update quotation status.', null, 500);
+    }
+
+    $newStatus = $statusData['all'][$nextStatusId];
+    apiJson(true, 'Quotation status updated successfully.', [
+        'id'              => $id,
+        'quotation_no'    => (string) ($row['quotation_no'] ?? ''),
+        'sales_status_id' => (string) $nextStatusId,
+        'sales_status'    => [
+            'id'           => (string) $nextStatusId,
+            'statusname'   => (string) ($newStatus['name'] ?? ''),
+            'status_color' => (string) (($newStatus['color'] ?? '') !== '' ? $newStatus['color'] : '#c19a9a'),
+        ],
+        'next_status'     => apiMobileQuotationNextStatus($conn, $nextStatusId),
+    ], 200, ['_top_int_id_keys' => ['id']]);
 }
 
 /* ===== Sales Order v2 ===== */

@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 108; // quotation.transport_by_id, quotation.transport_details_id
+    return 110; // quotation.pdf_url
 }
 
 /**
@@ -3282,6 +3282,11 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'quotation', 'terms_condition_id', 'INT NOT NULL DEFAULT 0 AFTER transporter_detail', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'transport_by_id', 'INT NOT NULL DEFAULT 0 AFTER shipping_address', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'transport_details_id', 'INT NOT NULL DEFAULT 0 AFTER transport_by_id', $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'regards', 'TEXT DEFAULT NULL AFTER remarks', $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'latitude', 'VARCHAR(40) DEFAULT NULL AFTER regards', $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'longitude', 'VARCHAR(40) DEFAULT NULL AFTER latitude', $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'tracking_address', 'VARCHAR(255) DEFAULT NULL AFTER longitude', $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'pdf_url', 'VARCHAR(255) DEFAULT NULL AFTER tracking_address', $log);
     if (function_exists('dbDropColumnIfExists')) {
         dbDropColumnIfExists($conn, 'inquiries', 'subject', $log);
     }

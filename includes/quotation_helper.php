@@ -294,7 +294,7 @@ function getQuotationRow($id)
     $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
     if ($row !== null) {
         $tcId = (int) ($row['terms_condition_id'] ?? 0);
-        if ($tcId > 0) {
+        if ($tcId > 0 && trim((string) ($row['terms_conditions'] ?? '')) === '') {
             $row['terms_conditions'] = getQuotationTermsContent($tcId, $conn);
         }
         $tbId = (int) ($row['transport_by_id'] ?? 0);
@@ -328,7 +328,23 @@ function getQuotationMasterName($table, $id, $conn = null)
 }
 
 /**
- * Terms & Conditions master content by id (quotation stores only the id).
+ * Full public URL for the stored quotation PDF (quotation.pdf_url holds the project-relative path).
+ */
+function getQuotationPdfUrl($pdfRelPath)
+{
+    $rel = ltrim(str_replace('\\', '/', trim((string) $pdfRelPath)), '/');
+    if ($rel === '') {
+        return '';
+    }
+    $abs = dirname(__DIR__) . '/' . $rel;
+    if (!is_file($abs)) {
+        return '';
+    }
+    return app_full_url($rel) . '?v=' . (string) (@filemtime($abs) ?: time());
+}
+
+/**
+ * Terms & Conditions master content by id.
  */
 function getQuotationTermsContent($termsId, $conn = null)
 {
@@ -824,7 +840,12 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
             return ['ok' => false, 'error' => 'Selected Terms & Conditions not found.', 'id' => $id];
         }
     }
+    $termsConditions = sanitizeQuotationHtml($data['terms_conditions'] ?? ($data['term_and_condition'] ?? ''));
+    if ($termsConditions === '' && $termsConditionId > 0) {
+        $termsConditions = sanitizeQuotationHtml(getQuotationTermsContent($termsConditionId, $conn));
+    }
     $remarks = sanitizeQuotationHtml($data['remarks'] ?? '');
+    $regards = sanitizeQuotationHtml($data['regards'] ?? '');
 
     if ($customerId <= 0) {
         return ['ok' => false, 'error' => 'Please select a Customer.', 'id' => $id];
@@ -953,8 +974,9 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
                 transport_charges = " . number_format($transportCharges, 2, '.', '') . ",
                 freight_charges = " . number_format($freightCharges, 2, '.', '') . ",
                 terms_condition_id = " . $termsConditionId . ",
-                terms_conditions = " . ($termsConditionId > 0 ? 'NULL' : 'terms_conditions') . ",
+                terms_conditions = '" . $conn->real_escape_string($termsConditions) . "',
                 remarks = '" . $conn->real_escape_string($remarks) . "',
+                regards = '" . $conn->real_escape_string($regards) . "',
                 updated_by = " . $actingUserId . "
              WHERE id = " . $id
         );
@@ -967,7 +989,7 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
              (quotation_no, quotation_date, expiry_date, inquiry_id, customer_id, customer_name, company_name, gstin, apply_gst,
               email, phone, whatsapp, country_id, state_id, city_id, area_id, address,
               billing_address, shipping_address, transport_by_id, transport_details_id,
-              transport_charges, freight_charges, terms_condition_id, remarks,
+              transport_charges, freight_charges, terms_condition_id, terms_conditions, remarks, regards,
               subtotal, grand_total, status, created_by, updated_by)
              VALUES (
                 '" . $conn->real_escape_string($quotationNo) . "',
@@ -994,7 +1016,9 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
                 " . number_format($transportCharges, 2, '.', '') . ",
                 " . number_format($freightCharges, 2, '.', '') . ",
                 " . $termsConditionId . ",
+                '" . $conn->real_escape_string($termsConditions) . "',
                 '" . $conn->real_escape_string($remarks) . "',
+                '" . $conn->real_escape_string($regards) . "',
                 0, 0, 'active',
                 " . $actingUserId . ",
                 " . $actingUserId . "
@@ -1015,16 +1039,21 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
         );
     }
 
-    // If a PDF was already generated, replace it with the updated document
-    if ($isUpdate && $id > 0 && $quotationNo !== '') {
+    if ($id > 0 && $quotationNo !== '') {
         if (!function_exists('crmDocumentPdfRefreshAfterSave')) {
             require_once __DIR__ . '/document_pdf_helper.php';
         }
-        if (is_array($existing) && !empty($existing['quotation_no'])
+        if ($isUpdate && is_array($existing) && !empty($existing['quotation_no'])
             && (string) $existing['quotation_no'] !== $quotationNo) {
             crmDocumentPdfDeleteStored('quotation', (string) $existing['quotation_no']);
         }
-        crmDocumentPdfRefreshAfterSave('quotation', $id, false);
+        $pdfPath = crmDocumentPdfRefreshAfterSave('quotation', $id, true);
+        $pdfRel = $pdfPath !== '' ? crmDocumentPdfRelPath($pdfPath) : '';
+        $conn->query(
+            'UPDATE quotation SET pdf_url = '
+            . ($pdfRel !== '' ? ("'" . $conn->real_escape_string($pdfRel) . "'") : 'NULL')
+            . ' WHERE id = ' . $id
+        );
     }
 
     if (!$isUpdate && $id > 0) {

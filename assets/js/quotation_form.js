@@ -212,11 +212,26 @@
         });
     }
 
+    function fillCustomerRegards() {
+        var $opt = jQuery('#customer_id option:selected');
+        var id = parseInt($opt.val(), 10) || 0;
+        var esc = function (s) { return jQuery('<div>').text(s).html(); };
+        var lines = [];
+        if (id > 0) {
+            var name = jQuery.trim($opt.attr('data-name') || '');
+            var phone = jQuery.trim($opt.attr('data-phone') || '');
+            if (name) lines.push(esc(name));
+            if (phone) lines.push(esc(phone));
+        }
+        setEditorHtml('regards', lines.length ? '<p>' + lines.join('<br>') + '</p>' : '');
+    }
+
     function onCustomerChange() {
         syncGstUiForCountry();
         syncCurrencyUi();
         updateCustomerPreview();
         fillCustomerAddresses(true);
+        fillCustomerRegards();
         loadProductsForCustomer();
         recalcTotal();
     }
@@ -505,7 +520,7 @@
         addProductFromPicker($picker);
     });
 
-    // CKEditor 5 v49 — Remarks + Terms & Conditions
+    // CKEditor 5 v49 — Notes, Regards + Terms & Conditions
     var ckEditors = {};
     function initCkEditors() {
         var CKE = window.CKEDITOR;
@@ -593,10 +608,18 @@
     function applyTemplateFromSelect($sel) {
         var target = $sel.data('target') || 'terms_conditions';
         var tpl = findTemplate(window.QUO_TERMS_TEMPLATES || [], $sel.val());
-        setEditorHtml(target, tpl ? (tpl.content || '') : '');
+        if (!tpl) return;
+        setEditorHtml(target, tpl.content || '');
     }
 
-    // Terms master → read-only CKEditor preview
+    $form.on('submit', function () {
+        Object.keys(ckEditors).forEach(function (fieldId) {
+            var el = document.getElementById(fieldId);
+            if (el) el.value = ckEditors[fieldId].getData();
+        });
+    });
+
+    // Terms master → CKEditor
     $form.on('change', '.js-quo-tpl', function () {
         applyTemplateFromSelect(jQuery(this));
     });

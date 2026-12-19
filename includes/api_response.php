@@ -123,12 +123,23 @@ class ApiResponse
             $keepIntKeys = $extra['_int_id_keys'];
         }
         unset($extra['_int_id_keys']);
+        // Integer only at the top level of data (nested ids stay strings)
+        $topIntKeys = [];
+        if (isset($extra['_top_int_id_keys']) && is_array($extra['_top_int_id_keys'])) {
+            $topIntKeys = $extra['_top_int_id_keys'];
+        }
+        unset($extra['_top_int_id_keys']);
 
         if ($extra !== []) {
             $extra = self::stringifyIdFields($extra, $keepIntKeys);
         }
         if (is_array($data)) {
             $data = self::stringifyIdFields($data, $keepIntKeys);
+            foreach ($topIntKeys as $k) {
+                if (array_key_exists($k, $data)) {
+                    $data[$k] = (int) ($data[$k] ?? 0);
+                }
+            }
         }
 
         foreach ($extra as $k => $v) {

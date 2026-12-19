@@ -38,6 +38,7 @@ $row = [
     'terms_condition_id' => 0,
     'terms_conditions' => '',
     'remarks' => '',
+    'regards' => '',
     'grand_total' => 0,
 ];
 
