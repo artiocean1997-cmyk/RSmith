@@ -325,6 +325,8 @@ function saveExpense(array $data, $id = 0, $userId = 0)
     $kmQty = round((float) ($data['km_qty'] ?? 0), 2);
     $description = trim((string) ($data['description'] ?? ''));
     $attachment = trim((string) ($data['attachment'] ?? ''));
+    $latitude = trim((string) ($data['latitude'] ?? ''));
+    $longitude = trim((string) ($data['longitude'] ?? ''));
 
     if ($categoryId <= 0) {
         return ['ok' => false, 'error' => 'Category is required.'];
@@ -364,6 +366,10 @@ function saveExpense(array $data, $id = 0, $userId = 0)
         if ($attachment === '') {
             $attachment = trim((string) ($existing['attachment'] ?? ''));
         }
+        if ($latitude === '' || $longitude === '') {
+            $latitude = trim((string) ($existing['latitude'] ?? ''));
+            $longitude = trim((string) ($existing['longitude'] ?? ''));
+        }
     } elseif ($no === '' && isExpenseNoAuto()) {
         $no = generateExpenseNo($conn);
     }
@@ -382,8 +388,24 @@ function saveExpense(array $data, $id = 0, $userId = 0)
     }
 
     $escDate = $conn->real_escape_string($date);
+    $dupEntry = $conn->query(
+        'SELECT id FROM expenses
+         WHERE user_id = ' . (int) $employeeId . '
+           AND category_id = ' . (int) $categoryId . '
+           AND subcategory_id = ' . (int) $subcategoryId . "
+           AND expense_date = '" . $escDate . "'
+           AND status = 'active'
+           AND expense_status <> 'Rejected'
+           AND id <> " . (int) $id . '
+         LIMIT 1'
+    );
+    if ($dupEntry && $dupEntry->num_rows > 0) {
+        return ['ok' => false, 'error' => 'Expense already exists for this category, subcategory and date.'];
+    }
     $escDesc = $conn->real_escape_string($description);
     $escAtt = $attachment !== '' ? ("'" . $conn->real_escape_string($attachment) . "'") : 'NULL';
+    $escLat = $latitude !== '' ? ("'" . $conn->real_escape_string($latitude) . "'") : 'NULL';
+    $escLng = $longitude !== '' ? ("'" . $conn->real_escape_string($longitude) . "'") : 'NULL';
 
     if ($id > 0) {
         $ok = $conn->query(
@@ -394,7 +416,9 @@ function saveExpense(array $data, $id = 0, $userId = 0)
                 subcategory_id = ' . (int) $subcategoryId . ',
                 amount = ' . (float) $amount . ',
                 km_qty = ' . (float) $kmQty . ',
-                attachment = ' . $escAtt . ",
+                attachment = ' . $escAtt . ',
+                latitude = ' . $escLat . ',
+                longitude = ' . $escLng . ",
                 description = '" . $escDesc . "',
                 updated_by = " . (int) $userId . '
              WHERE id = ' . (int) $id
@@ -403,9 +427,9 @@ function saveExpense(array $data, $id = 0, $userId = 0)
     }
 
     $ok = $conn->query(
-        "INSERT INTO expenses (expense_no, expense_date, user_id, category_id, subcategory_id, amount, km_qty, attachment, description, expense_status, status, created_by, updated_by)
+        "INSERT INTO expenses (expense_no, expense_date, user_id, category_id, subcategory_id, amount, km_qty, attachment, latitude, longitude, description, expense_status, status, created_by, updated_by)
          VALUES ('" . $escNo . "', '" . $escDate . "', " . (int) $employeeId . ', ' . (int) $categoryId . ', ' . (int) $subcategoryId . ', '
-        . (float) $amount . ', ' . (float) $kmQty . ', ' . $escAtt . ", '" . $escDesc . "', 'Pending', 'active', " . (int) $userId . ', ' . (int) $userId . ')'
+        . (float) $amount . ', ' . (float) $kmQty . ', ' . $escAtt . ', ' . $escLat . ', ' . $escLng . ", '" . $escDesc . "', 'Pending', 'active', " . (int) $userId . ', ' . (int) $userId . ')'
     );
     if (!$ok) {
         return ['ok' => false, 'error' => 'Save failed.'];

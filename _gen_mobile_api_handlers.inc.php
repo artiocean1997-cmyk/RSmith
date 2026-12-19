@@ -760,7 +760,7 @@ function apiMobileExpenseSubCategoryList(array $input)
     apiMobileRequireWebAccess('expenses', 'view');
     require_once __DIR__ . '/expense_helper.php';
     ensureExpenseTables();
-    $categoryId = (int) ($input['category_id'] ?? 0);
+    $categoryId = (int) ($input['expense_category_id'] ?? $input['category_id'] ?? 0);
     $uid = (int) ($auth['id'] ?? 0);
     $rows = getExpenseSubcategoryRows($categoryId > 0 ? $categoryId : null);
     $items = [];

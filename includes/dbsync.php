@@ -2100,6 +2100,8 @@ function getDbSchemaSql()
                 amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
                 km_qty DECIMAL(12,2) NOT NULL DEFAULT 0.00,
                 attachment VARCHAR(255) DEFAULT NULL,
+                latitude VARCHAR(40) DEFAULT NULL,
+                longitude VARCHAR(40) DEFAULT NULL,
                 description TEXT DEFAULT NULL,
                 expense_status VARCHAR(40) NOT NULL DEFAULT 'Pending',
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
@@ -2341,7 +2343,8 @@ function dbIsSchemaCurrent(mysqli $conn)
         return false;
     }
     $expCols = dbTableColumns($conn, 'expenses');
-    if (!in_array('attachment', $expCols, true) || !in_array('km_qty', $expCols, true)) {
+    if (!in_array('attachment', $expCols, true) || !in_array('km_qty', $expCols, true)
+        || !in_array('latitude', $expCols, true) || !in_array('longitude', $expCols, true)) {
         return false;
     }
     $inqCols = dbTableColumns($conn, 'inquiries');
@@ -2798,6 +2801,8 @@ function syncDatabase($conn = null, $withSeed = true)
     // Expenses — attachment + km qty
     dbAddColumnIfMissing($conn, 'expenses', 'km_qty', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER amount', $log);
     dbAddColumnIfMissing($conn, 'expenses', 'attachment', 'VARCHAR(255) DEFAULT NULL AFTER km_qty', $log);
+    dbAddColumnIfMissing($conn, 'expenses', 'latitude', 'VARCHAR(40) DEFAULT NULL AFTER attachment', $log);
+    dbAddColumnIfMissing($conn, 'expenses', 'longitude', 'VARCHAR(40) DEFAULT NULL AFTER latitude', $log);
 
     // Attendance — mobile punch geo + images
     dbAddColumnIfMissing($conn, 'attendance', 'check_in_latitude', 'VARCHAR(40) DEFAULT NULL AFTER remarks', $log);

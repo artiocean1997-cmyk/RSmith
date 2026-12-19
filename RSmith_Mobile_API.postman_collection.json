@@ -247,6 +247,11 @@
                 "key": "Accept",
                 "value": "application/json",
                 "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
               }
             ],
             "url": {
@@ -258,21 +263,15 @@
                 "update-profile"
               ]
             },
-            "description": "POST {{base_url}}api/update-profile (multipart/form-data)\nOptional: profile_image (file: jpg/jpeg/png/webp, max 2 MB), remove_profile_image=1",
+            "description": "POST {{base_url}}api/update-profile",
             "body": {
-              "mode": "formdata",
-              "formdata": [
-                { "key": "full_name", "value": "John Doe", "type": "text" },
-                { "key": "email", "value": "john@example.com", "type": "text" },
-                { "key": "phone", "value": "9876543210", "type": "text" },
-                { "key": "address", "value": "Rajkot", "type": "text" },
-                { "key": "country_id", "value": "1", "type": "text" },
-                { "key": "state_id", "value": "1", "type": "text" },
-                { "key": "city_id", "value": "1", "type": "text" },
-                { "key": "area_id", "value": "0", "type": "text" },
-                { "key": "profile_image", "type": "file", "src": [] },
-                { "key": "remove_profile_image", "value": "0", "type": "text", "disabled": true }
-              ]
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"John Doe\",\n  \"email\": \"john@example.com\",\n  \"phone\": \"9876543210\",\n  \"address\": \"Rajkot\",\n  \"country_id\": 1,\n  \"state_id\": 1,\n  \"city_id\": 1,\n  \"area_id\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "response": []
@@ -719,7 +718,7 @@
             "description": "List — page/limit/search + module filters.\nAuth: Bearer {{token}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\",\n  \"from_date\": \"\",\n  \"to_date\": \"\",\n  \"status\": \"\"\n}",
+              "raw": "{\n  \"page\": 1,\n  \"limit\": 20,\n  \"search\": \"\",\n  \"check_permission\": true,\n  \"from_date\": \"\",\n  \"to_date\": \"\",\n  \"status\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -833,13 +832,68 @@
                 "key": "Accept",
                 "value": "application/json",
                 "type": "text"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
               }
             ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "expense_category_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "expense_subcategory_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "date",
+                  "value": "2026-12-19",
+                  "type": "text"
+                },
+                {
+                  "key": "req_amount",
+                  "value": "600",
+                  "type": "text"
+                },
+                {
+                  "key": "remark",
+                  "value": "test",
+                  "type": "text"
+                },
+                {
+                  "key": "latitude",
+                  "value": "23.0225",
+                  "type": "text",
+                  "description": "Required on add"
+                },
+                {
+                  "key": "longitude",
+                  "value": "72.5714",
+                  "type": "text",
+                  "description": "Required on add"
+                },
+                {
+                  "key": "km_qty",
+                  "value": "",
+                  "type": "text",
+                  "description": "Required for kilometer-type subcategory"
+                },
+                {
+                  "key": "edit_id",
+                  "value": "",
+                  "type": "text",
+                  "description": "Empty/0 = add, expense id = edit"
+                },
+                {
+                  "key": "attachment",
+                  "type": "file",
+                  "src": [],
+                  "description": "jpg, jpeg, png, webp, pdf"
+                }
+              ]
+            },
             "url": {
               "raw": "{{base_url}}api/expense/add_edit",
               "host": [
@@ -850,16 +904,7 @@
                 "add_edit"
               ]
             },
-            "description": "POST {{base_url}}api/expense/add_edit",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"id\": 0,\n  \"expense_date\": \"2026-12-09\",\n  \"category_id\": 1,\n  \"sub_category_id\": 1,\n  \"amount\": 500,\n  \"remark\": \"Travel\",\n  \"attachment\": \"\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
+            "description": "Multipart. edit_id empty = add, edit_id > 0 = edit (only Pending expenses)."
           },
           "response": []
         },
@@ -894,10 +939,10 @@
                 "delete"
               ]
             },
-            "description": "Soft-delete by id. Auth: Bearer {{token}}",
+            "description": "Soft-delete own expense. login_id must match the Bearer token user.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"id\": 1\n}",
+              "raw": "{\n  \"login_id\": 8,\n  \"expense_id\": 1\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -941,7 +986,7 @@
             "description": "POST {{base_url}}api/expense/chart",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"month\": 12,\n  \"year\": 2026\n}",
+              "raw": "{\n  \"from_date\": \"2026-12-01\",\n  \"to_date\": \"2026-12-31\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

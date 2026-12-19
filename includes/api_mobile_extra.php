@@ -1386,6 +1386,17 @@ function apiMobileExpenseList(array $input)
     require_once __DIR__ . '/expense_helper.php';
     ensureExpenseTables();
     list($page, $limit, $offset) = apiMobilePageLimit($input);
+    $cpRaw = $input['check_permission'] ?? ($_REQUEST['check_permission'] ?? null);
+    $hasCheckPerm = ($cpRaw === true || $cpRaw === 1 || $cpRaw === '1' || strtolower(trim((string) $cpRaw)) === 'true');
+    if (!$hasCheckPerm) {
+        apiJson(true, 'Your Expense List.', [
+            'total' => '0',
+            'perPage' => (string) $limit,
+            'currentPage' => (string) $page,
+            'totalPage' => '0',
+            'items' => [],
+        ]);
+    }
     $uid = (int) ($auth['id'] ?? 0);
     $conn = getDBConnection();
     $search = trim((string) ($input['search'] ?? ''));
@@ -1431,31 +1442,34 @@ function apiMobileExpenseList(array $input)
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
-            $att = trim((string) ($row['attachment'] ?? ''));
+            $att = trim(str_replace('\\', '/', (string) ($row['attachment'] ?? '')));
             $items[] = [
-                'id' => (int) $row['id'],
-                'expense_no' => (string) ($row['expense_no'] ?? ''),
-                'expense_date' => (string) ($row['expense_date'] ?? ''),
-                'user_id' => (int) ($row['user_id'] ?? 0),
-                'employee_name' => (string) ($row['employee_name'] ?? ''),
-                'category_id' => (int) ($row['category_id'] ?? 0),
-                'category_name' => (string) ($row['category_name'] ?? ''),
-                'sub_category_id' => (int) ($row['subcategory_id'] ?? 0),
-                'subcategory_id' => (int) ($row['subcategory_id'] ?? 0),
-                'subcategory_name' => (string) ($row['subcategory_name'] ?? ''),
-                'amount' => (float) ($row['amount'] ?? 0),
-                'km_qty' => (float) ($row['km_qty'] ?? 0),
+                'id' => (string) $row['id'],
+                'team_person_id' => (string) ($row['user_id'] ?? ''),
+                'team_person_name' => (string) ($row['employee_name'] ?? ''),
+                'expense_category_id' => (string) ($row['category_id'] ?? ''),
+                'expense_category_name' => (string) ($row['category_name'] ?? ''),
+                'expense_subcategory_id' => (string) ($row['subcategory_id'] ?? ''),
+                'expense_subcategory_name' => (string) ($row['subcategory_name'] ?? ''),
+                'date' => (string) ($row['expense_date'] ?? ''),
+                'req_amount' => number_format((float) ($row['amount'] ?? 0), 2, '.', ''),
+                'pass_amount' => '',
                 'remark' => (string) ($row['description'] ?? ''),
-                'description' => (string) ($row['description'] ?? ''),
-                'attachment' => $att,
-                'attachment_url' => $att !== '' ? app_url($att) : '',
-                'expense_status' => (string) ($row['expense_status'] ?? ''),
+                'reason' => '',
+                'attachment' => $att !== '' ? '/' . ltrim($att, '/') : '',
+                'attachment_url' => $att !== '' ? app_full_url($att) : '',
+                'status' => strtolower((string) ($row['expense_status'] ?? '')),
+                'created_by' => (string) ($row['created_by'] ?? ''),
             ];
         }
     }
-    apiJson(true, 'Expense list fetched successfully.', [
+    $totalPage = $limit > 0 ? (int) ceil($total / $limit) : 1;
+    apiJson(true, 'Your Expense List.', [
+        'total' => (string) $total,
+        'perPage' => (string) $limit,
+        'currentPage' => (string) $page,
+        'totalPage' => (string) $totalPage,
         'items' => $items,
-        'pagination' => apiMobilePaginationPayload($total, $page, $limit),
     ]);
 }
 
@@ -1478,7 +1492,7 @@ function apiMobileExpenseSubCategoryList(array $input)
     apiMobileRequireWebAccess('expenses', 'view');
     require_once __DIR__ . '/expense_helper.php';
     ensureExpenseTables();
-    $categoryId = (int) ($input['category_id'] ?? 0);
+    $categoryId = (int) ($input['expense_category_id'] ?? $input['category_id'] ?? 0);
     $uid = (int) ($auth['id'] ?? 0);
     $rows = getExpenseSubcategoryRows();
     $items = [];
@@ -1510,16 +1524,51 @@ function apiMobileExpenseSubCategoryList(array $input)
 function apiMobileExpenseAddEdit(array $input)
 {
     $auth = apiMobileAuth(true);
-    $id = (int) ($input['id'] ?? 0);
+    $aliases = [
+        'category_id' => ['expense_category_id'],
+        'subcategory_id' => ['expense_subcategory_id', 'sub_category_id'],
+        'expense_date' => ['date'],
+        'amount' => ['req_amount'],
+        'description' => ['remark'],
+        'km_qty' => ['km', 'kilometer'],
+    ];
+    foreach ($aliases as $key => $alts) {
+        if (isset($input[$key]) && trim((string) $input[$key]) !== '') {
+            continue;
+        }
+        foreach ($alts as $alt) {
+            if (isset($input[$alt]) && trim((string) $input[$alt]) !== '') {
+                $input[$key] = $input[$alt];
+                break;
+            }
+        }
+    }
+    $id = (int) ($input['edit_id'] ?? 0);
+    if ($id <= 0) {
+        $id = (int) ($input['id'] ?? 0);
+    }
     apiMobileRequireWebAccess('expenses', $id > 0 ? 'edit' : 'add');
     require_once __DIR__ . '/expense_helper.php';
-    if (!isset($input['subcategory_id']) && isset($input['sub_category_id'])) {
-        $input['subcategory_id'] = $input['sub_category_id'];
+    ensureExpenseTables();
+    if ($id > 0) {
+        $existing = getExpenseRow($id);
+        if (!$existing || !canAccessExpenseRecord($existing) || !dbIsStatusActive($existing['status'] ?? 0)) {
+            apiJson(false, 'Expense not found.', null, 404);
+        }
     }
-    if (!isset($input['description']) && isset($input['remark'])) {
-        $input['description'] = $input['remark'];
+    $input['latitude'] = trim((string) ($input['latitude'] ?? ''));
+    $input['longitude'] = trim((string) ($input['longitude'] ?? ''));
+    if ($id <= 0 || $input['latitude'] !== '' || $input['longitude'] !== '') {
+        if ($input['latitude'] === '' || $input['longitude'] === '') {
+            apiJson(false, 'Latitude and longitude are required.', null, 400);
+        }
+        if (!is_numeric($input['latitude']) || abs((float) $input['latitude']) > 90
+            || !is_numeric($input['longitude']) || abs((float) $input['longitude']) > 180) {
+            apiJson(false, 'Invalid latitude or longitude.', null, 400);
+        }
     }
     $input['user_id'] = (int) ($input['user_id'] ?? $auth['id'] ?? 0);
+    unset($input['attachment']);
     if (!empty($_FILES['attachment']['tmp_name'])) {
         $up = storeExpenseAttachmentUpload($_FILES['attachment']);
         if (!empty($up['ok']) && !empty($up['path'])) {
@@ -1532,20 +1581,55 @@ function apiMobileExpenseAddEdit(array $input)
     if (empty($result['ok'])) {
         apiJson(false, (string) ($result['error'] ?? 'Save failed.'), null, 400);
     }
-    apiJson(true, $id > 0 ? 'Expense updated successfully.' : 'Expense added successfully.', [
-        'id' => (int) ($result['id'] ?? 0),
-        'expense_no' => (string) ($result['expense_no'] ?? ''),
+    $row = getExpenseRow((int) ($result['id'] ?? 0)) ?: [];
+    $isoTs = static function ($v) {
+        $v = trim((string) $v);
+        if ($v === '' || strpos($v, '0000-00-00') === 0) {
+            return '';
+        }
+        $dt = new DateTime($v);
+        $dt->setTimezone(new DateTimeZone('UTC'));
+        return $dt->format('Y-m-d\TH:i:s.000000\Z');
+    };
+    $att = trim(str_replace('\\', '/', (string) ($row['attachment'] ?? '')));
+    apiJson(true, $id > 0 ? 'Expense update.' : 'Expense add.', [
+        'expense_category_id' => (string) ($row['category_id'] ?? ''),
+        'expense_subcategory_id' => (string) ($row['subcategory_id'] ?? ''),
+        'date' => (string) ($row['expense_date'] ?? ''),
+        'req_amount' => (string) (0 + (float) ($row['amount'] ?? 0)),
+        'remark' => (string) ($row['description'] ?? ''),
+        'latitude' => (string) ($row['latitude'] ?? ''),
+        'longitude' => (string) ($row['longitude'] ?? ''),
+        'attachment' => $att !== '' ? '/' . ltrim($att, '/') : '',
+        'status' => strtolower((string) ($row['expense_status'] ?? 'pending')),
+        'team_person_id' => (int) ($row['user_id'] ?? 0),
+        'created_by' => (int) ($row['created_by'] ?? 0),
+        'updated_at' => $isoTs($row['updated_at'] ?? ''),
+        'created_at' => $isoTs($row['created_at'] ?? ''),
+        'id' => (int) ($row['id'] ?? 0),
+        'attachment_url' => $att !== '' ? app_full_url($att) : '',
     ]);
 }
 
 function apiMobileExpenseDelete(array $input)
 {
-    apiMobileAuth(true);
+    $auth = apiMobileAuth(true);
     apiMobileRequireWebAccess('expenses', 'delete');
     require_once __DIR__ . '/expense_helper.php';
-    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
+    $id = (int) ($input['expense_id'] ?? ($input['delete_id'] ?? ($input['id'] ?? 0)));
+    $loginId = (int) ($input['login_id'] ?? 0);
     if ($id <= 0) {
-        apiJson(false, 'delete_id is required.', null, 422);
+        apiJson(false, 'expense_id is required.', null, 422);
+    }
+    if ($loginId <= 0) {
+        apiJson(false, 'login_id is required.', null, 422);
+    }
+    if ($loginId !== (int) ($auth['id'] ?? 0)) {
+        apiJson(false, 'Invalid login_id.', null, 403);
+    }
+    $row = getExpenseRow($id);
+    if (!$row || !dbIsStatusActive($row['status'] ?? 0) || (int) ($row['user_id'] ?? 0) !== $loginId) {
+        apiJson(false, 'Expense not found.', null, 404);
     }
     if (!softDeleteExpense($id)) {
         apiJson(false, 'Expense not found or already deleted.', null, 404);
@@ -1559,48 +1643,73 @@ function apiMobileExpenseChart(array $input)
     apiMobileRequireWebAccess('expenses', 'view');
     require_once __DIR__ . '/expense_helper.php';
     ensureExpenseTables();
-    $uid = (int) ($auth['id'] ?? 0);
-    $month = (int) ($input['month'] ?? (int) date('n'));
-    $year = (int) ($input['year'] ?? (int) date('Y'));
-    if ($month < 1 || $month > 12) {
-        $month = (int) date('n');
+    $from = trim((string) ($input['from_date'] ?? ''));
+    $to = trim((string) ($input['to_date'] ?? ''));
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from) || strtotime($from) === false) {
+        $from = date('Y-m-01');
     }
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to) || strtotime($to) === false) {
+        $to = date('Y-m-t', strtotime($from));
+    }
+    if ($to < $from) {
+        [$from, $to] = [$to, $from];
+    }
+    $monthBack = static function ($ymd) {
+        $d = new DateTime($ymd);
+        $day = (int) $d->format('j');
+        $d->modify('first day of previous month');
+        $d->setDate((int) $d->format('Y'), (int) $d->format('n'), min($day, (int) $d->format('t')));
+        return $d->format('Y-m-d');
+    };
+    $prevFrom = $monthBack($from);
+    $prevTo = $monthBack($to);
+
     $conn = getDBConnection();
-    $where = ["e.status = 'active'", "YEAR(e.expense_date) = {$year}", "MONTH(e.expense_date) = {$month}"];
+    $scope = '';
     if (!isAdmin() && !canAccess('expenses', 'all_data')) {
         if (!function_exists('teamScopeSql')) {
             require_once __DIR__ . '/permission_helper.php';
         }
-        $where[] = teamScopeSql('e.user_id');
+        $scope = ' AND ' . teamScopeSql('e.user_id');
     }
-    $whereSql = implode(' AND ', $where);
-    $items = [];
-    $res = $conn->query(
-        "SELECT e.category_id, c.name AS category_name, SUM(e.amount) AS total_amount, COUNT(*) AS total_count
-         FROM expenses e
-         LEFT JOIN master_expense_categories c ON c.id = e.category_id
-         WHERE {$whereSql}
-         GROUP BY e.category_id, c.name
-         ORDER BY total_amount DESC"
-    );
-    $grand = 0.0;
-    if ($res) {
-        while ($row = $res->fetch_assoc()) {
-            $amt = (float) ($row['total_amount'] ?? 0);
-            $grand += $amt;
-            $items[] = [
-                'category_id' => (int) ($row['category_id'] ?? 0),
-                'category_name' => (string) ($row['category_name'] ?? ''),
-                'total_amount' => $amt,
-                'total_count' => (int) ($row['total_count'] ?? 0),
-            ];
+    $sums = static function ($f, $t) use ($conn, $scope) {
+        $out = ['total' => 0.0, 'passed' => 0.0, 'pending' => 0.0];
+        $res = $conn->query(
+            "SELECT COALESCE(SUM(e.amount), 0) AS total,
+                    COALESCE(SUM(CASE WHEN e.expense_status = 'Approved' THEN e.amount ELSE 0 END), 0) AS passed,
+                    COALESCE(SUM(CASE WHEN e.expense_status = 'Pending' THEN e.amount ELSE 0 END), 0) AS pending
+             FROM expenses e
+             WHERE e.status = 'active'
+               AND e.expense_date >= '" . $conn->real_escape_string($f) . "'
+               AND e.expense_date <= '" . $conn->real_escape_string($t) . "'" . $scope
+        );
+        if ($res && ($r = $res->fetch_assoc())) {
+            $out['total'] = round((float) $r['total'], 2);
+            $out['passed'] = round((float) $r['passed'], 2);
+            $out['pending'] = round((float) $r['pending'], 2);
         }
-    }
-    apiJson(true, 'Expense chart fetched successfully.', [
-        'month' => $month,
-        'year' => $year,
-        'total_amount' => $grand,
-        'categories' => $items,
+        return $out;
+    };
+    $num = static function ($v) {
+        return (string) (0 + round((float) $v, 2));
+    };
+    $pct = static function ($part, $total) {
+        return $total > 0 ? number_format($part * 100 / $total, 2, '.', '') : '0';
+    };
+    $cur = $sums($from, $to);
+    $prev = $sums($prevFrom, $prevTo);
+
+    apiJson(true, 'Your Expense Chart.', [
+        'current_month_total_expence' => $num($cur['total']),
+        'previous_month_total_expence' => $num($prev['total']),
+        'current_month_total_expence_passed' => $num($cur['passed']),
+        'previous_month_total_expence_passed' => $num($prev['passed']),
+        'current_month_total_expence_pending' => $num($cur['pending']),
+        'previous_month_total_expence_pending' => $num($prev['pending']),
+        'current_month_passed_percent' => $pct($cur['passed'], $cur['total']),
+        'current_month_pending_percent' => $pct($cur['pending'], $cur['total']),
+        'previous_month_passed_percent' => $pct($prev['passed'], $prev['total']),
+        'previous_month_pending_percent' => $pct($prev['pending'], $prev['total']),
     ]);
 }
 /* ===== Customer ===== */

@@ -184,6 +184,7 @@ folders.push({
   name: '04 Expense',
   item: [
     listReq('Expense List', 'expense/list', {
+      check_permission: true,
       from_date: '',
       to_date: '',
       status: '',
@@ -192,20 +193,40 @@ folders.push({
     req('Expense Sub Category List', 'POST', 'expense/sub-category/list', {
       body: { category_id: 1 },
     }),
-    req('Expense Add/Edit', 'POST', 'expense/add_edit', {
-      body: {
-        id: 0,
-        expense_date: '2026-12-09',
-        category_id: 1,
-        sub_category_id: 1,
-        amount: 500,
-        remark: 'Travel',
-        attachment: '',
+    {
+      name: 'Expense Add/Edit',
+      request: {
+        method: 'POST',
+        header: [
+          { key: 'Authorization', value: 'Bearer {{token}}', type: 'text' },
+          { key: 'Accept', value: 'application/json', type: 'text' },
+        ],
+        body: {
+          mode: 'formdata',
+          formdata: [
+            { key: 'expense_category_id', value: '1', type: 'text' },
+            { key: 'expense_subcategory_id', value: '1', type: 'text' },
+            { key: 'date', value: '2026-12-19', type: 'text' },
+            { key: 'req_amount', value: '600', type: 'text' },
+            { key: 'remark', value: 'test', type: 'text' },
+            { key: 'latitude', value: '23.0225', type: 'text', description: 'Required on add' },
+            { key: 'longitude', value: '72.5714', type: 'text', description: 'Required on add' },
+            { key: 'km_qty', value: '', type: 'text', description: 'Required for kilometer-type subcategory' },
+            { key: 'edit_id', value: '', type: 'text', description: 'Empty/0 = add, expense id = edit' },
+            { key: 'attachment', type: 'file', src: [], description: 'jpg, jpeg, png, webp, pdf' },
+          ],
+        },
+        url: urlParts('expense/add_edit'),
+        description: 'Multipart. edit_id empty = add, edit_id > 0 = edit (only Pending expenses).',
       },
+      response: [],
+    },
+    req('Expense Delete', 'POST', 'expense/delete', {
+      body: { login_id: 8, expense_id: 1 },
+      description: 'Soft-delete own expense. login_id must match the Bearer token user.',
     }),
-    deleteReq('Expense Delete', 'expense/delete'),
     req('Expense Chart', 'POST', 'expense/chart', {
-      body: { month: 12, year: 2026 },
+      body: { from_date: '2026-12-01', to_date: '2026-12-31' },
     }),
   ],
 });
