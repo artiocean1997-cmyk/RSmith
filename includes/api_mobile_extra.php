@@ -3645,6 +3645,70 @@ function apiMobileGetTermsInfo(array $input)
 
 /* ===== Quotation v2 ===== */
 
+/**
+ * Loads master_sales_statuses once: 'all' keyed by id, 'flow' = active quotation-type statuses in display order.
+ */
+function apiMobileQuotationStatusData($conn)
+{
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
+    }
+    $cache = ['all' => [], 'flow' => []];
+    if (!function_exists('dbTableExists') || !dbTableExists($conn, 'master_sales_statuses')) {
+        return $cache;
+    }
+    $cols = function_exists('dbTableColumns') ? dbTableColumns($conn, 'master_sales_statuses') : [];
+    $hasType = in_array('sales_type', $cols, true);
+    $hasText = in_array('text_color', $cols, true);
+    $res = $conn->query(
+        'SELECT id, name, color, status, sort_order'
+        . ($hasType ? ', sales_type' : '')
+        . ($hasText ? ', text_color' : '')
+        . ' FROM master_sales_statuses ORDER BY sort_order ASC, id ASC'
+    );
+    if (!$res) {
+        return $cache;
+    }
+    while ($r = $res->fetch_assoc()) {
+        $id = (int) $r['id'];
+        $cache['all'][$id] = $r;
+        $isQuotation = !$hasType || strtolower(trim((string) ($r['sales_type'] ?? ''))) === 'quotation';
+        if ($isQuotation && strtolower((string) ($r['status'] ?? '')) === 'active') {
+            $cache['flow'][] = $id;
+        }
+    }
+    return $cache;
+}
+
+function apiMobileQuotationStatusPayload(array $st)
+{
+    $name = (string) ($st['name'] ?? '');
+    $slug = '';
+    foreach (preg_split('/[^a-z0-9]+/i', $name, -1, PREG_SPLIT_NO_EMPTY) as $w) {
+        $slug .= strtolower($w[0]);
+    }
+    return [
+        'id'            => (string) ((int) ($st['id'] ?? 0)),
+        'statusname'    => $name,
+        'status_color'  => (string) (($st['color'] ?? '') !== '' ? $st['color'] : '#c19a9a'),
+        'statusslug'    => $slug,
+        'is_redirect'   => stripos($name, 'order generat') !== false,
+        'display_order' => (string) ((int) ($st['sort_order'] ?? 0)),
+    ];
+}
+
+/** Next quotation-type status after $currentId by sort_order, or empty object when none. */
+function apiMobileQuotationNextStatus($conn, $currentId)
+{
+    $data = apiMobileQuotationStatusData($conn);
+    $pos = array_search((int) $currentId, $data['flow'], true);
+    if ($pos === false || !isset($data['flow'][$pos + 1])) {
+        return (object) [];
+    }
+    return apiMobileQuotationStatusPayload($data['all'][$data['flow'][$pos + 1]]);
+}
+
 function apiMobileQuotationList(array $input)
 {
     $auth = apiMobileAuth(true);
@@ -3733,6 +3797,7 @@ function apiMobileQuotationList(array $input)
         $n = (int) ($v ?? 0);
         return $n > 0 ? (string) $n : '';
     };
+    $statusData = apiMobileQuotationStatusData($conn);
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $sym = trim((string) ($row['cust_currency_symbol'] ?? ''));
@@ -3741,7 +3806,10 @@ function apiMobileQuotationList(array $input)
             }
             $gt = round((float) ($row['grand_total'] ?? 0));
             $soId = (int) ($row['sales_order_id'] ?? 0);
-            $stName = (string) ($row['sales_status_name'] ?? '');
+            $stId = (int) ($row['sales_status_id'] ?? 0);
+            $stRow = $statusData['all'][$stId] ?? [];
+            $stName = (string) ($stRow['name'] ?? '');
+            $stColor = (string) (($stRow['color'] ?? '') !== '' ? $stRow['color'] : '#c19a9a');
             $phone = (string) (($row['phone'] ?? '') !== '' ? $row['phone'] : ($row['cust_phone'] ?? ''));
             $items[] = [
                 'id'                  => (string) ($row['id'] ?? ''),
@@ -3757,14 +3825,14 @@ function apiMobileQuotationList(array $input)
                 'grand_total'         => $sym . ' ' . number_format($gt, 0, '.', ''),
                 'sales_status_id'     => $idStr($row['sales_status_id'] ?? 0),
                 'sales_status_name'   => $stName,
-                'sales_status_color'  => (string) ($row['sales_status_color'] ?? '#c19a9a'),
+                'sales_status_color'  => $stColor,
                 'status_label'        => $stName,
                 'total_items'         => (string) ((int) ($row['total_items'] ?? 0)),
                 'sales_order_id'      => $idStr($soId),
                 'is_edit'             => $soId > 0 ? 'false' : 'true',
                 'is_revise'           => false,
                 'is_repeat'           => false,
-                'next_status'         => (object) [],
+                'next_status'         => apiMobileQuotationNextStatus($conn, $stId),
             ];
         }
     }
@@ -3953,8 +4021,9 @@ function apiMobileQuotationDetail(array $input)
     $tdName = (string) ($row['transport_details_name'] ?? '');
 
     $statusId = (int) ($row['sales_status_id'] ?? 0);
-    $statusName = (string) ($row['sales_status_name'] ?? '');
-    $statusColor = (string) ($row['sales_status_color'] ?? '#c19a9a');
+    $statusRow = apiMobileQuotationStatusData($conn)['all'][$statusId] ?? [];
+    $statusName = (string) ($statusRow['name'] ?? '');
+    $statusColor = (string) (($statusRow['color'] ?? '') !== '' ? $statusRow['color'] : '#c19a9a');
 
     apiJson(true, 'Quotation detail retrieved successfully.', [
         'id'                             => (string) ($row['id'] ?? $id),
@@ -4044,7 +4113,7 @@ function apiMobileQuotationDetail(array $input)
         'updated_type'                   => 'team',
         'updated_by_name'                => (string) ($row['updated_by_name'] ?? ''),
         'quotation_items'                => $qItems,
-        'next_status'                    => null,
+        'next_status'                    => apiMobileQuotationNextStatus($conn, $statusId),
     ]);
 }
 
