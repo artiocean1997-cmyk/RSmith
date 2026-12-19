@@ -824,6 +824,7 @@ static String get deleteQuotation  => "${baseURL}v2/quotation/delete";
 static String get updateStatusQuotation  => "${baseURL}v2/quotation/approve_status";
 static String get quotationDetail  => "${baseURL}v2/quotation/detail";
 static String get addEditQuotation  => "${baseURL}v2/quotation/add_edit";
+static String get quotationPdf  => "${baseURL}v2/quotation/download_pdf";
 
 //service
 static String get getServiceStatusList => "${baseURL}get-service-status";

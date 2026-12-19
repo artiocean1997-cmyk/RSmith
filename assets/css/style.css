@@ -17504,6 +17504,57 @@ body.quo-print-page .quo-footer { display: none; }
 .ck-editor[aria-label*="Terms"] .ck-editor__editable_inline {
     min-height: 200px;
 }
+.terms-preview {
+    min-height: 120px;
+    max-height: 420px;
+    overflow-y: auto;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    background: #f8fafc;
+    color: #334155;
+}
+.terms-preview figure.table {
+    display: table;
+    margin: 0.5em auto;
+    width: 100%;
+}
+.terms-preview table {
+    width: 100%;
+    border-collapse: collapse;
+    border-spacing: 0;
+    border: 1px double #b3b3b3;
+    margin: 0;
+    background: #fff;
+}
+.terms-preview table th,
+.terms-preview table td {
+    border: 1px solid #bfbfbf;
+    padding: 6px 8px;
+    vertical-align: top;
+    min-width: 2em;
+}
+.terms-preview table th {
+    background: #f1f5f9;
+    font-weight: 600;
+    text-align: left;
+}
+.terms-preview p {
+    margin: 0 0 6px;
+}
+.terms-preview td p,
+.terms-preview th p {
+    margin: 0;
+}
+.terms-preview ul,
+.terms-preview ol {
+    padding-left: 22px;
+    margin: 0 0 6px;
+}
+.terms-preview:empty::before {
+    content: "No terms selected.";
+    color: #94a3b8;
+}
 .quo-tpl-row {
     margin-bottom: 10px;
     max-width: 420px;

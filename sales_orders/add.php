@@ -41,7 +41,7 @@ $row = [
     'customer_id' => (int) ($_GET['customer_id'] ?? 0),
     'transport_by' => '',
     'transporter_detail' => '',
-    'terms_conditions' => '',
+    'terms_condition_id' => 0,
     'remarks' => '',
     'gstin' => '',
     'apply_gst' => '1',
@@ -69,7 +69,7 @@ if ($quotId > 0 && function_exists('getQuotationRow')) {
         $row['apply_gst'] = isset($quot['apply_gst']) ? (string) $quot['apply_gst'] : '1';
         $row['transport_by'] = (string) ($quot['transport_by'] ?? '');
         $row['transporter_detail'] = (string) ($quot['transporter_detail'] ?? '');
-        $row['terms_conditions'] = (string) ($quot['terms_conditions'] ?? '');
+        $row['terms_condition_id'] = (int) ($quot['terms_condition_id'] ?? 0);
         $row['remarks'] = (string) ($quot['remarks'] ?? '');
         $row['billing_address'] = (string) ($quot['billing_address'] ?? '');
         $row['shipping_address'] = (string) ($quot['shipping_address'] ?? '');

@@ -401,7 +401,27 @@ function getSalesOrderRow($id)
         return null;
     }
     $res = $conn->query('SELECT * FROM sales_orders WHERE id = ' . $id . ' LIMIT 1');
-    return ($res && ($row = $res->fetch_assoc())) ? $row : null;
+    $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
+    if ($row !== null) {
+        $row['terms_conditions'] = getSalesOrderTermsContent((int) ($row['terms_condition_id'] ?? 0), $conn);
+    }
+    return $row;
+}
+
+/**
+ * Terms & Conditions master content by id.
+ */
+function getSalesOrderTermsContent($termsId, $conn = null)
+{
+    $termsId = (int) $termsId;
+    if ($termsId <= 0) {
+        return '';
+    }
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    $res = $conn->query('SELECT content FROM master_terms_conditions WHERE id = ' . $termsId . ' LIMIT 1');
+    return ($res && ($r = $res->fetch_assoc())) ? (string) ($r['content'] ?? '') : '';
 }
 
 function getSalesOrderItems($quotationId)
@@ -717,7 +737,15 @@ function saveSalesOrder(array $data, $id = 0, $userId = 0)
     $transporterDetail = trim((string) ($data['transporter_detail'] ?? ''));
     $transportCharges = round((float) ($data['transport_charges'] ?? 0), 2);
     $freightCharges = round((float) ($data['freight_charges'] ?? 0), 2);
-    $termsConditions = sanitizeSalesOrderHtml($data['terms_conditions'] ?? '');
+    $termsConditionId = (int) ($data['terms_condition_id'] ?? ($data['term_condition_id'] ?? 0));
+    if ($termsConditionId > 0) {
+        $tcRes = $conn->query(
+            "SELECT id FROM master_terms_conditions WHERE id = {$termsConditionId} AND deleted_at IS NULL LIMIT 1"
+        );
+        if (!$tcRes || !$tcRes->fetch_assoc()) {
+            return ['ok' => false, 'error' => 'Selected Terms & Conditions not found.', 'id' => $id];
+        }
+    }
     $remarks = sanitizeSalesOrderHtml($data['remarks'] ?? '');
 
     if ($customerId <= 0) {
@@ -845,7 +873,8 @@ function saveSalesOrder(array $data, $id = 0, $userId = 0)
                 transporter_detail = '" . $conn->real_escape_string($transporterDetail) . "',
                 transport_charges = " . number_format($transportCharges, 2, '.', '') . ",
                 freight_charges = " . number_format($freightCharges, 2, '.', '') . ",
-                terms_conditions = '" . $conn->real_escape_string($termsConditions) . "',
+                terms_condition_id = " . $termsConditionId . ",
+                terms_conditions = NULL,
                 remarks = '" . $conn->real_escape_string($remarks) . "',
                 updated_by = " . $actingUserId . "
              WHERE id = " . $id
@@ -859,7 +888,7 @@ function saveSalesOrder(array $data, $id = 0, $userId = 0)
              (sales_order_no, sales_order_date, quotation_id, sales_status_id, inquiry_id, customer_id, customer_name, company_name, gstin, apply_gst,
               email, phone, whatsapp, country_id, state_id, city_id, area_id, address,
               billing_address, shipping_address, transport_by, transporter_detail,
-              transport_charges, freight_charges, terms_conditions, remarks,
+              transport_charges, freight_charges, terms_condition_id, terms_conditions, remarks,
               subtotal, grand_total, status, created_by, updated_by)
              VALUES (
                 '" . $conn->real_escape_string($quotationNo) . "',
@@ -886,7 +915,8 @@ function saveSalesOrder(array $data, $id = 0, $userId = 0)
                 '" . $conn->real_escape_string($transporterDetail) . "',
                 " . number_format($transportCharges, 2, '.', '') . ",
                 " . number_format($freightCharges, 2, '.', '') . ",
-                '" . $conn->real_escape_string($termsConditions) . "',
+                " . $termsConditionId . ",
+                NULL,
                 '" . $conn->real_escape_string($remarks) . "',
                 0, 0, 'active',
                 " . $actingUserId . ",

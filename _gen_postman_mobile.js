@@ -561,7 +561,7 @@ folders.push({
         transporter_detail: '',
         transport_charges: 0,
         freight_charges: 0,
-        terms_conditions: '',
+        terms_condition_id: 0,
         remarks: '',
         billing_address: '',
         shipping_address: '',
@@ -572,6 +572,10 @@ folders.push({
       body: { id: 1, status: 'approve' },
     }),
     deleteReq('Quotation Delete', 'v2/quotation/delete'),
+    req('Quotation Download PDF', 'POST', 'v2/quotation/download_pdf', {
+      body: { id: 1, without_price: '0' },
+      description: 'without_price=1 → PDF without rates / amounts / totals',
+    }),
   ],
 });
 
@@ -599,7 +603,7 @@ folders.push({
         transporter_detail: '',
         transport_charges: 0,
         freight_charges: 0,
-        terms_conditions: '',
+        terms_condition_id: 0,
         remarks: '',
         billing_address: '',
         shipping_address: '',
@@ -607,12 +611,13 @@ folders.push({
       },
     }),
     req('Sales Order Approve Status', 'POST', 'v2/sales-order/approve_status', {
-      body: { id: 1, status: 'approve' },
+      body: { id: 1, next_status_id: 2 },
       description: 'Change sales status (e.g. Pending → Approve)',
     }),
     deleteReq('Sales Order Delete', 'v2/sales-order/delete'),
     req('Sales Order Download PDF', 'POST', 'v2/sales-order/download_pdf', {
-      body: { id: 1 },
+      body: { id: 1, without_price: '0' },
+      description: 'without_price=1 → PDF without rates / amounts / totals',
     }),
   ],
 });

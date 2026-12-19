@@ -279,6 +279,7 @@ function apiMobileRouteMap()
         'v2_quotation_add_edit' => 'apiMobileQuotationAddEdit',
         'v2_quotation_delete' => 'apiMobileQuotationDelete',
         'v2_quotation_approve_status' => 'apiMobileQuotationApprove',
+        'v2_quotation_download_pdf' => 'apiMobileQuotationPdf',
         'v2_sales_order_list' => 'apiMobileSalesOrderList',
         'v2_sales_order_detail' => 'apiMobileSalesOrderDetail',
         'v2_sales_order_add_edit' => 'apiMobileSalesOrderAddEdit',
@@ -3882,7 +3883,7 @@ function apiMobileQuotationStatusData($conn)
     if ($cache !== null) {
         return $cache;
     }
-    $cache = ['all' => [], 'flow' => []];
+    $cache = ['all' => [], 'flow' => [], 'order_flow' => []];
     if (!function_exists('dbTableExists') || !dbTableExists($conn, 'master_sales_statuses')) {
         return $cache;
     }
@@ -3901,9 +3902,16 @@ function apiMobileQuotationStatusData($conn)
     while ($r = $res->fetch_assoc()) {
         $id = (int) $r['id'];
         $cache['all'][$id] = $r;
-        $isQuotation = !$hasType || strtolower(trim((string) ($r['sales_type'] ?? ''))) === 'quotation';
-        if ($isQuotation && strtolower((string) ($r['status'] ?? '')) === 'active') {
-            $cache['flow'][] = $id;
+        $type = strtolower(trim((string) ($r['sales_type'] ?? '')));
+        $isQuotation = !$hasType || $type === 'quotation';
+        $isOrder = !$hasType || $type === '' || $type === 'order';
+        if (strtolower((string) ($r['status'] ?? '')) === 'active') {
+            if ($isQuotation) {
+                $cache['flow'][] = $id;
+            }
+            if ($isOrder) {
+                $cache['order_flow'][] = $id;
+            }
         }
     }
     return $cache;
@@ -3935,6 +3943,20 @@ function apiMobileQuotationNextStatus($conn, $currentId)
         return (object) [];
     }
     return apiMobileQuotationStatusPayload($data['all'][$data['flow'][$pos + 1]]);
+}
+
+/** Next order-type status after $currentId by sort_order, or empty object when none. */
+function apiMobileSalesOrderNextStatus($conn, $currentId)
+{
+    $data = apiMobileQuotationStatusData($conn);
+    $pos = array_search((int) $currentId, $data['order_flow'], true);
+    if ($pos === false || !isset($data['order_flow'][$pos + 1])) {
+        return (object) [];
+    }
+    $payload = apiMobileQuotationStatusPayload($data['all'][$data['order_flow'][$pos + 1]]);
+    $name = $payload['statusname'];
+    $payload['is_redirect'] = stripos($name, 'dispatch') !== false || stripos($name, 'production') !== false;
+    return $payload;
 }
 
 function apiMobileQuotationList(array $input)
@@ -4405,7 +4427,6 @@ function apiMobileQuotationAddEdit(array $input)
         'customer_id'                    => (int) ($input['customer_id'] ?? 0),
         'inquiry_id'                     => (int) ($input['inquiry_id'] ?? 0),
         'terms_condition_id'             => (int) ($input['term_condition_id'] ?? ($input['terms_condition_id'] ?? 0)),
-        'terms_conditions'               => apiMobilePlainToHtml($input['term_and_condition'] ?? ''),
         'transport_by_id'                => (int) ($input['transport_by_id'] ?? 0),
         'transport_details_id'           => (int) ($input['transport_details_id'] ?? 0),
         'gstin'                          => (string) ($input['gst_no'] ?? ''),
@@ -4567,18 +4588,36 @@ function apiMobileSalesOrderList(array $input)
     apiMobileRequireAppOrWeb($auth, 'sales_orders', 'view', 'sales_orders', 'view');
     require_once __DIR__ . '/sales_order_helper.php';
     ensureSalesOrderTables();
+    if (!isset($input['per_page']) && !isset($input['limit'])) {
+        $input['per_page'] = 10;
+    }
     list($page, $limit, $offset) = apiMobilePageLimit($input);
     $conn = getDBConnection();
     $search = trim((string) ($input['search'] ?? ''));
     $from = trim((string) ($input['from_date'] ?? ''));
     $to = trim((string) ($input['to_date'] ?? ''));
-    $statusId = (int) ($input['sales_status_id'] ?? $input['status_id'] ?? 0);
+    $statusId = (int) ($input['filter_by_status'] ?? $input['sales_status_id'] ?? $input['status_id'] ?? 0);
     $status = trim((string) ($input['status'] ?? ''));
+    $teamPersonId = (int) ($input['team_person_id'] ?? 0);
     $where = ["s.status = 'active'"];
-    if ($statusId > 0) {
-        $where[] = 's.sales_status_id = ' . $statusId;
-    } elseif ($status !== '' && strtolower($status) !== 'all' && ctype_digit($status)) {
-        $where[] = 's.sales_status_id = ' . (int) $status;
+    $isProductionView = function_exists('isProductionRole') && isProductionRole();
+    if ($isProductionView) {
+        $pendingId = getPendingSalesStatusId();
+        if ($pendingId <= 0) {
+            $pendingId = getSalesStatusIdByName('Open');
+        }
+        $where[] = $pendingId > 0 ? 's.sales_status_id = ' . (int) $pendingId : '1=0';
+    } elseif (!(function_exists('isAdmin') && isAdmin())) {
+        if (!(function_exists('canAccess') && canAccess('sales_orders', 'all_data'))) {
+            if (function_exists('teamScopeSql')) {
+                $where[] = teamScopeSql('s.created_by');
+            } else {
+                $where[] = 's.created_by = ' . (int) ($auth['id'] ?? 0);
+            }
+        }
+    }
+    if ($teamPersonId > 0) {
+        $where[] = 's.created_by = ' . $teamPersonId;
     }
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
         $where[] = "s.sales_order_date >= '" . $conn->real_escape_string($from) . "'";
@@ -4588,7 +4627,13 @@ function apiMobileSalesOrderList(array $input)
     }
     if ($search !== '') {
         $like = apiMobileEscLike($conn, $search);
-        $where[] = "(s.sales_order_no LIKE '{$like}' OR s.customer_name LIKE '{$like}')";
+        $where[] = "(s.sales_order_no LIKE '{$like}' OR s.customer_name LIKE '{$like}' OR s.phone LIKE '{$like}')";
+    }
+    $chartWhereSql = implode(' AND ', $where);
+    if ($statusId > 0) {
+        $where[] = 's.sales_status_id = ' . $statusId;
+    } elseif ($status !== '' && strtolower($status) !== 'all' && ctype_digit($status)) {
+        $where[] = 's.sales_status_id = ' . (int) $status;
     }
     $whereSql = implode(' AND ', $where);
     $total = 0;
@@ -4596,31 +4641,107 @@ function apiMobileSalesOrderList(array $input)
     if ($tres && ($t = $tres->fetch_assoc())) {
         $total = (int) $t['c'];
     }
+    $totalPage = $limit > 0 ? (int) ceil($total / $limit) : 1;
+
     $items = [];
     $res = $conn->query(
-        "SELECT s.*, st.name AS sales_status_name
+        "SELECT s.*,
+                quo.quotation_no,
+                c.contact_person AS cust_contact_person,
+                c.phone AS cust_phone,
+                mc.currency_symbol AS cust_currency_symbol,
+                u.full_name AS team_person_name,
+                (SELECT d.expected_dispatch_date FROM dispatch d
+                  WHERE d.sales_order_id = s.id AND d.status = 'active' AND d.expected_dispatch_date IS NOT NULL
+                  ORDER BY d.id DESC LIMIT 1) AS expected_dispatch_date,
+                (SELECT COUNT(*) FROM sales_order_items si WHERE si.sales_order_id = s.id) AS total_items
          FROM sales_orders s
-         LEFT JOIN master_sales_statuses st ON st.id = s.sales_status_id
-         WHERE {$whereSql} ORDER BY s.id DESC LIMIT {$limit} OFFSET {$offset}"
+         LEFT JOIN quotation quo ON quo.id = s.quotation_id
+         LEFT JOIN customers c ON c.id = s.customer_id
+         LEFT JOIN master_countries mc ON mc.id = c.country_id
+         LEFT JOIN users u ON u.id = s.created_by
+         WHERE {$whereSql}
+         ORDER BY s.id DESC
+         LIMIT {$limit} OFFSET {$offset}"
     );
+    $idStr = static function ($v) {
+        $n = (int) ($v ?? 0);
+        return $n > 0 ? (string) $n : '';
+    };
+    $statusData = apiMobileQuotationStatusData($conn);
+    $canEdit = !$isProductionView && function_exists('canAccess') && canAccess('sales_orders', 'edit');
     if ($res) {
         while ($row = $res->fetch_assoc()) {
+            $sym = trim((string) ($row['cust_currency_symbol'] ?? ''));
+            if ($sym === '') {
+                $sym = '₹';
+            }
+            $amount = $sym . ' ' . number_format(round((float) ($row['grand_total'] ?? 0)), 0, '.', '');
+            $stId = (int) ($row['sales_status_id'] ?? 0);
+            $stRow = $statusData['all'][$stId] ?? [];
+            $stName = (string) ($stRow['name'] ?? '');
+            $stColor = (string) (($stRow['color'] ?? '') !== '' ? $stRow['color'] : '#c19a9a');
+            $phone = (string) (($row['phone'] ?? '') !== '' ? $row['phone'] : ($row['cust_phone'] ?? ''));
+            $soDate = (string) ($row['sales_order_date'] ?? '');
+            $teamName = (string) ($row['team_person_name'] ?? '');
             $items[] = [
-                'id' => (int) $row['id'],
-                'sales_order_no' => (string) ($row['sales_order_no'] ?? ''),
-                'sales_order_date' => (string) ($row['sales_order_date'] ?? ''),
-                'customer_id' => (int) ($row['customer_id'] ?? 0),
-                'customer_name' => (string) ($row['customer_name'] ?? ''),
-                'grand_total' => (float) ($row['grand_total'] ?? 0),
-                'sales_status_id' => (int) ($row['sales_status_id'] ?? 0),
-                'sales_status' => (string) ($row['sales_status_name'] ?? ''),
+                'id'                     => (string) ($row['id'] ?? ''),
+                'quotation_id'           => $idStr($row['quotation_id'] ?? 0),
+                'sales_order_no'         => (string) ($row['sales_order_no'] ?? ''),
+                'sales_order_date'       => $soDate,
+                'expected_dispatch_date' => (string) (($row['expected_dispatch_date'] ?? '') !== '' ? $row['expected_dispatch_date'] : $soDate),
+                'quotation_no'           => (string) ($row['quotation_no'] ?? ''),
+                'team_person_name'       => $teamName,
+                'grand_total'            => $amount,
+                'order_amount'           => $amount,
+                'customer_id'            => $idStr($row['customer_id'] ?? 0),
+                'customer_name'          => (string) ($row['customer_name'] ?? ''),
+                'contact_person_name'    => (string) ($row['cust_contact_person'] ?? ''),
+                'phone'                  => $phone,
+                'mobile_no'              => $phone,
+                'sales_status_id'        => $idStr($stId),
+                'sales_status_name'      => $stName,
+                'sales_status_color'     => $stColor,
+                'status_label'           => $stName,
+                'total_items'            => (string) ((int) ($row['total_items'] ?? 0)),
+                'status'                 => (string) ($row['status'] ?? ''),
+                'created_by'             => $idStr($row['created_by'] ?? 0),
+                'created_by_name'        => $teamName,
+                'is_edit'                => $canEdit ? 'true' : 'false',
+                'is_revise'              => false,
+                'is_repeat'              => false,
+                'next_status'            => apiMobileSalesOrderNextStatus($conn, $stId),
             ];
         }
     }
-    apiJson(true, 'Sales order list fetched successfully.', [
-        'items' => $items,
-        'pagination' => apiMobilePaginationPayload($total, $page, $limit),
-    ]);
+    $statusCounts = [];
+    $cres = $conn->query(
+        "SELECT s.sales_status_id, COUNT(*) AS c FROM sales_orders s
+         WHERE {$chartWhereSql} GROUP BY s.sales_status_id"
+    );
+    if ($cres) {
+        while ($cr = $cres->fetch_assoc()) {
+            $statusCounts[(int) $cr['sales_status_id']] = (int) $cr['c'];
+        }
+    }
+    $chartData = [];
+    foreach ($statusData['order_flow'] as $flowId) {
+        $st = $statusData['all'][$flowId] ?? [];
+        $chartData[] = [
+            'sales_status_id' => (string) $flowId,
+            'status_name'     => (string) ($st['name'] ?? ''),
+            'status_color'    => (string) (($st['color'] ?? '') !== '' ? $st['color'] : '#c19a9a'),
+            'count'           => $statusCounts[$flowId] ?? 0,
+        ];
+    }
+
+    apiJson(true, 'Your SalesOrder List.', [
+        'total'       => (string) $total,
+        'perPage'     => (string) $limit,
+        'currentPage' => (string) $page,
+        'totalPage'   => (string) $totalPage,
+        'items'       => $items,
+    ], 200, ['extraData' => ['chart_data' => $chartData]]);
 }
 
 function apiMobileSalesOrderDetail(array $input)
@@ -4628,22 +4749,446 @@ function apiMobileSalesOrderDetail(array $input)
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'sales_orders', 'view', 'sales_orders', 'view');
     require_once __DIR__ . '/sales_order_helper.php';
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['id'] ?? ($input['sales_order_id'] ?? 0));
     $row = getSalesOrderRow($id);
-    if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
+    if (!$row || !dbIsStatusActive($row['status'] ?? 0) || !canAccessSalesOrderRecord($row)) {
         apiJson(false, 'Sales order not found.', null, 404);
     }
-    $row['items'] = getSalesOrderItems($id);
-    apiJson(true, 'Sales order detail fetched successfully.', $row);
+
+    $conn = getDBConnection();
+    $idStr = static function ($v) {
+        $n = (int) ($v ?? 0);
+        return $n > 0 ? (string) $n : '';
+    };
+    $money = static function ($v) {
+        return number_format((float) $v, 2, '.', '');
+    };
+    $num = static function ($v) {
+        $s = rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.');
+        return $s === '' || $s === '-0' ? '0' : $s;
+    };
+
+    $custId = (int) ($row['customer_id'] ?? 0);
+    $cust = [];
+    if ($custId > 0) {
+        $cres = $conn->query(
+            "SELECT c.*, mc.name AS country_name, mc.code AS country_code,
+                    ms.name AS state_name, mci.name AS city_name
+             FROM customers c
+             LEFT JOIN master_countries mc ON mc.id = c.country_id
+             LEFT JOIN master_states ms ON ms.id = c.state_id
+             LEFT JOIN master_cities mci ON mci.id = c.city_id
+             WHERE c.id = {$custId} LIMIT 1"
+        );
+        if ($cres && ($cr = $cres->fetch_assoc())) {
+            $cust = $cr;
+        }
+    }
+    $countryName = trim((string) ($cust['country_name'] ?? ''));
+    $countryCode = trim((string) ($cust['country_code'] ?? ''));
+    $isIndia = ($countryName === '' && $countryCode === '')
+        ? true
+        : (strtolower($countryName) === 'india' || strtoupper($countryCode) === 'IN');
+    $applyGst = $isIndia && (int) ($row['apply_gst'] ?? 1) === 1;
+
+    $quotationId = (int) ($row['quotation_id'] ?? 0);
+    $quo = [];
+    if ($quotationId > 0) {
+        $qres = $conn->query("SELECT * FROM quotation WHERE id = {$quotationId} LIMIT 1");
+        if ($qres && ($qr = $qres->fetch_assoc())) {
+            $quo = $qr;
+        }
+    }
+
+    $userNames = [];
+    $userIds = array_values(array_unique(array_filter([
+        (int) ($row['created_by'] ?? 0),
+        (int) ($row['updated_by'] ?? 0),
+    ])));
+    if ($userIds !== []) {
+        $ures = $conn->query('SELECT id, full_name FROM users WHERE id IN (' . implode(',', $userIds) . ')');
+        if ($ures) {
+            while ($ur = $ures->fetch_assoc()) {
+                $userNames[(int) $ur['id']] = (string) ($ur['full_name'] ?? '');
+            }
+        }
+    }
+
+    $expectedDispatch = (string) ($row['sales_order_date'] ?? '');
+    $dres = $conn->query(
+        "SELECT expected_dispatch_date FROM dispatch
+         WHERE sales_order_id = {$id} AND status = 'active' AND expected_dispatch_date IS NOT NULL
+         ORDER BY id DESC LIMIT 1"
+    );
+    if ($dres && ($dr = $dres->fetch_assoc()) && !empty($dr['expected_dispatch_date'])) {
+        $expectedDispatch = (string) $dr['expected_dispatch_date'];
+    }
+
+    $rawItems = getSalesOrderItems($id);
+    if (!function_exists('getDispatchedQtyBySoItem')) {
+        require_once __DIR__ . '/dispatch_helper.php';
+    }
+    $dispatched = getDispatchedQtyBySoItem($id);
+
+    $productMap = [];
+    $variantMap = [];
+    $productIds = array_values(array_unique(array_filter(array_map(static function ($it) {
+        return (int) ($it['product_id'] ?? 0);
+    }, $rawItems))));
+    $variantIds = array_values(array_unique(array_filter(array_map(static function ($it) {
+        return (int) ($it['variant_id'] ?? 0);
+    }, $rawItems))));
+    if ($productIds !== []) {
+        $pres = $conn->query(
+            'SELECT id, name, code, product_category_id, product_subcategory_id, product_tax_id,
+                    order_unit_id, display_unit_id, attachment
+             FROM master_products WHERE id IN (' . implode(',', $productIds) . ')'
+        );
+        if ($pres) {
+            while ($pr = $pres->fetch_assoc()) {
+                $productMap[(int) $pr['id']] = $pr;
+            }
+        }
+    }
+    if ($variantIds !== []) {
+        $vres = $conn->query(
+            'SELECT id, name, code, weight, including_gst
+             FROM master_product_variants WHERE id IN (' . implode(',', $variantIds) . ')'
+        );
+        if ($vres) {
+            while ($vr = $vres->fetch_assoc()) {
+                $variantMap[(int) $vr['id']] = $vr;
+            }
+        }
+    }
+
+    $soItems = [];
+    $totalQty = 0.0;
+    $totalAmount = 0.0;
+    $totalTaxable = 0.0;
+    $totalGst = 0.0;
+    $totalSub = 0.0;
+    $dispOrder = 1;
+    foreach ($rawItems as $it) {
+        $itemId = (int) ($it['id'] ?? 0);
+        $qty = (float) ($it['qty'] ?? 0);
+        $rate = (float) ($it['rate'] ?? 0);
+        $taxable = (float) ($it['amount'] ?? ($qty * $rate));
+        $gstPct = $applyGst ? (float) ($it['gst_rate'] ?? 0) : 0.0;
+        $gstAmt = $applyGst ? (float) ($it['tax_amount'] ?? 0) : 0.0;
+        $sub = $taxable + $gstAmt;
+        $remaining = max(0, round($qty - (float) ($dispatched[$itemId] ?? 0), 2));
+
+        $totalQty += $qty;
+        $totalAmount += $rate;
+        $totalTaxable += $taxable;
+        $totalGst += $gstAmt;
+        $totalSub += $sub;
+
+        $prod = $productMap[(int) ($it['product_id'] ?? 0)] ?? [];
+        $var = $variantMap[(int) ($it['variant_id'] ?? 0)] ?? [];
+        $pName = (string) (($prod['name'] ?? '') !== '' ? $prod['name'] : ($it['product_name'] ?? ''));
+        $vName = (string) ($var['name'] ?? '');
+        $pCode = (string) (($var['code'] ?? '') !== '' ? $var['code'] : ($prod['code'] ?? ''));
+        $fullProd = implode(' - ', array_filter([$pName, $vName, $pCode], static function ($x) {
+            return $x !== '';
+        }));
+        $unit = (string) ($it['unit'] ?? '');
+
+        $soItems[] = [
+            'item_id'                  => (string) $itemId,
+            'product_id'               => $idStr($it['product_id'] ?? 0),
+            'product_name'             => $pName,
+            'hsn_code'                 => (string) ($it['hsn'] ?? ''),
+            'product_category_id'      => $idStr($prod['product_category_id'] ?? 0),
+            'product_sub_category_id'  => $idStr($prod['product_subcategory_id'] ?? 0),
+            'product_tax_id'           => $idStr($prod['product_tax_id'] ?? 0),
+            'unit_id'                  => $idStr($prod['order_unit_id'] ?? 0),
+            'display_unit_id'          => $idStr($prod['display_unit_id'] ?? 0),
+            'attachment'               => ($prod['attachment'] ?? '') !== '' ? (string) $prod['attachment'] : null,
+            'platform'                 => null,
+            'status'                   => 'active',
+            'id'                       => $idStr($it['variant_id'] ?? 0),
+            'product_code'             => $pCode,
+            'product_variant_id'       => $idStr($it['variant_id'] ?? 0),
+            'variant_name'             => $vName,
+            'product_variant_price_id' => $idStr($it['variant_id'] ?? 0),
+            'price'                    => $num($rate),
+            'product_weight'           => $num($var['weight'] ?? 0),
+            'inner_pack_qty'           => '0',
+            'outer_pack_qty'           => '0',
+            'including_gst'            => (string) ((int) ($var['including_gst'] ?? 0)),
+            'display_unit_name'        => $unit,
+            'gst'                      => $num($gstPct),
+            'description'              => '',
+            'discount'                 => '0',
+            'price_list_product_id'    => null,
+            'quantity'                 => $unit !== '' ? strtolower($unit) : 'qty',
+            'tax_type'                 => 'product_wise',
+            'is_quantity_decimal'      => '0',
+            'base_price'               => $num($rate),
+            'original_price'           => $num($rate),
+            'discounted_selling_price' => $num($rate),
+            'price_gst_amount'         => '0',
+            'gst_amount'               => $num($gstAmt),
+            'rate_in_amount'           => $num($rate),
+            'amount'                   => $num($rate),
+            'taxable_amount'           => $num($taxable),
+            'subtotal'                 => $num($sub),
+            'product'                  => $fullProd !== '' ? $fullProd : $pName,
+            'sales_order_item_id'      => (string) $itemId,
+            'quotation_item_id'        => '',
+            'sales_order_id'           => (string) $id,
+            'display_order'            => (string) ($dispOrder++),
+            'outer_quantity'           => '1',
+            'inner_quantity'           => '1',
+            'loose_quantity'           => '0',
+            'kg_quantity'              => $num($qty),
+            'item_quantity'            => $num($qty),
+            'remaining_quantity'       => $num($remaining),
+            'discount_flat'            => '0',
+            'discount_percentage'      => '0',
+            'gst_in_percentage'        => $money($gstPct),
+        ];
+    }
+
+    $transportCharge = (float) ($row['transport_charges'] ?? 0);
+    $packingCharge = (float) ($row['freight_charges'] ?? 0);
+    $storedGrand = (float) ($row['grand_total'] ?? 0);
+    $grandTotal = $storedGrand > 0 ? $storedGrand : round($totalSub + $transportCharge + $packingCharge);
+    $roundOff = $grandTotal - ($totalSub + $transportCharge + $packingCharge);
+
+    $tcId = (int) ($row['terms_condition_id'] ?? 0);
+    $tcTitle = '';
+    if ($tcId > 0) {
+        $tcRes = $conn->query("SELECT name FROM master_terms_conditions WHERE id = {$tcId} LIMIT 1");
+        if ($tcRes && ($tcr = $tcRes->fetch_assoc())) {
+            $tcTitle = (string) ($tcr['name'] ?? '');
+        }
+    }
+
+    $plId = (int) ($cust['price_list_id'] ?? 0);
+    $plTitle = '';
+    if ($plId > 0) {
+        $plRes = $conn->query(
+            "SELECT title, price_list_no FROM price_list WHERE id = {$plId} AND deleted_at IS NULL LIMIT 1"
+        );
+        if ($plRes && ($plr = $plRes->fetch_assoc())) {
+            $plTitle = trim((string) ($plr['title'] ?? ''));
+            if ($plTitle === '') {
+                $plTitle = trim((string) ($plr['price_list_no'] ?? ''));
+            }
+        } else {
+            $plId = 0;
+        }
+    }
+
+    $masterIdByName = static function ($table, $name) use ($conn) {
+        $name = trim((string) $name);
+        if ($name === '') {
+            return 0;
+        }
+        $res = $conn->query(
+            'SELECT id FROM `' . $table . "` WHERE name = '" . $conn->real_escape_string($name) . "' LIMIT 1"
+        );
+        return ($res && ($r = $res->fetch_assoc())) ? (int) $r['id'] : 0;
+    };
+    $tbName = trim((string) ($row['transport_by'] ?? ''));
+    $tdName = trim((string) ($row['transporter_detail'] ?? ''));
+    $tbId = (int) ($quo['transport_by_id'] ?? 0);
+    if ($tbId <= 0 || $tbName === '') {
+        $tbId = $masterIdByName('master_transport_by', $tbName);
+    }
+    $tdId = (int) ($quo['transport_details_id'] ?? 0);
+    if ($tdId <= 0 || $tdName === '') {
+        $tdId = $masterIdByName('master_transporter_details', $tdName);
+    }
+
+    $statusId = (int) ($row['sales_status_id'] ?? 0);
+    $statusRow = apiMobileQuotationStatusData($conn)['all'][$statusId] ?? [];
+    $createdBy = (int) ($row['created_by'] ?? 0);
+    $updatedBy = (int) ($row['updated_by'] ?? 0);
+    $phone = (string) (($row['phone'] ?? '') !== '' ? $row['phone'] : ($cust['phone'] ?? ''));
+    $gstNo = (string) (($row['gstin'] ?? '') !== '' ? $row['gstin'] : ($cust['gstin'] ?? ''));
+
+    apiJson(true, 'Sales Order detail retrieved successfully.', [
+        'id'                             => (string) $id,
+        'quotation_id'                   => $idStr($quotationId),
+        'quotation_no'                   => (string) ($quo['quotation_no'] ?? ''),
+        'company_quantity'               => 'qty',
+        'sales_order_no'                 => (string) ($row['sales_order_no'] ?? ''),
+        'sales_order_date'               => (string) ($row['sales_order_date'] ?? ''),
+        'expected_dispatch_date'         => $expectedDispatch,
+        'customer_id'                    => $idStr($custId),
+        'customer'                       => [
+            'id'                  => $idStr($custId),
+            'customer_name'       => (string) ($cust['customer_name'] ?? ($row['customer_name'] ?? '')),
+            'client_code'         => (string) ($cust['customer_code'] ?? ''),
+            'contact_person_name' => (string) ($cust['contact_person'] ?? ''),
+            'email'               => (string) ($cust['email'] ?? ''),
+            'mobile_number'       => (string) ($cust['phone'] ?? ''),
+            'address'             => (string) ($cust['address'] ?? ''),
+            'country_id'          => $idStr($cust['country_id'] ?? 0),
+            'country'             => $countryName,
+            'state_id'            => $idStr($cust['state_id'] ?? 0),
+            'state'               => (string) ($cust['state_name'] ?? ''),
+            'city_id'             => $idStr($cust['city_id'] ?? 0),
+            'city'                => (string) ($cust['city_name'] ?? ''),
+            'gst_number'          => (string) ($cust['gstin'] ?? ''),
+        ],
+        'contact_person_name'            => (string) ($cust['contact_person'] ?? ''),
+        'phone'                          => $phone,
+        'state'                          => (string) ($cust['state_name'] ?? ''),
+        'gst_number'                     => $gstNo,
+        'address'                        => (string) ($row['address'] ?? ''),
+        'shipping_address'               => (string) ($row['shipping_address'] ?? ''),
+        'billing_address'                => (string) ($row['billing_address'] ?? ''),
+        'term_condition_id'              => $idStr($tcId),
+        'term_condition'                 => [
+            'id'    => $idStr($tcId),
+            'title' => $tcTitle,
+        ],
+        'term_and_condition'             => (string) ($row['terms_conditions'] ?? ''),
+        'price_list_id'                  => $idStr($plId),
+        'price_list'                     => [
+            'id'   => $idStr($plId),
+            'name' => $plTitle,
+        ],
+        'transport_by_id'                => $idStr($tbId),
+        'transport_by'                   => [
+            'id'   => $idStr($tbId),
+            'name' => $tbName,
+        ],
+        'transport_details_id'           => $idStr($tdId),
+        'transport_detail'               => [
+            'id'   => $idStr($tdId),
+            'name' => $tdName,
+        ],
+        'cash_discount_percentage'       => $money($quo['cash_discount_percentage'] ?? 0),
+        'cash_discount_amount'           => $money($quo['cash_discount_amount'] ?? 0),
+        'additional_discount_percentage' => $money($quo['additional_discount_percentage'] ?? 0),
+        'additional_discount_amount'     => $money($quo['additional_discount_amount'] ?? 0),
+        'packing_forwarding_charge'      => $money($packingCharge),
+        'transport_charge'               => $money($transportCharge),
+        'total_taxable'                  => $money($totalTaxable + $transportCharge + $packingCharge),
+        'is_gst_applicable'              => $applyGst ? '1' : '0',
+        'gst_amount'                     => $money($totalGst),
+        'is_tcs_applicable'              => ((int) ($quo['is_tcs_applicable'] ?? 0) === 1) ? '1' : '0',
+        'tcs_amount'                     => $money($quo['tcs_amount'] ?? 0),
+        'round_off'                      => $num($roundOff),
+        'grand_total'                    => $money($grandTotal),
+        'master_quantity'                => $money($totalQty),
+        'master_amount'                  => $money($totalAmount),
+        'master_taxable_amount'          => $money($totalTaxable + $transportCharge + $packingCharge),
+        'master_gst_amount'              => $money($totalGst),
+        'master_sub_total'               => $money($totalSub + $transportCharge + $packingCharge),
+        'regards'                        => trim(strip_tags(str_ireplace(['<br>', '<br/>', '<br />', '</p><p>'], "\n", (string) ($quo['regards'] ?? '')))),
+        'notes'                          => (string) ($row['remarks'] ?? ''),
+        'latitude'                       => (string) ($quo['latitude'] ?? ''),
+        'longitude'                      => (string) ($quo['longitude'] ?? ''),
+        'sales_order_repeat'             => '',
+        'sales_status_id'                => $idStr($statusId),
+        'sales_status'                   => [
+            'id'           => $idStr($statusId),
+            'statusname'   => (string) ($statusRow['name'] ?? ''),
+            'status_color' => (string) (($statusRow['color'] ?? '') !== '' ? $statusRow['color'] : '#c19a9a'),
+            'is_revise'    => false,
+            'is_repeat'    => false,
+        ],
+        'status'                         => (string) ($row['status'] ?? ''),
+        'created_by'                     => $idStr($createdBy),
+        'created_type'                   => 'team',
+        'created_by_name'                => (string) ($userNames[$createdBy] ?? ''),
+        'updated_by'                     => $idStr($updatedBy),
+        'updated_type'                   => 'team',
+        'sales_order_items'              => $soItems,
+        'next_status'                    => apiMobileSalesOrderNextStatus($conn, $statusId),
+    ]);
 }
 
 function apiMobileSalesOrderAddEdit(array $input)
 {
     $auth = apiMobileAuth(true);
-    $id = (int) ($input['id'] ?? 0);
+    $id = (int) ($input['edit_id'] ?? ($input['id'] ?? 0));
     apiMobileRequireAppOrWeb($auth, 'sales_orders', $id > 0 ? 'update' : 'add', 'sales_orders', $id > 0 ? 'edit' : 'add');
     require_once __DIR__ . '/sales_order_helper.php';
-    $result = saveSalesOrder($input, $id, (int) ($auth['id'] ?? 0));
+
+    $existing = null;
+    if ($id > 0) {
+        $existing = getSalesOrderRow($id);
+        if (!$existing || !canAccessSalesOrderRecord($existing) || !dbIsStatusActive($existing['status'] ?? 0)) {
+            apiJson(false, 'Sales order not found.', null, 404);
+        }
+    }
+
+    $conn = getDBConnection();
+    $masterName = static function ($table, $masterId) use ($conn) {
+        $masterId = (int) $masterId;
+        if ($masterId <= 0) {
+            return '';
+        }
+        $res = $conn->query('SELECT name FROM `' . $table . '` WHERE id = ' . $masterId . ' LIMIT 1');
+        return ($res && ($r = $res->fetch_assoc())) ? (string) ($r['name'] ?? '') : '';
+    };
+    $transportBy = $masterName('master_transport_by', $input['transport_by_id'] ?? 0);
+    if ($transportBy === '' && !is_array($input['transport_by'] ?? null)) {
+        $transportBy = (string) ($input['transport_by'] ?? '');
+    }
+    $transporterDetail = $masterName('master_transporter_details', $input['transport_details_id'] ?? 0);
+    if ($transporterDetail === '' && !is_array($input['transporter_detail'] ?? null)) {
+        $transporterDetail = (string) ($input['transporter_detail'] ?? '');
+    }
+
+    $data = [
+        'sales_order_date'   => (string) ($input['sales_order_date'] ?? ''),
+        'customer_id'        => (int) ($input['customer_id'] ?? 0),
+        'quotation_id'       => (int) ($input['quotation_id'] ?? 0),
+        'inquiry_id'         => (int) ($input['inquiry_id'] ?? 0),
+        'terms_condition_id' => (int) ($input['term_condition_id'] ?? ($input['terms_condition_id'] ?? 0)),
+        'transport_by'       => $transportBy,
+        'transporter_detail' => $transporterDetail,
+        'gstin'              => (string) ($input['gst_no'] ?? ($input['gst_number'] ?? ($input['gstin'] ?? ''))),
+        'apply_gst'          => (string) ($input['is_gst_applicable'] ?? ($input['apply_gst'] ?? '1')) === '1' ? '1' : '0',
+        'billing_address'    => (string) ($input['billing_address'] ?? ''),
+        'shipping_address'   => (string) ($input['shipping_address'] ?? ''),
+        'freight_charges'    => (float) ($input['packing_forwarding_charge'] ?? ($input['freight_charges'] ?? 0)),
+        'transport_charges'  => (float) ($input['transport_charge'] ?? ($input['transport_charges'] ?? 0)),
+        'remarks'            => apiMobilePlainToHtml($input['notes'] ?? ($input['remarks'] ?? '')),
+        'product_id'         => [],
+        'variant_id'         => [],
+        'hsn'                => [],
+        'unit'               => [],
+        'qty'                => [],
+        'rate'               => [],
+    ];
+    if ($existing) {
+        $data['sales_order_no'] = (string) ($existing['sales_order_no'] ?? '');
+        $data['quotation_id'] = (int) ($existing['quotation_id'] ?? 0);
+    } elseif (!empty($input['sales_order_no'])) {
+        $data['sales_order_no'] = (string) $input['sales_order_no'];
+    }
+
+    $products = $input['products'] ?? ($input['items'] ?? []);
+    if (is_string($products)) {
+        $products = json_decode($products, true);
+    }
+    foreach ((array) $products as $p) {
+        if (!is_array($p)) {
+            continue;
+        }
+        $productId = (int) ($p['product_id'] ?? 0);
+        if ($productId <= 0) {
+            continue;
+        }
+        $data['product_id'][] = $productId;
+        $data['variant_id'][] = (int) ($p['product_variant_price_id'] ?? ($p['product_variant_id'] ?? ($p['variant_id'] ?? 0)));
+        $data['hsn'][]        = (string) ($p['hsn_code'] ?? ($p['hsn'] ?? ''));
+        $data['unit'][]       = (string) ($p['unit'] ?? '');
+        $data['qty'][]        = (float) ($p['quantity'] ?? ($p['qty'] ?? ($p['item_quantity'] ?? 1)));
+        $data['rate'][]       = (float) ($p['rate_in_amount'] ?? ($p['price'] ?? ($p['rate'] ?? 0)));
+    }
+
+    $result = saveSalesOrder($data, $id, (int) ($auth['id'] ?? 0));
     if (empty($result['ok'])) {
         apiJson(false, (string) ($result['error'] ?? 'Save failed.'), null, 400);
     }
@@ -4662,6 +5207,14 @@ function apiMobileSalesOrderDelete(array $input)
     if ($id <= 0) {
         apiJson(false, 'delete_id is required.', null, 422);
     }
+    $row = getSalesOrderRow($id);
+    if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
+        apiJson(false, 'Sales order not found or already deleted.', null, 404);
+    }
+    $isAdm = function_exists('isAdmin') && isAdmin();
+    if (!$isAdm && (int) ($row['created_by'] ?? 0) !== (int) ($auth['id'] ?? 0)) {
+        apiJson(false, 'You can delete only your own sales orders.', null, 403);
+    }
     if (!softDeleteSalesOrder($id)) {
         apiJson(false, 'Sales order not found or already deleted.', null, 404);
     }
@@ -4673,56 +5226,119 @@ function apiMobileSalesOrderApprove(array $input)
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'sales_orders', 'update', 'sales_orders', 'edit');
     require_once __DIR__ . '/sales_order_helper.php';
-    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
+    $id = (int) ($input['id'] ?? ($input['sales_order_id'] ?? 0));
+    $nextStatusId = (int) ($input['next_status_id'] ?? 0);
     if ($id <= 0) {
-        apiJson(false, 'delete_id is required.', null, 422);
+        apiJson(false, 'id is required.', null, 422);
     }
-    $status = strtolower(trim((string) ($input['status'] ?? 'approve')));
-    if (in_array($status, ['approve', 'approved'], true) && function_exists('approveSalesOrder')) {
-        $ok = approveSalesOrder($id);
-        if (!$ok) {
-            apiJson(false, 'Unable to approve sales order.', null, 400);
-        }
-        apiJson(true, 'Sales order approved successfully.', ['id' => $id]);
+    if ($nextStatusId <= 0) {
+        apiJson(false, 'next_status_id is required.', null, 422);
     }
-    $statusId = (int) ($input['sales_status_id'] ?? 0);
-    if ($statusId <= 0 && ctype_digit($status)) {
-        $statusId = (int) $status;
-    }
-    if ($statusId <= 0) {
-        apiJson(false, 'sales_status_id is required when not approving.', null, 422);
-    }
-    $conn = getDBConnection();
-    $ok = $conn->query(
-        'UPDATE sales_orders SET sales_status_id = ' . $statusId
-        . ', updated_by = ' . (int) ($auth['id'] ?? 0)
-        . ' WHERE id = ' . $id . " AND status = 'active'"
-    );
-    if (!$ok || (int) $conn->affected_rows <= 0) {
+    $row = getSalesOrderRow($id);
+    if (!$row || !canAccessSalesOrderRecord($row) || !dbIsStatusActive($row['status'] ?? 0)) {
         apiJson(false, 'Sales order not found.', null, 404);
     }
-    apiJson(true, 'Sales order status updated successfully.', ['id' => $id, 'sales_status_id' => $statusId]);
+
+    $conn = getDBConnection();
+    $statusData = apiMobileQuotationStatusData($conn);
+    $currentId = (int) ($row['sales_status_id'] ?? 0);
+    if ($nextStatusId === $currentId) {
+        apiJson(false, 'Sales order is already in this status.', null, 400);
+    }
+    $pos = array_search($currentId, $statusData['order_flow'], true);
+    $expectedNextId = ($pos !== false && isset($statusData['order_flow'][$pos + 1]))
+        ? (int) $statusData['order_flow'][$pos + 1]
+        : 0;
+    if ($expectedNextId <= 0 || $nextStatusId !== $expectedNextId) {
+        apiJson(false, 'Invalid next_status_id for this sales order.', null, 422);
+    }
+    if ($nextStatusId !== getApproveSalesStatusId()) {
+        apiJson(false, 'Only Approve status can be set from here.', null, 400);
+    }
+
+    $result = approveSalesOrder($id);
+    if (empty($result['ok'])) {
+        apiJson(false, (string) ($result['message'] ?? 'Unable to approve sales order.'), null, 400);
+    }
+
+    $newStatus = $statusData['all'][$nextStatusId] ?? [];
+    apiJson(true, 'Sales order approved successfully.', [
+        'id'              => (string) $id,
+        'sales_order_no'  => (string) ($row['sales_order_no'] ?? ''),
+        'sales_status_id' => (string) $nextStatusId,
+        'sales_status'    => [
+            'id'           => (string) $nextStatusId,
+            'statusname'   => (string) ($newStatus['name'] ?? ''),
+            'status_color' => (string) (($newStatus['color'] ?? '') !== '' ? $newStatus['color'] : '#c19a9a'),
+        ],
+        'next_status'     => apiMobileSalesOrderNextStatus($conn, $nextStatusId),
+    ]);
 }
 
 function apiMobileSalesOrderPdf(array $input)
 {
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'sales_orders', 'view', 'sales_orders', 'view');
-    $id = (int) ($input['delete_id'] ?? ($input['id'] ?? 0));
+    $id = (int) ($input['id'] ?? ($input['sales_order_id'] ?? 0));
     if ($id <= 0) {
-        apiJson(false, 'delete_id is required.', null, 422);
+        apiJson(false, 'id is required.', null, 422);
     }
     require_once __DIR__ . '/sales_order_helper.php';
     $row = getSalesOrderRow($id);
-    if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
+    if (!$row || !dbIsStatusActive($row['status'] ?? 0) || !canAccessSalesOrderRecord($row)) {
         apiJson(false, 'Sales order not found.', null, 404);
     }
-    $printUrl = app_url('sales_orders/print.php?id=' . $id);
-    $pdfUrl = app_url('sales_orders/print.php?id=' . $id . '&download=1');
-    apiJson(true, 'Sales order PDF ready.', [
-        'id' => $id,
-        'pdf_url' => $pdfUrl,
-        'print_url' => $printUrl,
-        'note' => 'pdf_url downloads mPDF file; print_url opens HTML print view.',
-    ]);
+    $withoutPrice = (string) ($input['without_price'] ?? '0') === '1';
+    $abs = apiMobileGenerateDocumentPdf('sales_order', $id, $withoutPrice);
+    apiJson(true, 'PDF generated successfully.', $abs + [
+        'sales_order_no' => (string) ($row['sales_order_no'] ?? ''),
+        'sales_order_id' => $id,
+    ], 200, ['_int_id_keys' => ['sales_order_id']]);
+}
+
+function apiMobileQuotationPdf(array $input)
+{
+    $auth = apiMobileAuth(true);
+    apiMobileRequireAppOrWeb($auth, 'quotation', 'view', 'quotation', 'view');
+    $id = (int) ($input['id'] ?? ($input['quotation_id'] ?? 0));
+    if ($id <= 0) {
+        apiJson(false, 'id is required.', null, 422);
+    }
+    require_once __DIR__ . '/quotation_helper.php';
+    $row = getQuotationRow($id);
+    if (!$row || !dbIsStatusActive($row['status'] ?? 0) || !canAccessQuotationRecord($row)) {
+        apiJson(false, 'Quotation not found.', null, 404);
+    }
+    $withoutPrice = (string) ($input['without_price'] ?? '0') === '1';
+    $abs = apiMobileGenerateDocumentPdf('quotation', $id, $withoutPrice);
+    apiJson(true, 'PDF generated successfully.', $abs + [
+        'quotation_no' => (string) ($row['quotation_no'] ?? ''),
+        'quotation_id' => $id,
+    ], 200, ['_int_id_keys' => ['quotation_id']]);
+}
+
+/**
+ * Generates and stores the PDF, returning pdf_url / filename / file_path; responds with 500 on failure.
+ *
+ * @return array{pdf_url:string,filename:string,file_path:string}
+ */
+function apiMobileGenerateDocumentPdf($type, $id, $withoutPrice)
+{
+    require_once __DIR__ . '/settings.php';
+    require_once __DIR__ . '/letterhead_helper.php';
+    require_once __DIR__ . '/document_pdf_helper.php';
+    try {
+        $abs = crmDocumentPdfGenerate($type, $id, $withoutPrice);
+    } catch (Throwable $e) {
+        apiJson(false, 'PDF generation failed: ' . $e->getMessage(), null, 500);
+    }
+    $rel = $abs !== '' ? crmDocumentPdfRelPath($abs) : '';
+    if ($rel === '') {
+        apiJson(false, 'PDF was not saved.', null, 500);
+    }
+    return [
+        'pdf_url'   => app_full_url($rel),
+        'filename'  => basename($abs),
+        'file_path' => '/' . $rel,
+    ];
 }

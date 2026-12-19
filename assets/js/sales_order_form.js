@@ -574,39 +574,18 @@
         return null;
     }
 
-    function setEditorHtml(fieldId, html, tries) {
-        tries = typeof tries === 'number' ? tries : 0;
-        var editor = ckEditors[fieldId];
-        if (editor && typeof editor.setData === 'function') {
-            editor.setData(html || '');
-            return;
-        }
-        if (tries < 20) {
-            setTimeout(function () {
-                setEditorHtml(fieldId, html, tries + 1);
-            }, 100);
-            return;
-        }
-        var el = document.getElementById(fieldId);
-        if (el) el.value = html || '';
-    }
-
     function applyTemplateFromSelect($sel) {
-        var target = $sel.data('target') || 'terms_conditions';
-        var tplId = $sel.val();
-        // Empty selection = keep manual editor content (do not clear)
-        if (!tplId) return;
-        var list = window.QUO_TERMS_TEMPLATES || [];
-        var tpl = findTemplate(list, tplId);
-        if (!tpl) return;
-        setEditorHtml(target, tpl.content || '');
+        var target = document.getElementById($sel.data('target') || 'terms_conditions_preview');
+        if (!target) return;
+        var tpl = findTemplate(window.QUO_TERMS_TEMPLATES || [], $sel.val());
+        target.innerHTML = tpl ? (tpl.content || '') : '';
     }
 
-    // Terms master → CKEditor (optional)
+    // Terms master → read-only preview
     $form.on('change', '.js-quo-tpl', function () {
         applyTemplateFromSelect(jQuery(this));
     });
-    jQuery(document).on('select2:select', '#terms_template', function () {
+    jQuery(document).on('select2:select select2:clear', '#terms_template', function () {
         applyTemplateFromSelect(jQuery(this));
     });
 

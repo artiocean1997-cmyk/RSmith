@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 112; // leave_applications latitude / longitude
+    return 113; // sales_orders.terms_condition_id
 }
 
 /**
@@ -1158,6 +1158,7 @@ function getDbSchemaSql()
                 shipping_address TEXT DEFAULT NULL,
                 transport_by VARCHAR(150) DEFAULT NULL,
                 transporter_detail TEXT DEFAULT NULL,
+                terms_condition_id INT NOT NULL DEFAULT 0,
                 terms_conditions TEXT DEFAULT NULL,
                 remarks TEXT DEFAULT NULL,
                 subtotal DECIMAL(14,2) NOT NULL DEFAULT 0.00,
@@ -3308,6 +3309,7 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'quotation', 'transporter_detail', 'TEXT DEFAULT NULL AFTER transport_by', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'terms_conditions', 'TEXT DEFAULT NULL AFTER transporter_detail', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'terms_condition_id', 'INT NOT NULL DEFAULT 0 AFTER transporter_detail', $log);
+    dbAddColumnIfMissing($conn, 'sales_orders', 'terms_condition_id', 'INT NOT NULL DEFAULT 0 AFTER transporter_detail', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'transport_by_id', 'INT NOT NULL DEFAULT 0 AFTER shipping_address', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'transport_details_id', 'INT NOT NULL DEFAULT 0 AFTER transport_by_id', $log);
     dbAddColumnIfMissing($conn, 'quotation', 'regards', 'TEXT DEFAULT NULL AFTER remarks', $log);

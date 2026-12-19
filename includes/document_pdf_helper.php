@@ -203,19 +203,18 @@ function crmBuildQuotationPdfHtml(array $row, array $items, array $opts = [])
     $html .= '<table class="pdf-title-wrap" width="100%" cellspacing="0" cellpadding="0">'
         . '<tr><td class="pdf-title">' . crmPdfEsc($title) . '</td></tr></table>';
 
+    $metaW = $hideAmounts ? '49%' : '32%';
     $html .= '<table class="pdf-meta" width="100%" cellspacing="0" cellpadding="0"><tr>';
-    $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">' . crmPdfEsc($metaNoLabel) . '</div><div class="val">' . $qNo . '</div></td>';
+    $html .= '<td class="pdf-meta-box" width="' . $metaW . '"><div class="lbl">' . crmPdfEsc($metaNoLabel) . '</div><div class="val">' . $qNo . '</div></td>';
     $html .= '<td class="pdf-meta-gap" width="2%"></td>';
     if ($qExpiry !== '') {
-        $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">Date</div><div class="val">' . crmPdfEsc($qDate) . '</div>'
+        $html .= '<td class="pdf-meta-box" width="' . $metaW . '"><div class="lbl">Date</div><div class="val">' . crmPdfEsc($qDate) . '</div>'
             . '<div class="lbl" style="margin-top:6px;">Expiry</div><div class="val">' . crmPdfEsc($qExpiry) . '</div></td>';
     } else {
-        $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">Date</div><div class="val">' . crmPdfEsc($qDate) . '</div></td>';
+        $html .= '<td class="pdf-meta-box" width="' . $metaW . '"><div class="lbl">Date</div><div class="val">' . crmPdfEsc($qDate) . '</div></td>';
     }
-    $html .= '<td class="pdf-meta-gap" width="2%"></td>';
-    if ($hideAmounts) {
-        $html .= '<td class="pdf-meta-box" width="32%"><div class="lbl">&nbsp;</div><div class="val">&nbsp;</div></td>';
-    } else {
+    if (!$hideAmounts) {
+        $html .= '<td class="pdf-meta-gap" width="2%"></td>';
         $html .= '<td class="pdf-meta-box pdf-meta-total" width="32%"><div class="lbl">Grand Total</div><div class="val pdf-num">'
             . $pdfMoney($row['grand_total'] ?? 0) . '</div></td>';
     }
@@ -676,7 +675,7 @@ function crmDocumentPdfUploadDir($type = 'quotation')
  * @param string $type quotation|sales_order
  * @param string $docNo
  */
-function crmDocumentPdfStoragePath($type, $docNo)
+function crmDocumentPdfStoragePath($type, $docNo, $withoutPrice = false)
 {
     $dir = crmDocumentPdfUploadDir($type);
     if ($dir === '') {
@@ -686,7 +685,84 @@ function crmDocumentPdfStoragePath($type, $docNo)
     if ($safe === '') {
         $safe = $type . '_' . date('Ymd_His');
     }
-    return $dir . '/' . $safe . '.pdf';
+    return $dir . '/' . $safe . ($withoutPrice ? '_without_price' : '') . '.pdf';
+}
+
+/**
+ * Regenerate quotation / sales order PDF with the same layout as web Print.
+ * Without-price copy hides rates, amounts and totals and is stored as <no>_without_price.pdf.
+ *
+ * @param string $type quotation|sales_order
+ * @return string Absolute path of the saved PDF, or '' on failure
+ */
+function crmDocumentPdfGenerate($type, $id, $withoutPrice = false)
+{
+    $id = (int) $id;
+    if ($id <= 0 || !in_array($type, ['quotation', 'sales_order'], true)) {
+        return '';
+    }
+    if (!function_exists('isIndiaCountryId')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
+    if ($type === 'quotation') {
+        if (!function_exists('getQuotationRow')) {
+            require_once __DIR__ . '/quotation_helper.php';
+        }
+        $row = getQuotationRow($id);
+        if (!$row) {
+            return '';
+        }
+        $docNo = (string) ($row['quotation_no'] ?? ('quotation_' . $id));
+        $items = getQuotationItems($id);
+        $termsHtml = sanitizeQuotationHtml($row['terms_conditions'] ?? '');
+        $isProductionView = false;
+    } else {
+        if (!function_exists('getSalesOrderRow')) {
+            require_once __DIR__ . '/sales_order_helper.php';
+        }
+        $row = getSalesOrderRow($id);
+        if (!$row) {
+            return '';
+        }
+        $docNo = (string) ($row['sales_order_no'] ?? ('sales_order_' . $id));
+        $items = getSalesOrderItems($id);
+        $termsHtml = sanitizeSalesOrderHtml($row['terms_conditions'] ?? '');
+        $isProductionView = function_exists('isProductionRole') && isProductionRole();
+    }
+
+    $showGst = isIndiaCountryId((int) ($row['country_id'] ?? 0));
+    $isIGST = $showGst && isIgstForCustomerState((int) ($row['state_id'] ?? 0));
+    $storePath = crmDocumentPdfStoragePath($type, $docNo, $withoutPrice);
+    if ($storePath === '') {
+        return '';
+    }
+    if (is_file($storePath)) {
+        @unlink($storePath);
+    }
+    $opts = [
+        'dest' => 'F',
+        'file' => $storePath,
+        'is_igst' => $isIGST,
+        'show_gst' => $showGst,
+        'terms_html' => $isProductionView ? '' : $termsHtml,
+        'hide_amounts' => $withoutPrice || $isProductionView,
+        'letterhead' => true,
+        'show_sign' => false,
+        'embed_letterhead_img' => false,
+        'watermark' => true,
+    ];
+    if ($type === 'quotation') {
+        $opts['doc_title'] = 'QUOTATION';
+        $saved = crmOutputQuotationPdf($row, $items, $opts);
+    } else {
+        $opts['doc_title'] = $isProductionView ? 'PRODUCTION ORDER' : 'SALES ORDER';
+        $opts['meta_no_label'] = 'Sales Order No';
+        $saved = crmOutputSalesOrderPdf($row, $items, $opts);
+    }
+    if (is_string($saved) && is_file($saved)) {
+        return $saved;
+    }
+    return is_file($storePath) ? $storePath : '';
 }
 
 /**
@@ -697,6 +773,10 @@ function crmDocumentPdfStoragePath($type, $docNo)
  */
 function crmDocumentPdfDeleteStored($type, $docNo)
 {
+    $noPricePath = crmDocumentPdfStoragePath($type, $docNo, true);
+    if ($noPricePath !== '' && is_file($noPricePath)) {
+        @unlink($noPricePath);
+    }
     $path = crmDocumentPdfStoragePath($type, $docNo);
     if ($path === '' || !is_file($path)) {
         return false;

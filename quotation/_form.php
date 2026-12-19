@@ -68,7 +68,7 @@ foreach (getActiveMasterRows('terms_conditions', 'sort_order ASC, name ASC') as 
     ];
 }
 $selectedTermsId = (int) ($row['terms_condition_id'] ?? 0);
-$selectedTermsContent = (string) ($row['terms_conditions'] ?? '');
+$selectedTermsContent = '';
 if ($selectedTermsId > 0 && !in_array($selectedTermsId, array_column($termsTemplates, 'id'), true)) {
     $tcRes = getDBConnection()->query(
         'SELECT id, name, content FROM master_terms_conditions WHERE id = ' . $selectedTermsId . ' LIMIT 1'
@@ -81,7 +81,7 @@ if ($selectedTermsId > 0 && !in_array($selectedTermsId, array_column($termsTempl
         ];
     }
 }
-if ($selectedTermsId > 0 && trim($selectedTermsContent) === '') {
+if ($selectedTermsId > 0) {
     foreach ($termsTemplates as $tpl) {
         if ($tpl['id'] === $selectedTermsId) {
             $selectedTermsContent = $tpl['content'];
@@ -652,18 +652,15 @@ if ($selectedTransportDetailsId > 0 && !in_array($selectedTransportDetailsId, ar
                     <label for="terms_template">Terms &amp; Conditions</label>
                     <div class="quo-tpl-row">
                         <select id="terms_template" name="terms_condition_id" class="form-control js-select2 js-quo-tpl"
-                            data-target="terms_conditions" data-placeholder="Select from master (optional)…">
+                            data-target="terms_conditions_preview" data-placeholder="Select from master (optional)…">
                             <option value="">Select from master (optional)…</option>
                             <?php foreach ($termsTemplates as $tpl): ?>
                                 <option value="<?php echo (int) $tpl['id']; ?>" <?php echo $selectedTermsId === (int) $tpl['id'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($tpl['name']); ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <small class="form-help">Select a template to fill the editor below, then edit if needed.</small>
-                    <textarea id="terms_conditions" name="terms_conditions" class="form-control js-ckeditor" rows="8"
-                        placeholder="Payment, delivery, warranty terms &amp; conditions"><?php
-                                                                                            echo str_ireplace('</textarea>', '&lt;/textarea&gt;', $selectedTermsContent);
-                                                                                            ?></textarea>
+                    <small class="form-help">Terms come from the Terms &amp; Conditions master and cannot be edited here.</small>
+                    <div id="terms_conditions_preview" class="terms-preview"><?php echo sanitizeQuotationHtml($selectedTermsContent); ?></div>
                 </div>
             </div>
             <div class="col-md-12">

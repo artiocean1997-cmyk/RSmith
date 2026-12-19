@@ -58,6 +58,28 @@ foreach (getActiveMasterRows('terms_conditions', 'sort_order ASC, name ASC') as 
         'content' => (string) ($tpl['content'] ?? ''),
     ];
 }
+$selectedTermsId = (int) ($row['terms_condition_id'] ?? 0);
+$selectedTermsContent = '';
+if ($selectedTermsId > 0) {
+    if (!in_array($selectedTermsId, array_column($termsTemplates, 'id'), true)) {
+        $tcRes = getDBConnection()->query(
+            'SELECT id, name, content FROM master_terms_conditions WHERE id = ' . $selectedTermsId . ' LIMIT 1'
+        );
+        if ($tcRes && ($tcRow = $tcRes->fetch_assoc())) {
+            $termsTemplates[] = [
+                'id' => (int) $tcRow['id'],
+                'name' => (string) ($tcRow['name'] ?? ''),
+                'content' => (string) ($tcRow['content'] ?? ''),
+            ];
+        }
+    }
+    foreach ($termsTemplates as $tpl) {
+        if ($tpl['id'] === $selectedTermsId) {
+            $selectedTermsContent = $tpl['content'];
+            break;
+        }
+    }
+}
 $transportByOptions = [];
 foreach (getActiveMasterRows('transport_by', 'sort_order ASC, name ASC') as $tpl) {
     $transportByOptions[] = [
@@ -491,19 +513,16 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                 <div class="form-group">
                     <label for="terms_template">Terms &amp; Conditions</label>
                     <div class="quo-tpl-row">
-                        <select id="terms_template" class="form-control js-select2 js-quo-tpl"
-                                data-target="terms_conditions" data-placeholder="Select from master (optional)...">
+                        <select id="terms_template" name="terms_condition_id" class="form-control js-select2 js-quo-tpl"
+                                data-target="terms_conditions_preview" data-placeholder="Select from master (optional)...">
                             <option value="">Select from master (optional)...</option>
                             <?php foreach ($termsTemplates as $tpl): ?>
-                                <option value="<?php echo (int) $tpl['id']; ?>"><?php echo htmlspecialchars($tpl['name']); ?></option>
+                                <option value="<?php echo (int) $tpl['id']; ?>" <?php echo $selectedTermsId === (int) $tpl['id'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($tpl['name']); ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <small class="form-help">Optional: select a template to fill the editor below, or type manually.</small>
-                    <textarea id="terms_conditions" name="terms_conditions" class="form-control js-ckeditor" rows="8"
-                              placeholder="Payment, delivery, warranty terms &amp; conditions"><?php
-                        echo str_ireplace('</textarea>', '&lt;/textarea&gt;', (string) ($row['terms_conditions'] ?? ''));
-                    ?></textarea>
+                    <small class="form-help">Terms come from the Terms &amp; Conditions master and cannot be edited here.</small>
+                    <div id="terms_conditions_preview" class="terms-preview"><?php echo sanitizeSalesOrderHtml($selectedTermsContent); ?></div>
                 </div>
             </div>
             <div class="col-md-12">

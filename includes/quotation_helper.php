@@ -293,10 +293,7 @@ function getQuotationRow($id)
     $res = $conn->query('SELECT * FROM quotation WHERE id = ' . $id . ' LIMIT 1');
     $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
     if ($row !== null) {
-        $tcId = (int) ($row['terms_condition_id'] ?? 0);
-        if ($tcId > 0 && trim((string) ($row['terms_conditions'] ?? '')) === '') {
-            $row['terms_conditions'] = getQuotationTermsContent($tcId, $conn);
-        }
+        $row['terms_conditions'] = getQuotationTermsContent((int) ($row['terms_condition_id'] ?? 0), $conn);
         $tbId = (int) ($row['transport_by_id'] ?? 0);
         if ($tbId > 0) {
             $row['transport_by'] = getQuotationMasterName('master_transport_by', $tbId, $conn);
@@ -840,10 +837,6 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
             return ['ok' => false, 'error' => 'Selected Terms & Conditions not found.', 'id' => $id];
         }
     }
-    $termsConditions = sanitizeQuotationHtml($data['terms_conditions'] ?? ($data['term_and_condition'] ?? ''));
-    if ($termsConditions === '' && $termsConditionId > 0) {
-        $termsConditions = sanitizeQuotationHtml(getQuotationTermsContent($termsConditionId, $conn));
-    }
     $remarks = sanitizeQuotationHtml($data['remarks'] ?? '');
     $regards = sanitizeQuotationHtml($data['regards'] ?? '');
 
@@ -974,7 +967,7 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
                 transport_charges = " . number_format($transportCharges, 2, '.', '') . ",
                 freight_charges = " . number_format($freightCharges, 2, '.', '') . ",
                 terms_condition_id = " . $termsConditionId . ",
-                terms_conditions = '" . $conn->real_escape_string($termsConditions) . "',
+                terms_conditions = NULL,
                 remarks = '" . $conn->real_escape_string($remarks) . "',
                 regards = '" . $conn->real_escape_string($regards) . "',
                 updated_by = " . $actingUserId . "
@@ -1016,7 +1009,7 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
                 " . number_format($transportCharges, 2, '.', '') . ",
                 " . number_format($freightCharges, 2, '.', '') . ",
                 " . $termsConditionId . ",
-                '" . $conn->real_escape_string($termsConditions) . "',
+                NULL,
                 '" . $conn->real_escape_string($remarks) . "',
                 '" . $conn->real_escape_string($regards) . "',
                 0, 0, 'active',
