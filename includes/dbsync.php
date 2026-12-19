@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 105; // quotation item price, discounts, taxable, tcs, round off
+    return 106; // users.profile_image, app_role_permissions.can_approval
 }
 
 /**
