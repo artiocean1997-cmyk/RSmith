@@ -74,7 +74,7 @@ if (isset($_GET['msg'])) {
                 </div>
                 <div>
                     <h1>App Rights / Permission</h1>
-                    <p>Configure role-wise mobile app rights (Add, View, Update, Delete, Restore, Personal Data, All Data)</p>
+                    <p>Configure role-wise mobile app rights (Add, View, Update, Delete, Restore, Personal Data, Approval, All Data)</p>
                 </div>
             </div>
         </div>
@@ -131,7 +131,7 @@ if (isset($_GET['msg'])) {
                 'product_category'    => 'Product category list for app',
                 'product_subcategory' => 'Product sub category list for app',
             ];
-            $scopeActions = ['personal_data', 'all_data'];
+            $scopeActions = ['personal_data', 'approval', 'all_data'];
             ?>
 
             <div class="table-wrap perm-matrix-wrap">
@@ -189,7 +189,7 @@ if (isset($_GET['msg'])) {
 
             <div class="perm-matrix-legend">
                 <span><span class="perm-legend-dot perm-legend-dot--amber"></span>Module Actions (Add / View / Update / Delete / Restore)</span>
-                <span><span class="perm-legend-dot perm-legend-dot--blue"></span>Data Scope (Personal Data / All Data)</span>
+                <span><span class="perm-legend-dot perm-legend-dot--blue"></span>Data Scope &amp; Approval (Personal Data / Approval / All Data)</span>
                 <span><span class="perm-legend-dot master-list-icon--teal"></span>Row All</span>
             </div>
 

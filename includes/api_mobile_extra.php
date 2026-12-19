@@ -320,7 +320,7 @@ function apiMobileGetProfile(array $input, $successMessage = 'Get Profile succes
     }
 
     $profileImg = trim((string) ($row['profile_image'] ?? ($row['avatar'] ?? '')));
-    $profileImgUrl = $profileImg !== '' ? app_url(ltrim($profileImg, '/')) : '';
+    $profileImgUrl = $profileImg !== '' ? app_full_url(ltrim($profileImg, '/')) : '';
 
     $punchInTime = '';
     $today = date('Y-m-d');
@@ -411,9 +411,54 @@ function apiMobileUpdateProfile(array $input)
         $sets[] = "password = '" . $conn->real_escape_string($hash) . "'";
     }
 
+    // Optional profile image (form-data key: profile_image)
+    $oldPhoto = '';
+    $newPhoto = '';
+    $photoFile = null;
+    foreach (['profile_image', 'image'] as $fk) {
+        if (!empty($_FILES[$fk]) && is_array($_FILES[$fk])) {
+            $photoFile = $_FILES[$fk];
+            break;
+        }
+    }
+    $removePhoto = !empty($input['remove_profile_image']);
+    if ($photoFile !== null || $removePhoto) {
+        if (!function_exists('storeStaffProfileImageUpload')) {
+            require_once __DIR__ . '/permission_helper.php';
+        }
+        if (!in_array('profile_image', $userCols, true)) {
+            @$conn->query('ALTER TABLE users ADD COLUMN profile_image VARCHAR(255) DEFAULT NULL AFTER address');
+            if (function_exists('dbTableColumnsCacheClear')) {
+                dbTableColumnsCacheClear('users');
+            }
+        }
+        $oldRes = $conn->query('SELECT profile_image FROM users WHERE id = ' . $uid . ' LIMIT 1');
+        if ($oldRes && ($oldRow = $oldRes->fetch_assoc())) {
+            $oldPhoto = trim((string) ($oldRow['profile_image'] ?? ''));
+        }
+        if ($photoFile !== null) {
+            $up = storeStaffProfileImageUpload($photoFile);
+            if (empty($up['ok'])) {
+                apiJson(false, (string) ($up['error'] ?? 'Profile image upload failed.'), null, 422);
+            }
+            $newPhoto = (string) ($up['path'] ?? '');
+        }
+        if ($newPhoto !== '') {
+            $sets[] = "profile_image = '" . $conn->real_escape_string($newPhoto) . "'";
+        } elseif ($removePhoto) {
+            $sets[] = 'profile_image = NULL';
+        }
+    }
+
     $ok = $conn->query("UPDATE users SET " . implode(', ', $sets) . " WHERE id = " . $uid);
     if (!$ok) {
+        if ($newPhoto !== '') {
+            deleteStaffProfileImageFile($newPhoto);
+        }
         apiJson(false, 'Failed to update profile.', null, 500);
+    }
+    if ($oldPhoto !== '' && ($newPhoto !== '' || $removePhoto)) {
+        deleteStaffProfileImageFile($oldPhoto);
     }
     apiMobileGetProfile($input, 'Update profile successfully.');
 }
@@ -2804,10 +2849,10 @@ function apiMobileFollowUpUpdateStatus(array $input)
 {
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'follow_ups', 'update', 'inquiry', 'edit');
-    $id = (int) ($input['id'] ?? 0);
-    $statusId = (int) ($input['follow_up_status_id'] ?? 0);
+    $id = (int) ($input['edit_id'] ?? ($input['id'] ?? 0));
+    $statusId = (int) ($input['status_id'] ?? ($input['follow_up_status_id'] ?? 0));
     if ($id <= 0 || $statusId <= 0) {
-        apiJson(false, 'id and follow_up_status_id are required.', null, 422);
+        apiJson(false, 'edit_id and status_id are required.', null, 422);
     }
     $conn = getDBConnection();
     $ok = $conn->query(

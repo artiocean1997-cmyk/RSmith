@@ -86,5 +86,33 @@
                 $icon.removeClass('fa-eye').addClass('fa-eye-slash');
             }
         });
+
+        var $photoPreview = $('#profileImagePreview');
+        var photoOriginalHtml = $photoPreview.html();
+        $(document).on('change', '#profileImage', function () {
+            var file = this.files && this.files[0];
+            if (!file) {
+                $photoPreview.html(photoOriginalHtml);
+                return;
+            }
+            if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+                if (window.toastr) toastr.error('Profile image must be jpg, jpeg, png or webp.');
+                this.value = '';
+                $photoPreview.html(photoOriginalHtml);
+                return;
+            }
+            if (file.size > 2 * 1024 * 1024) {
+                if (window.toastr) toastr.error('Profile image is too large (max 2 MB).');
+                this.value = '';
+                $photoPreview.html(photoOriginalHtml);
+                return;
+            }
+            var reader = new FileReader();
+            reader.onload = function (e) {
+                $photoPreview.empty().append($('<img alt="Profile image">').attr('src', e.target.result));
+            };
+            reader.readAsDataURL(file);
+            $('#removeProfileImage').prop('checked', false);
+        });
     });
 })();

@@ -4,7 +4,7 @@
 (function ($) {
     'use strict';
 
-    var ACTIONS = ['add', 'view', 'update', 'delete', 'restore', 'personal_data', 'all_data'];
+    var ACTIONS = ['add', 'view', 'update', 'delete', 'restore', 'personal_data', 'approval', 'all_data'];
 
     function syncRowAll($row) {
         var $checks = $row.find('.perm-check');

@@ -939,8 +939,9 @@ function getStaffUserById($id)
     $userCols = function_exists('dbTableColumns') ? dbTableColumns($conn, 'users') : [];
     $geoSelect = in_array('apply_geofence', $userCols, true) ? 'apply_geofence,' : '0 AS apply_geofence,';
     $birthSelect = in_array('birth_date', $userCols, true) ? 'birth_date,' : 'NULL AS birth_date,';
+    $photoSelect = in_array('profile_image', $userCols, true) ? 'profile_image,' : 'NULL AS profile_image,';
     $res = $conn->query(
-        "SELECT id, username, password, suggested_password, full_name, employee_code, email, phone, {$birthSelect}
+        "SELECT id, username, password, suggested_password, full_name, employee_code, email, phone, {$birthSelect} {$photoSelect}
                 department_id, role_id, reports_to, designation_id, branch_id, {$geoSelect}
                 country_id, state_id, city_id, area_id,
                 address, min_working_start_time, max_working_start_time, working_end_time,
@@ -962,6 +963,58 @@ function getStaffUserById($id)
     }
     $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
     return $row ?: null;
+}
+
+/**
+ * Store team person profile image from $_FILES entry into uploads/team/.
+ *
+ * @return array{ok:bool,path:string,error:string} path is '' when no file was chosen
+ */
+function storeStaffProfileImageUpload(array $file)
+{
+    $err = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($err === UPLOAD_ERR_NO_FILE) {
+        return ['ok' => true, 'path' => '', 'error' => ''];
+    }
+    if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) {
+        return ['ok' => false, 'path' => '', 'error' => 'Profile image is too large (max 2 MB).'];
+    }
+    if ($err !== UPLOAD_ERR_OK) {
+        return ['ok' => false, 'path' => '', 'error' => 'Profile image upload failed.'];
+    }
+    $tmp = (string) ($file['tmp_name'] ?? '');
+    if ($tmp === '' || !is_uploaded_file($tmp)) {
+        return ['ok' => false, 'path' => '', 'error' => 'Profile image upload failed.'];
+    }
+    if ((int) ($file['size'] ?? 0) > 2 * 1024 * 1024) {
+        return ['ok' => false, 'path' => '', 'error' => 'Profile image is too large (max 2 MB).'];
+    }
+    $ext = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+    if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true) || @getimagesize($tmp) === false) {
+        return ['ok' => false, 'path' => '', 'error' => 'Profile image must be jpg, jpeg, png or webp.'];
+    }
+    $dir = crmModuleUploadDir('team');
+    $baseName = 'team_' . date('YmdHis') . '_' . bin2hex(random_bytes(4));
+    $savedExt = crmSaveUploadedFileAsWebp($tmp, $dir . $baseName, $ext);
+    if ($savedExt === false) {
+        return ['ok' => false, 'path' => '', 'error' => 'Could not save profile image.'];
+    }
+    return ['ok' => true, 'path' => crmModuleUploadRel('team', $baseName . $savedExt), 'error' => ''];
+}
+
+/**
+ * Delete a stored team profile image (only files inside uploads/team/).
+ */
+function deleteStaffProfileImageFile($relPath)
+{
+    $relPath = ltrim(str_replace('\\', '/', trim((string) $relPath)), '/');
+    if ($relPath === '' || strpos($relPath, 'uploads/team/') !== 0 || strpos($relPath, '..') !== false) {
+        return;
+    }
+    $abs = dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relPath);
+    if (is_file($abs)) {
+        @unlink($abs);
+    }
 }
 
 /**
@@ -1239,6 +1292,11 @@ function saveStaffUser(array $data, $id = 0)
             $bdSql = $bd !== '' ? ("'" . $esc($bd) . "'") : 'NULL';
             @$conn->query("UPDATE users SET birth_date = {$bdSql} WHERE id = " . (int) $id);
         }
+        if (array_key_exists('profile_image', $data)) {
+            $photo = trim((string) $data['profile_image']);
+            $photoSql = $photo !== '' ? ("'" . $esc($photo) . "'") : 'NULL';
+            @$conn->query("UPDATE users SET profile_image = {$photoSql} WHERE id = " . (int) $id);
+        }
         return ['ok' => true, 'id' => $id];
     }
 
@@ -1280,6 +1338,12 @@ function saveStaffUser(array $data, $id = 0)
         $bd = trim((string) ($data['birth_date'] ?? ''));
         $bdSql = $bd !== '' ? ("'" . $esc($bd) . "'") : 'NULL';
         @$conn->query("UPDATE users SET birth_date = {$bdSql} WHERE id = " . (int) $newId);
+    }
+    if (array_key_exists('profile_image', $data)) {
+        $photo = trim((string) $data['profile_image']);
+        if ($photo !== '') {
+            @$conn->query("UPDATE users SET profile_image = '" . $esc($photo) . "' WHERE id = " . (int) $newId);
+        }
     }
     return ['ok' => true, 'id' => $newId];
 }

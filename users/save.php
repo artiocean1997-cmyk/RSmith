@@ -6,6 +6,7 @@
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
+require_once __DIR__ . '/../includes/dbsync.php';
 
 requireAdmin();
 
@@ -40,12 +41,38 @@ $data = [
     'status' => $_POST['status'] ?? 1,
 ];
 
-$result = saveStaffUser($data, $id);
-if (!$result['ok']) {
-    $_SESSION['staff_user_form'] = ['error' => $result['error'], 'data' => $data];
+$redirectToForm = static function ($error) use ($id, $data) {
+    $_SESSION['staff_user_form'] = ['error' => $error, 'data' => $data];
     $q = $id > 0 ? ('?id=' . $id) : '';
     header('Location: ' . app_url('users/edit.php' . $q));
     exit;
+};
+
+$dbLog = [];
+dbAddColumnIfMissing(getDBConnection(), 'users', 'profile_image', 'VARCHAR(255) DEFAULT NULL AFTER address', $dbLog);
+
+$existing = $id > 0 ? getStaffUserById($id) : null;
+$oldPhoto = trim((string) ($existing['profile_image'] ?? ''));
+
+$upload = storeStaffProfileImageUpload($_FILES['profile_image'] ?? []);
+if (!$upload['ok']) {
+    $redirectToForm($upload['error']);
+}
+$newPhoto = $upload['path'];
+$removePhoto = !empty($_POST['remove_profile_image']);
+
+$data['profile_image'] = $newPhoto !== '' ? $newPhoto : ($removePhoto ? '' : $oldPhoto);
+
+$result = saveStaffUser($data, $id);
+if (!$result['ok']) {
+    if ($newPhoto !== '') {
+        deleteStaffProfileImageFile($newPhoto);
+    }
+    $redirectToForm($result['error']);
+}
+
+if ($oldPhoto !== '' && $oldPhoto !== $data['profile_image']) {
+    deleteStaffProfileImageFile($oldPhoto);
 }
 
 header('Location: ' . app_url('users/index.php?msg=' . ($id > 0 ? 'updated' : 'added')));

@@ -358,8 +358,8 @@ folders.push({
     }),
     req('Follow Up Status Update', 'POST', 'follow-up/update-status', {
       body: {
-        id: 1,
-        follow_up_status_id: 2,
+        edit_id: 1,
+        status_id: 2,
       },
     }),
   ],

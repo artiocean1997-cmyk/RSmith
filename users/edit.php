@@ -71,6 +71,10 @@ $countryId = (int) $val('country_id', '0');
 $stateId = (int) $val('state_id', '0');
 $cityId = (int) $val('city_id', '0');
 $areaId = (int) $val('area_id', '0');
+$profileImagePath = trim((string) ($row['profile_image'] ?? ''));
+$profileImageUrl = $profileImagePath !== '' && is_file(dirname(__DIR__) . '/' . ltrim($profileImagePath, '/'))
+    ? app_url(ltrim($profileImagePath, '/')) . '?v=' . (int) @filemtime(dirname(__DIR__) . '/' . ltrim($profileImagePath, '/'))
+    : '';
 
 $pageTitle = $row ? 'Edit Staff User' : 'Add Staff User';
 $useSidebar = true;
@@ -108,8 +112,32 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         </div>
 
-        <form method="POST" action="<?php echo app_url('users/save.php'); ?>" class="employee-form" autocomplete="off">
+        <form method="POST" action="<?php echo app_url('users/save.php'); ?>" class="employee-form" autocomplete="off" enctype="multipart/form-data">
             <input type="hidden" name="id" value="<?php echo (int) $id; ?>">
+
+            <div class="form-group team-photo-field">
+                <label for="profileImage">Profile Image</label>
+                <div class="team-photo-row">
+                    <div class="team-photo-preview" id="profileImagePreview">
+                        <?php if ($profileImageUrl !== ''): ?>
+                            <img src="<?php echo htmlspecialchars($profileImageUrl); ?>" alt="Profile image">
+                        <?php else: ?>
+                            <i class="fa-solid fa-user"></i>
+                        <?php endif; ?>
+                    </div>
+                    <div class="team-photo-actions">
+                        <input type="file" name="profile_image" id="profileImage" class="form-control"
+                               accept="image/jpeg,image/png,image/webp">
+                        <small class="form-help">jpg, jpeg, png or webp — max 2 MB.</small>
+                        <?php if ($profileImageUrl !== ''): ?>
+                            <label class="checkbox-inline">
+                                <input type="checkbox" name="remove_profile_image" id="removeProfileImage" value="1">
+                                <span>Remove current image</span>
+                            </label>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
 
             <div class="form-grid form-grid-3">
                 <div class="form-group">

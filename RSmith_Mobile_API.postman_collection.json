@@ -247,11 +247,6 @@
                 "key": "Accept",
                 "value": "application/json",
                 "type": "text"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
               }
             ],
             "url": {
@@ -263,15 +258,21 @@
                 "update-profile"
               ]
             },
-            "description": "POST {{base_url}}api/update-profile",
+            "description": "POST {{base_url}}api/update-profile (multipart/form-data)\nOptional: profile_image (file: jpg/jpeg/png/webp, max 2 MB), remove_profile_image=1",
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"full_name\": \"John Doe\",\n  \"email\": \"john@example.com\",\n  \"phone\": \"9876543210\",\n  \"address\": \"Rajkot\",\n  \"country_id\": 1,\n  \"state_id\": 1,\n  \"city_id\": 1,\n  \"area_id\": 0\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "mode": "formdata",
+              "formdata": [
+                { "key": "full_name", "value": "John Doe", "type": "text" },
+                { "key": "email", "value": "john@example.com", "type": "text" },
+                { "key": "phone", "value": "9876543210", "type": "text" },
+                { "key": "address", "value": "Rajkot", "type": "text" },
+                { "key": "country_id", "value": "1", "type": "text" },
+                { "key": "state_id", "value": "1", "type": "text" },
+                { "key": "city_id", "value": "1", "type": "text" },
+                { "key": "area_id", "value": "0", "type": "text" },
+                { "key": "profile_image", "type": "file", "src": [] },
+                { "key": "remove_profile_image", "value": "0", "type": "text", "disabled": true }
+              ]
             }
           },
           "response": []
@@ -1852,7 +1853,7 @@
             "description": "POST {{base_url}}api/follow-up/update-status",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"id\": 1,\n  \"follow_up_status_id\": 2\n}",
+              "raw": "{\n  \"edit_id\": 1,\n  \"status_id\": 2\n}",
               "options": {
                 "raw": {
                   "language": "json"

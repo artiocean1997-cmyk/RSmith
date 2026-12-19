@@ -848,7 +848,9 @@ function apiLoginDataPayload(array $user, $apiRole, $roleName, $token, array $in
         'mobile_no'                            => (string) ($user['phone'] ?? ''),
         'employee_code'                        => (string) ($user['employee_code'] ?? ''),
         'username'                             => (string) ($user['username'] ?? ''),
-        'profile_image_url'                    => '',
+        'profile_image_url'                    => trim((string) ($user['profile_image'] ?? '')) !== ''
+            ? app_full_url(ltrim(trim((string) $user['profile_image']), '/'))
+            : '',
         'per_minutes_request_current_location' => '5',
         'request_current_location_in_meters'   => '500',
         'min_working_start_time'               => apiFormatWorkingTime($user['min_working_start_time'] ?? null, '09:00:00'),
@@ -1074,11 +1076,13 @@ function apiHandleLogin(array $input)
     $workingSelect = $hasWorkingCols
         ? 'u.min_working_start_time, u.max_working_start_time, u.working_end_time,'
         : "'09:00:00' AS min_working_start_time, '21:00:00' AS max_working_start_time, '19:00:00' AS working_end_time,";
+    $photoSelect = in_array('profile_image', $loginUserCols, true) ? 'u.profile_image,' : 'NULL AS profile_image,';
     $loginRes = $conn->query(
         "SELECT u.id, u.username, u.password, u.full_name, u.employee_code, u.email, u.phone, u.address,
                 u.department_id, u.designation_id, u.role_id, u.employee_id, u.status,
                 u.country_id, u.state_id, u.city_id, u.area_id,
                 {$workingSelect}
+                {$photoSelect}
                 d.name AS department_name, ds.name AS designation_name,
                 c.name AS country_name, s.name AS state_name, ci.name AS city_name, a.name AS area_name
          FROM users u

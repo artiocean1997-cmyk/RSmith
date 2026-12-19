@@ -2,7 +2,7 @@
 /**
  * Mobile App Role Permissions Helper
  * Modules match mobile Team Person menu (Order Unit / To-Do List / Expo excluded).
- * Actions: add, view, update, delete, restore, personal_data, all_data
+ * Actions: add, view, update, delete, restore, personal_data, approval, all_data
  */
 
 require_once __DIR__ . '/dbsync.php';
@@ -119,6 +119,7 @@ function getAppPermissionActions()
         'delete'        => 'Delete',
         'restore'       => 'Restore',
         'personal_data' => 'Personal Data',
+        'approval'      => 'Approval',
         'all_data'      => 'All Data',
     ];
 }
@@ -133,6 +134,7 @@ function appDefaultFlags($allOn = false)
         'delete'        => $v,
         'restore'       => $v,
         'personal_data' => $v,
+        'approval'      => $v,
         'all_data'      => $v,
     ];
 }
@@ -252,8 +254,11 @@ function getAppRolePermissionMatrix($roleId)
     }
 
     $conn = getDBConnection();
+    $approvalSelect = in_array('can_approval', dbTableColumns($conn, 'app_role_permissions'), true)
+        ? 'can_approval'
+        : '0 AS can_approval';
     $res = $conn->query(
-        'SELECT module_key, can_add, can_view, can_update, can_delete, can_restore, can_personal_data, can_all_data
+        'SELECT module_key, can_add, can_view, can_update, can_delete, can_restore, can_personal_data, ' . $approvalSelect . ', can_all_data
          FROM app_role_permissions
          WHERE role_id = ' . (int) $roleId
     );
@@ -269,6 +274,7 @@ function getAppRolePermissionMatrix($roleId)
                 'delete'        => !empty($row['can_delete']) ? 1 : 0,
                 'restore'       => !empty($row['can_restore']) ? 1 : 0,
                 'personal_data' => !empty($row['can_personal_data']) ? 1 : 0,
+                'approval'      => !empty($row['can_approval']) ? 1 : 0,
                 'all_data'      => !empty($row['can_all_data']) ? 1 : 0,
             ];
             if ($key === 'masters') {
@@ -325,6 +331,8 @@ function saveAppRolePermissionMatrix($roleId, array $perms)
     if (!dbTableExists($conn, 'app_role_permissions')) {
         syncDatabase($conn, false);
     }
+    $colLog = [];
+    dbAddColumnIfMissing($conn, 'app_role_permissions', 'can_approval', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER can_personal_data', $colLog);
 
     $actorId = function_exists('auditUserId') ? auditUserId() : (int) ($_SESSION['user_id'] ?? 0);
 
@@ -340,14 +348,15 @@ function saveAppRolePermissionMatrix($roleId, array $perms)
             $d  = !empty($p['delete']) ? 1 : 0;
             $r  = !empty($p['restore']) ? 1 : 0;
             $pd = !empty($p['personal_data']) ? 1 : 0;
+            $ap = !empty($p['approval']) ? 1 : 0;
             $ad = !empty($p['all_data']) ? 1 : 0;
 
             $keyEsc = $conn->real_escape_string($key);
             $conn->query(
                 'INSERT INTO app_role_permissions
-                    (role_id, module_key, can_add, can_view, can_update, can_delete, can_restore, can_personal_data, can_all_data, created_by, updated_by)
+                    (role_id, module_key, can_add, can_view, can_update, can_delete, can_restore, can_personal_data, can_approval, can_all_data, created_by, updated_by)
                  VALUES ('
-                . (int) $roleId . ", '{$keyEsc}', " . (int) $a . ', ' . (int) $v . ', ' . (int) $u . ', ' . (int) $d . ', ' . (int) $r . ', ' . (int) $pd . ', ' . (int) $ad . ', ' . (int) $actorId . ', ' . (int) $actorId . ')'
+                . (int) $roleId . ", '{$keyEsc}', " . (int) $a . ', ' . (int) $v . ', ' . (int) $u . ', ' . (int) $d . ', ' . (int) $r . ', ' . (int) $pd . ', ' . (int) $ap . ', ' . (int) $ad . ', ' . (int) $actorId . ', ' . (int) $actorId . ')'
             );
         }
         $conn->commit();

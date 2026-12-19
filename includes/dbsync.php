@@ -343,6 +343,7 @@ function getDbSchemaSql()
                 city_id INT NOT NULL DEFAULT 0,
                 area_id INT NOT NULL DEFAULT 0,
                 address VARCHAR(255) DEFAULT NULL,
+                profile_image VARCHAR(255) DEFAULT NULL,
                 phone VARCHAR(40) DEFAULT NULL,
                 email VARCHAR(150) DEFAULT NULL,
                 min_working_start_time TIME NOT NULL DEFAULT '09:00:00',
@@ -431,6 +432,7 @@ function getDbSchemaSql()
                 can_delete TINYINT(1) NOT NULL DEFAULT 0,
                 can_restore TINYINT(1) NOT NULL DEFAULT 0,
                 can_personal_data TINYINT(1) NOT NULL DEFAULT 0,
+                can_approval TINYINT(1) NOT NULL DEFAULT 0,
                 can_all_data TINYINT(1) NOT NULL DEFAULT 0,
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2939,6 +2941,7 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'users', 'city_id', 'INT NOT NULL DEFAULT 0 AFTER state_id', $log);
     dbAddColumnIfMissing($conn, 'users', 'area_id', 'INT NOT NULL DEFAULT 0 AFTER city_id', $log);
     dbAddColumnIfMissing($conn, 'users', 'address', 'VARCHAR(255) DEFAULT NULL AFTER area_id', $log);
+    dbAddColumnIfMissing($conn, 'users', 'profile_image', 'VARCHAR(255) DEFAULT NULL AFTER address', $log);
     // Drop legacy users.role ENUM — access now via role_id only
     if (dbTableExists($conn, 'users')) {
         $userColsDrop = dbTableColumns($conn, 'users');
@@ -3373,6 +3376,7 @@ function syncDatabase($conn = null, $withSeed = true)
     // role_permissions: personal_data + all_data scope columns
     dbAddColumnIfMissing($conn, 'role_permissions', 'can_personal_data', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER can_delete', $log);
     dbAddColumnIfMissing($conn, 'role_permissions', 'can_all_data', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER can_personal_data', $log);
+    dbAddColumnIfMissing($conn, 'app_role_permissions', 'can_approval', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER can_personal_data', $log);
 
     // api_tokens: device_info → device_details + device_token (FCM / push)
     if (dbTableExists($conn, 'api_tokens')) {

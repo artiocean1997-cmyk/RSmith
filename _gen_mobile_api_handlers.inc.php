@@ -1183,10 +1183,10 @@ function apiMobileFollowUpUpdateStatus(array $input)
 {
     $auth = apiMobileAuth(true);
     apiMobileRequireAppOrWeb($auth, 'follow_ups', 'update', 'inquiry', 'edit');
-    $id = (int) ($input['id'] ?? 0);
-    $statusId = (int) ($input['follow_up_status_id'] ?? 0);
+    $id = (int) ($input['edit_id'] ?? ($input['id'] ?? 0));
+    $statusId = (int) ($input['status_id'] ?? ($input['follow_up_status_id'] ?? 0));
     if ($id <= 0 || $statusId <= 0) {
-        apiJson(false, 'id and follow_up_status_id are required.', null, 422);
+        apiJson(false, 'edit_id and status_id are required.', null, 422);
     }
     $conn = getDBConnection();
     $ok = $conn->query(
