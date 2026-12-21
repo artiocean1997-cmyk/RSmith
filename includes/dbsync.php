@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 119; // master_product_variant_masters: platform
+    return 120; // master_product_tax: platform
 }
 
 function dbUserTrackingTypeComment()
@@ -2815,6 +2815,7 @@ function syncDatabase($conn = null, $withSeed = true)
         'master_product_categories',
         'master_product_subcategories',
         'master_product_variant_masters',
+        'master_product_tax',
         'inquiries',
     ] as $platformTable) {
         dbAddColumnIfMissing(

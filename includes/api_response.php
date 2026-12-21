@@ -41,10 +41,13 @@ class ApiResponse
      * Pagination counters stay integers (and bool flags untouched).
      *
      * @param mixed $value
-     * @param array $keepIntKeys Keys left as integers (set via $extra['_int_id_keys'])
+     * @param array $keepIntKeys   Keys left as integers (set via $extra['_int_id_keys'])
+     * @param array $nestedIntKeys parentKey => [keys] left as integers only directly inside that parent
+     *                             (set via $extra['_nested_int_id_keys'])
+     * @param array $levelIntKeys  Integer keys for the current level (internal)
      * @return mixed
      */
-    public static function stringifyIdFields($value, array $keepIntKeys = [])
+    public static function stringifyIdFields($value, array $keepIntKeys = [], array $nestedIntKeys = [], array $levelIntKeys = [])
     {
         if (!is_array($value)) {
             return $value;
@@ -68,12 +71,12 @@ class ApiResponse
         ];
         $out = [];
         foreach ($value as $k => $v) {
+            $key = (string) $k;
             if (is_array($v)) {
-                $out[$k] = self::stringifyIdFields($v, $keepIntKeys);
+                $out[$k] = self::stringifyIdFields($v, $keepIntKeys, $nestedIntKeys, $nestedIntKeys[$key] ?? []);
                 continue;
             }
-            $key = (string) $k;
-            if (in_array($key, $keepIntKeys, true)) {
+            if (in_array($key, $keepIntKeys, true) || in_array($key, $levelIntKeys, true)) {
                 $out[$k] = (int) ($v ?? 0);
                 continue;
             }
@@ -129,12 +132,17 @@ class ApiResponse
             $topIntKeys = $extra['_top_int_id_keys'];
         }
         unset($extra['_top_int_id_keys']);
+        $nestedIntKeys = [];
+        if (isset($extra['_nested_int_id_keys']) && is_array($extra['_nested_int_id_keys'])) {
+            $nestedIntKeys = $extra['_nested_int_id_keys'];
+        }
+        unset($extra['_nested_int_id_keys']);
 
         if ($extra !== []) {
             $extra = self::stringifyIdFields($extra, $keepIntKeys);
         }
         if (is_array($data)) {
-            $data = self::stringifyIdFields($data, $keepIntKeys);
+            $data = self::stringifyIdFields($data, $keepIntKeys, $nestedIntKeys);
             foreach ($topIntKeys as $k) {
                 if (array_key_exists($k, $data)) {
                     $data[$k] = (int) ($data[$k] ?? 0);

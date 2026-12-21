@@ -1188,14 +1188,22 @@ function apiHandleProductList($mode, array $input)
         );
     }
     if ($mode === 'subcategory') {
-        $result = productApiSubcategoryList($input);
         $rawPath = strtolower(trim(str_replace('\\', '/', (string) ($_GET['action'] ?? '')), '/'));
         if ($rawPath === 'product/sub-category/list') {
-            foreach ($result['items'] as &$item) {
-                unset($item['status'], $item['platform'], $item['created_at'], $item['updated_at']);
+            unset($input['page'], $input['per_page'], $input['limit']);
+            $result = productApiSubcategoryList($input);
+            $items = [];
+            foreach ($result['items'] ?? [] as $item) {
+                $items[] = [
+                    'id'                    => (string) ($item['id'] ?? ''),
+                    'name'                  => (string) ($item['name'] ?? ''),
+                    'product_category_id'   => (string) ($item['product_category_id'] ?? ''),
+                    'product_category_name' => (string) ($item['product_category_name'] ?? ''),
+                ];
             }
-            unset($item);
+            apiJson(true, 'Product Sub Category List.', $items);
         }
+        $result = productApiSubcategoryList($input);
         apiJson(
             true,
             'Product Sub Category list fetched successfully.',

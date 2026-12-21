@@ -3268,7 +3268,7 @@ function apiMobileVisitList(array $input)
         'currentPage' => (string) $page,
         'totalPage' => (string) ($limit > 0 ? (int) ceil($total / $limit) : 0),
         'items' => $items,
-    ]);
+    ], 200, ['_nested_int_id_keys' => ['model_data' => ['id']]]);
 }
 
 function apiMobileVisitModelData($model, $rec)
@@ -3908,7 +3908,62 @@ function apiMobileProductVariantMasterList(array $input)
 {
     apiMobileAuth(true);
     apiMobileRequireWebAccess('masters', 'view');
-    apiJson(true, 'Product variant list fetched successfully.', apiMobileMasterSimpleList('product_variant_masters', $input, 'sort_order ASC, name ASC', true));
+    require_once __DIR__ . '/master_helper.php';
+    ensureMasterTables();
+    $conn = getDBConnection();
+    $table = resolveMasterTableName('product_variant_masters');
+    $hasPlatform = in_array('platform', dbTableColumns($conn, $table), true);
+
+    $search = trim((string) ($input['search'] ?? $input['q'] ?? ''));
+    $status = function_exists('apiNormalizeRecordStatusFilter')
+        ? apiNormalizeRecordStatusFilter($input['status'] ?? 'active')
+        : 'active';
+    $where = ['deleted_at IS NULL'];
+    if ($status === 'active') {
+        $where[] = "status = 'active'";
+    } elseif ($status === 'inactive') {
+        $where[] = "status = 'inactive'";
+    }
+    if ($search !== '') {
+        $like = apiMobileEscLike($conn, $search);
+        $where[] = "name LIKE '{$like}'";
+    }
+    $whereSql = implode(' AND ', $where);
+
+    if (!isset($input['per_page']) && !isset($input['limit'])) {
+        $input['per_page'] = 10;
+    }
+    list($page, $limit, $offset) = apiMobilePageLimit($input);
+    $total = 0;
+    $cRes = $conn->query("SELECT COUNT(*) AS cnt FROM `{$table}` WHERE {$whereSql}");
+    if ($cRes && ($cRow = $cRes->fetch_assoc())) {
+        $total = (int) $cRow['cnt'];
+    }
+
+    $items = [];
+    $res = $conn->query(
+        "SELECT * FROM `{$table}` WHERE {$whereSql} ORDER BY sort_order ASC, name ASC LIMIT {$offset}, {$limit}"
+    );
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $items[] = [
+                'id'         => (string) ($row['id'] ?? ''),
+                'name'       => (string) ($row['name'] ?? ''),
+                'status'     => apiRecordStatusLabel($row['status'] ?? ''),
+                'platform'   => $hasPlatform ? (string) ($row['platform'] ?? 'web') : 'web',
+                'created_at' => (string) ($row['created_at'] ?? ''),
+                'updated_at' => (string) ($row['updated_at'] ?? ''),
+            ];
+        }
+    }
+
+    apiJson(true, 'Product variant list by company.', [
+        'total'       => (string) $total,
+        'perPage'     => (string) $limit,
+        'currentPage' => (string) $page,
+        'totalPage'   => (string) ($limit > 0 ? (int) ceil($total / $limit) : 0),
+        'items'       => $items,
+    ]);
 }
 
 function apiMobileGetProductVariantList(array $input)
@@ -4051,23 +4106,144 @@ function apiMobileTaxList(array $input)
 {
     apiMobileAuth(true);
     apiMobileRequireWebAccess('masters', 'view');
-    apiJson(true, 'Tax list fetched successfully.', apiMobileMasterSimpleList('product_tax', $input));
+    require_once __DIR__ . '/master_helper.php';
+    ensureMasterTables();
+    $conn = getDBConnection();
+    $table = resolveMasterTableName('product_tax');
+
+    $search = trim((string) ($input['search'] ?? $input['q'] ?? ''));
+    $status = function_exists('apiNormalizeRecordStatusFilter')
+        ? apiNormalizeRecordStatusFilter($input['status'] ?? 'active')
+        : 'active';
+    $where = ['deleted_at IS NULL'];
+    if ($status === 'active') {
+        $where[] = "status = 'active'";
+    } elseif ($status === 'inactive') {
+        $where[] = "status = 'inactive'";
+    }
+    if ($search !== '') {
+        $like = apiMobileEscLike($conn, $search);
+        $where[] = "name LIKE '{$like}'";
+    }
+    $whereSql = $where ? implode(' AND ', $where) : '1=1';
+
+    $items = [];
+    $res = $conn->query("SELECT * FROM `{$table}` WHERE {$whereSql} ORDER BY sort_order ASC, name ASC");
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $rate = (string) ($row['rate'] ?? '0');
+            if (strpos($rate, '.') !== false) {
+                $rate = rtrim(rtrim($rate, '0'), '.');
+            }
+            $items[] = [
+                'id'         => (string) ($row['id'] ?? ''),
+                'tax_name'   => (string) ($row['name'] ?? ''),
+                'tax_value'  => $rate === '' ? '0' : $rate,
+                'status'     => function_exists('apiRecordStatusLabel')
+                    ? apiRecordStatusLabel($row['status'] ?? '')
+                    : (string) ($row['status'] ?? ''),
+                'created_at' => (string) ($row['created_at'] ?? ''),
+                'updated_at' => (string) ($row['updated_at'] ?? ''),
+            ];
+        }
+    }
+
+    apiJson(true, 'Product Tax list by company.', [
+        'total' => (string) count($items),
+        'items' => $items,
+    ]);
+}
+
+function apiMobileTaxRowPayload(array $row)
+{
+    $rate = (string) ($row['rate'] ?? '0');
+    if (strpos($rate, '.') !== false) {
+        $rate = rtrim(rtrim($rate, '0'), '.');
+    }
+    $deletedBy = (int) ($row['deleted_by'] ?? 0);
+    $deletedAt = trim((string) ($row['deleted_at'] ?? ''));
+    return [
+        'id'         => (int) ($row['id'] ?? 0),
+        'tax_name'   => (string) ($row['name'] ?? ''),
+        'tax_value'  => $rate === '' ? '0' : $rate,
+        'status'     => apiRecordStatusLabel($row['status'] ?? ''),
+        'platform'   => (string) ($row['platform'] ?? 'web'),
+        'created_by' => (string) (int) ($row['created_by'] ?? 0),
+        'updated_by' => (int) ($row['updated_by'] ?? 0),
+        'created_at' => apiMobileIsoDateTime($row['created_at'] ?? ''),
+        'updated_at' => apiMobileIsoDateTime($row['updated_at'] ?? ''),
+        'deleted_by' => $deletedBy > 0 ? $deletedBy : null,
+        'deleted_at' => ($deletedAt === '' || strpos($deletedAt, '0000-00-00') === 0)
+            ? null
+            : apiMobileIsoDateTime($deletedAt),
+    ];
 }
 
 function apiMobileTaxAddEdit(array $input)
 {
-    apiMobileAuth(true);
-    apiMobileRequireWebAccess('masters', 'edit');
-    $id = apiMobileMasterSaveByKey('product_tax', $input);
-    apiJson(true, 'Tax saved successfully.', ['id' => $id]);
+    $auth = apiMobileAuth(true);
+    $id = (int) ($input['edit_id'] ?? ($input['id'] ?? 0));
+    apiMobileRequireAppOrWeb($auth, 'tax', $id > 0 ? 'update' : 'add', 'masters', 'edit');
+    require_once __DIR__ . '/master_helper.php';
+    ensureMasterTables();
+    $conn = getDBConnection();
+
+    if (!in_array('platform', dbTableColumns($conn, 'master_product_tax'), true)) {
+        $log = [];
+        dbAddColumnIfMissing($conn, 'master_product_tax', 'platform', "VARCHAR(20) NOT NULL DEFAULT 'web' AFTER status", $log);
+    }
+
+    if ($id > 0) {
+        $res = $conn->query('SELECT id FROM master_product_tax WHERE id = ' . $id . ' AND deleted_at IS NULL LIMIT 1');
+        if (!$res || !$res->fetch_assoc()) {
+            apiJson(false, 'Product tax not found.', null, 404);
+        }
+    }
+
+    $name = trim((string) ($input['tax_name'] ?? ($input['name'] ?? '')));
+    if ($name === '') {
+        apiJson(false, 'tax_name is required.', null, 422);
+    }
+    $rateRaw = $input['tax_value'] ?? ($input['rate'] ?? '');
+    if (trim((string) $rateRaw) === '' || !is_numeric($rateRaw)) {
+        apiJson(false, 'tax_value is required and must be numeric.', null, 422);
+    }
+    require_once __DIR__ . '/masters_config.php';
+    if (masterNameExists(getMasterConfig('product_tax'), $name, $id)) {
+        apiJson(false, 'Product tax name already exists.', null, 422);
+    }
+
+    $isEdit = $id > 0;
+    $id = apiMobileMasterSaveByKey('product_tax', ['id' => $id, 'name' => $name, 'rate' => (float) $rateRaw]);
+
+    $sets = [];
+    if (array_key_exists('platform', $input)) {
+        $sets[] = "platform = '" . $conn->real_escape_string(normalizeApiPlatform($input['platform'])) . "'";
+    }
+    if (array_key_exists('status', $input)) {
+        $sets[] = "status = '" . $conn->real_escape_string(dbNormalizeRecordStatus($input['status'])) . "'";
+    }
+    if ($sets) {
+        $conn->query('UPDATE master_product_tax SET ' . implode(', ', $sets) . ' WHERE id = ' . $id);
+    }
+
+    $res = $conn->query('SELECT * FROM master_product_tax WHERE id = ' . $id . ' LIMIT 1');
+    $row = $res ? $res->fetch_assoc() : null;
+    apiJson(
+        true,
+        $isEdit ? 'Update Product Tax successfully.' : 'Add Product Tax successfully.',
+        apiMobileTaxRowPayload($row ?: ['id' => $id]),
+        200,
+        ['_top_int_id_keys' => ['id']]
+    );
 }
 
 function apiMobileTaxDelete(array $input)
 {
-    apiMobileAuth(true);
-    apiMobileRequireWebAccess('masters', 'delete');
+    $auth = apiMobileAuth(true);
+    apiMobileRequireAppOrWeb($auth, 'tax', 'delete', 'masters', 'delete');
     apiMobileMasterDeleteTable('product_tax', $input);
-    apiJson(true, 'Tax deleted successfully.');
+    apiJson(true, 'Product tax deleted successfully.');
 }
 
 function apiMobileUnitList(array $input)
