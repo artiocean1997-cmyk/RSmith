@@ -1591,7 +1591,7 @@ function apiMobileExpenseList(array $input)
     }
     $items = [];
     $res = $conn->query(
-        "SELECT e.*, c.name AS category_name, s.name AS subcategory_name, u.full_name AS employee_name
+        "SELECT e.*, c.name AS category_name, s.name AS subcategory_name, s.expense_type, u.full_name AS employee_name
          FROM expenses e
          LEFT JOIN master_expense_categories c ON c.id = e.category_id
          LEFT JOIN master_expense_subcategories s ON s.id = e.subcategory_id
@@ -1611,8 +1611,10 @@ function apiMobileExpenseList(array $input)
                 'expense_category_name' => (string) ($row['category_name'] ?? ''),
                 'expense_subcategory_id' => (string) ($row['subcategory_id'] ?? ''),
                 'expense_subcategory_name' => (string) ($row['subcategory_name'] ?? ''),
+                'expense_type' => (string) ($row['expense_type'] ?? ''),
                 'date' => (string) ($row['expense_date'] ?? ''),
                 'req_amount' => number_format((float) ($row['amount'] ?? 0), 2, '.', ''),
+                'km_qty' => (string) (0 + (float) ($row['km_qty'] ?? 0)),
                 'pass_amount' => '',
                 'remark' => (string) ($row['description'] ?? ''),
                 'reason' => '',
@@ -1761,6 +1763,7 @@ function apiMobileExpenseAddEdit(array $input)
         'expense_subcategory_id' => (string) ($row['subcategory_id'] ?? ''),
         'date' => (string) ($row['expense_date'] ?? ''),
         'req_amount' => (string) (0 + (float) ($row['amount'] ?? 0)),
+        'km_qty' => (string) (0 + (float) ($row['km_qty'] ?? 0)),
         'remark' => (string) ($row['description'] ?? ''),
         'latitude' => (string) ($row['latitude'] ?? ''),
         'longitude' => (string) ($row['longitude'] ?? ''),
