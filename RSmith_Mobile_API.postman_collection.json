@@ -2922,7 +2922,7 @@
             "description": "edit_id = 0 → add, > 0 → update. Send as multipart/form-data with an `attachment` image file (jpg/png/webp) to upload a product image.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"edit_id\": 0,\n  \"platform\": \"android\",\n  \"product_category_id\": 1,\n  \"product_sub_category_id\": 1,\n  \"product_name\": \"10 HP Industrial Air Compressor\",\n  \"product_tax_id\": 1,\n  \"unit_id\": 1,\n  \"display_unit_id\": 1,\n  \"hsn_code\": \"8414\",\n  \"status\": \"active\",\n  \"variants\": [\n    {\n      \"id\": 0,\n      \"variant_master_id\": 2,\n      \"name\": \"\",\n      \"code\": \"VAR-002-A\",\n      \"price\": 10000,\n      \"description\": \"\",\n      \"weight\": 0,\n      \"min_stock_qty\": 10,\n      \"max_stock_qty\": 100,\n      \"including_gst\": 0\n    }\n  ]\n}",
+              "raw": "{\n  \"edit_id\": 0,\n  \"platform\": \"android\",\n  \"product_category_id\": 1,\n  \"product_sub_category_id\": 1,\n  \"product_name\": \"10 HP Industrial Air Compressor\",\n  \"product_tax_id\": 1,\n  \"unit_id\": 1,\n  \"hsn_code\": \"8414\",\n  \"status\": \"active\",\n  \"variants\": [\n    {\n      \"id\": 0,\n      \"variant_master_id\": 2,\n      \"name\": \"\",\n      \"code\": \"VAR-002-A\",\n      \"price\": 10000,\n      \"description\": \"\",\n      \"weight\": 0,\n      \"min_stock_qty\": 10,\n      \"max_stock_qty\": 100,\n      \"including_gst\": 0\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"

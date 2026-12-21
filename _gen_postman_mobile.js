@@ -494,7 +494,6 @@ folders.push({
         product_name: '10 HP Industrial Air Compressor',
         product_tax_id: 1,
         unit_id: 1,
-        display_unit_id: 1,
         hsn_code: '8414',
         status: 'active',
         variants: [

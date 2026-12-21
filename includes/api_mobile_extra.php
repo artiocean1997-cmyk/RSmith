@@ -4424,7 +4424,6 @@ function apiMobileProductRowPayload(array $row)
         'product_name'            => (string) ($row['name'] ?? ''),
         'product_tax_id'          => (string) (int) ($row['product_tax_id'] ?? 0),
         'unit_id'                 => (string) (int) ($row['order_unit_id'] ?? 0),
-        'display_unit_id'         => (string) (int) ($row['display_unit_id'] ?? 0),
         'hsn_code'                => (string) ($row['hsn'] ?? ''),
         'attachment'              => $attachment === '' ? '' : '/' . ltrim($attachment, '/'),
         'platform'                => (string) ($row['platform'] ?? ''),
@@ -4468,7 +4467,7 @@ function apiMobileProductAddEdit(array $input)
         'name'                   => trim((string) ($input['product_name'] ?? ($input['name'] ?? ''))),
         'product_tax_id'         => (int) ($input['product_tax_id'] ?? 0),
         'order_unit_id'          => $orderUnitId,
-        'display_unit_id'        => (int) ($input['display_unit_id'] ?? $orderUnitId),
+        'display_unit_id'        => $orderUnitId,
         'hsn'                    => trim((string) ($input['hsn_code'] ?? ($input['hsn'] ?? ''))),
     ];
     $error = validateMasterData($cfg, $data, $id);
@@ -4484,9 +4483,6 @@ function apiMobileProductAddEdit(array $input)
     }
 
     $variantPost = apiMobileProductVariantsFromInput($conn, $input, $id);
-    if ($variantPost === null && $id <= 0) {
-        apiJson(false, 'At least one variant is required.', null, 422);
-    }
 
     // SO/quotation still read the legacy `unit` text column
     $uRes = $conn->query('SELECT name FROM master_units WHERE id = ' . $orderUnitId . ' LIMIT 1');
@@ -4546,7 +4542,7 @@ function apiMobileProductAddEdit(array $input)
 /**
  * Parse + validate `variants` from the request into the web grid format used by saveProductVariantsGrid().
  * Accepts a JSON array, a JSON string (multipart), or form arrays variants[0][name].
- * Returns null when `variants` was not sent (edit keeps existing variants).
+ * Returns null when `variants` was not sent or has no filled rows (edit keeps existing variants).
  */
 function apiMobileProductVariantsFromInput(mysqli $conn, array $input, $productId)
 {
@@ -4603,7 +4599,7 @@ function apiMobileProductVariantsFromInput(mysqli $conn, array $input, $productI
             $name = $masterNames[$masterId];
         }
         if ($name === '') {
-            apiJson(false, 'variants[' . $i . '] needs variant_master_id or name.', null, 422);
+            continue;
         }
         $price = $v['price'] ?? 0;
         if (!is_numeric($price) || (float) $price < 0) {
@@ -4621,7 +4617,7 @@ function apiMobileProductVariantsFromInput(mysqli $conn, array $input, $productI
         $post['variant_including_gst'][] = apiMobileIsYes($v['including_gst'] ?? 0) ? 1 : 0;
     }
     if ($post['variant_name'] === []) {
-        apiJson(false, 'At least one variant is required.', null, 422);
+        return null;
     }
     $dupError = validateProductVariantsGrid($post);
     if ($dupError !== '') {
