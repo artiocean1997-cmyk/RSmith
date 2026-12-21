@@ -36,6 +36,12 @@ foreach (getPermissionModules() as $key => $mod) {
         'personal_data' => !empty($row['personal_data']) ? 1 : 0,
         'all_data'      => !empty($row['all_data']) ? 1 : 0,
     ];
+    $allowed = getModulePermissionActions($key);
+    foreach ($perms[$key] as $act => $on) {
+        if (!in_array($act, $allowed, true)) {
+            $perms[$key][$act] = 0;
+        }
+    }
 }
 
 $result = saveRolePermissionMatrix($roleId, $departmentId, $perms);

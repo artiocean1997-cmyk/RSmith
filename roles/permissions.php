@@ -153,6 +153,7 @@ if (isset($_GET['msg'])) {
                             }
                             $modKey = (string) $mod['key'];
                             $flags = $matrix[$modKey] ?? ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0];
+                            $modActions = getModulePermissionActions($modKey);
                             ?>
                             <tr data-module="<?php echo htmlspecialchars($modKey); ?>" data-group="<?php echo htmlspecialchars((string) ($row['group'] ?? '')); ?>" class="perm-module-row">
                                 <td>
@@ -169,12 +170,14 @@ if (isset($_GET['msg'])) {
                                 <?php foreach ($actions as $actKey => $actLabel): ?>
                                     <?php $isScope = in_array($actKey, $scopeActions, true); ?>
                                     <td class="text-center<?php echo $isScope ? ' perm-cell-scope' : ''; ?>">
+                                        <?php if (in_array($actKey, $modActions, true)): ?>
                                         <input type="checkbox"
                                                class="perm-check"
                                                name="perms[<?php echo htmlspecialchars($modKey); ?>][<?php echo htmlspecialchars($actKey); ?>]"
                                                value="1"
                                                data-action="<?php echo htmlspecialchars($actKey); ?>"
                                                <?php echo !empty($flags[$actKey]) ? 'checked' : ''; ?>>
+                                        <?php endif; ?>
                                     </td>
                                 <?php endforeach; ?>
                                 <td class="text-center perm-cell-all">

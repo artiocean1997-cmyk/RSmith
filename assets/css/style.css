@@ -567,11 +567,37 @@ a {
     color: #fff;
 }
 
+.ind-period-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.ind-period-bar label {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ind-muted);
+}
+.ind-period-bar label i { color: var(--brand); }
+.ind-period-bar input[type="month"] {
+    padding: 6px 10px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ind-ink);
+    background: #fff;
+    border: 1px solid var(--ind-line);
+}
 .ind-kpi-row {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
     margin-bottom: 14px;
+}
+.ind-kpi-row.is-period {
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
 }
 .ind-kpi {
     display: block;

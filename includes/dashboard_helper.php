@@ -40,9 +40,13 @@ function dashboardSum(mysqli $conn, $sql)
     return 0.0;
 }
 
+/**
+ * Dashboard always shows the logged-in user's own data (self + reporting users).
+ * Only admin sees company-wide figures here, even if the role has all_data on the list pages.
+ */
 function dashboardUserScopeSql($module, $userCol = 'created_by', $assignCol = null)
 {
-    if (isAdmin() || canAccess($module, 'all_data')) {
+    if (isAdmin()) {
         return '';
     }
     if (!canAccess($module, 'personal_data') && !canAccess($module, 'view')) {
@@ -75,6 +79,29 @@ function dashboardFyStartDate($refTs = null)
         $y--;
     }
     return sprintf('%04d-04-01', $y);
+}
+
+/**
+ * Selected dashboard month from ?month=YYYY-MM (defaults to current month).
+ *
+ * @return array{value:string,from:string,to:string,label:string,is_current:bool}
+ */
+function dashboardPeriod()
+{
+    $current = date('Y-m');
+    $raw = trim((string) ($_GET['month'] ?? ''));
+    $value = $current;
+    if (preg_match('/^(\d{4})-(\d{2})$/', $raw, $m) && checkdate((int) $m[2], 1, (int) $m[1]) && $raw <= $current) {
+        $value = $raw;
+    }
+    $ts = strtotime($value . '-01');
+    return [
+        'value' => $value,
+        'from' => date('Y-m-01', $ts),
+        'to' => date('Y-m-t', $ts),
+        'label' => date('M Y', $ts),
+        'is_current' => $value === $current,
+    ];
 }
 
 function dashboardFyLabel($refTs = null)
@@ -181,15 +208,20 @@ function dashboardFollowUpStats(mysqli $conn, $todayEsc)
 /**
  * @return array<string,mixed>
  */
-function getDashboardData()
+function getDashboardData(array $period = null)
 {
     $conn = getDBConnection();
+    $period = $period ?? dashboardPeriod();
     $today = $conn->real_escape_string(date('Y-m-d'));
-    $monthStart = $conn->real_escape_string(date('Y-m-01'));
+    $monthStart = $conn->real_escape_string($period['from']);
+    $monthEnd = $conn->real_escape_string($period['to']);
+    $periodLabel = (string) $period['label'];
     $fyStart = $conn->real_escape_string(dashboardFyStartDate());
     $fyLabel = dashboardFyLabel();
 
     $data = [
+        'period' => $period,
+        'period_kpis' => [],
         'kpis' => [],
         'chart' => [
             'labels' => [],
@@ -229,11 +261,101 @@ function getDashboardData()
     $qScope = dashboardCan('quotation') ? dashboardUserScopeSql('quotation', 'created_by') : ' AND 1=0';
     $dScope = dashboardCan('dispatch') ? dashboardUserScopeSql('dispatch', 'created_by') : ' AND 1=0';
     $inqScope = dashboardCan('inquiry') ? dashboardUserScopeSql('inquiry', 'created_by', 'assign_to') : ' AND 1=0';
+    $custScope = dashboardCan('customers') ? dashboardUserScopeSql('customers', 'created_by') : ' AND 1=0';
+    $inRange = static function ($col) use ($monthStart, $monthEnd) {
+        return " AND {$col} >= '{$monthStart}' AND {$col} <= '{$monthEnd}'";
+    };
+
+    // Selected-month totals: inquiry / customer / quotation / order
+    $periodInq = 0;
+    $periodCust = 0;
+    $periodQuote = 0;
+    $periodQuoteAmt = 0.0;
+    $periodOrder = 0;
+    $periodOrderAmt = 0.0;
+    if (dashboardCan('inquiry') && dashboardTableExists($conn, 'inquiries')) {
+        $periodInq = dashboardCount(
+            $conn,
+            "SELECT COUNT(*) AS c FROM inquiries WHERE status = 'active'" . $inRange('inquiry_date') . $inqScope
+        );
+    }
+    if (dashboardCan('customers') && dashboardTableExists($conn, 'customers')) {
+        $periodCust = dashboardCount(
+            $conn,
+            "SELECT COUNT(*) AS c FROM customers WHERE status = 'active'" . $inRange('DATE(created_at)') . $custScope
+        );
+    }
+    if (dashboardCan('quotation') && dashboardTableExists($conn, 'quotation')) {
+        $res = @$conn->query(
+            "SELECT COUNT(*) AS c, COALESCE(SUM(grand_total),0) AS s FROM quotation
+             WHERE status = 'active'" . $inRange('quotation_date') . $qScope
+        );
+        if ($res && ($row = $res->fetch_assoc())) {
+            $periodQuote = (int) $row['c'];
+            $periodQuoteAmt = (float) $row['s'];
+        }
+    }
+    if (dashboardCan('sales_orders') && dashboardTableExists($conn, 'sales_orders')) {
+        $res = @$conn->query(
+            "SELECT COUNT(*) AS c, COALESCE(SUM(grand_total),0) AS s FROM sales_orders
+             WHERE status = 'active'" . $inRange('sales_order_date') . $soScope
+        );
+        if ($res && ($row = $res->fetch_assoc())) {
+            $periodOrder = (int) $row['c'];
+            $periodOrderAmt = (float) $row['s'];
+        }
+    }
+
+    $fuBundle = dashboardFollowUpStats($conn, $today);
+    $data['followups'] = $fuBundle;
+    if (($fuBundle['can_view'] ?? false)) {
+        $data['period_kpis'][] = [
+            'label' => "Today's Follow-ups",
+            'value' => (string) (int) ($fuBundle['today_count'] ?? 0),
+            'hint' => (int) ($fuBundle['overdue_count'] ?? 0) . ' overdue',
+            'tone' => 'primary',
+            'href' => app_url('inquiry/followups.php?status=today'),
+        ];
+    }
+    if (dashboardCan('inquiry')) {
+        $data['period_kpis'][] = [
+            'label' => 'Total Inquiry',
+            'value' => (string) $periodInq,
+            'hint' => $periodLabel,
+            'tone' => 'plain',
+            'href' => app_url('inquiry/index.php'),
+        ];
+    }
+    if (dashboardCan('customers')) {
+        $data['period_kpis'][] = [
+            'label' => 'Total Customer',
+            'value' => (string) $periodCust,
+            'hint' => 'Added in ' . $periodLabel,
+            'tone' => 'plain',
+            'href' => app_url('customers/index.php'),
+        ];
+    }
+    if (dashboardCan('quotation')) {
+        $data['period_kpis'][] = [
+            'label' => 'Total Quotation',
+            'value' => (string) $periodQuote,
+            'hint' => dashboardMoney($periodQuoteAmt),
+            'tone' => 'plain',
+            'href' => app_url('quotation/index.php'),
+        ];
+    }
+    if (dashboardCan('sales_orders')) {
+        $data['period_kpis'][] = [
+            'label' => 'Total Order',
+            'value' => (string) $periodOrder,
+            'hint' => dashboardMoney($periodOrderAmt),
+            'tone' => 'plain',
+            'href' => app_url('sales_orders/index.php'),
+        ];
+    }
 
     $fySales = 0.0;
-    $monthSales = 0.0;
     $soCount = 0;
-    $quoteTotal = 0.0;
     $poPendingAmt = 0.0;
     $poPendingCnt = 0;
     $stockQty = 0.0;
@@ -248,22 +370,9 @@ function getDashboardData()
             "SELECT COALESCE(SUM(grand_total),0) AS s FROM sales_orders
              WHERE status = 'active' AND sales_order_date >= '{$fyStart}'" . $soScope
         );
-        $monthSales = dashboardSum(
-            $conn,
-            "SELECT COALESCE(SUM(grand_total),0) AS s FROM sales_orders
-             WHERE status = 'active' AND sales_order_date >= '{$monthStart}'" . $soScope
-        );
         $soCount = dashboardCount(
             $conn,
             "SELECT COUNT(*) AS c FROM sales_orders WHERE status = 'active'" . $soScope
-        );
-    }
-
-    if (dashboardCan('quotation') && dashboardTableExists($conn, 'quotation')) {
-        $quoteTotal = dashboardSum(
-            $conn,
-            "SELECT COALESCE(SUM(grand_total),0) AS s FROM quotation
-             WHERE status = 'active' AND quotation_date >= '{$monthStart}'" . $qScope
         );
     }
 
@@ -298,12 +407,12 @@ function getDashboardData()
     if (dashboardCan('dispatch') && dashboardTableExists($conn, 'dispatch')) {
         $dispatchMonth = dashboardCount(
             $conn,
-            "SELECT COUNT(*) AS c FROM dispatch WHERE status = 'active' AND dispatch_date >= '{$monthStart}'" . $dScope
+            "SELECT COUNT(*) AS c FROM dispatch WHERE status = 'active'" . $inRange('dispatch_date') . $dScope
         );
         $dispatchQtyMonth = dashboardSum(
             $conn,
             "SELECT COALESCE(SUM(dispatch_qty_total),0) AS s FROM dispatch
-             WHERE status = 'active' AND dispatch_date >= '{$monthStart}'" . $dScope
+             WHERE status = 'active'" . $inRange('dispatch_date') . $dScope
         );
     }
 
@@ -372,20 +481,6 @@ function getDashboardData()
             'href' => dashboardCan('sales_orders') ? app_url('sales_orders/index.php') : '#',
         ],
         [
-            'label' => 'Sales This Month',
-            'value' => dashboardMoney($monthSales),
-            'hint' => date('M Y'),
-            'tone' => 'plain',
-            'href' => dashboardCan('sales_orders') ? app_url('sales_orders/index.php') : '#',
-        ],
-        [
-            'label' => 'Quotations This Month',
-            'value' => dashboardMoney($quoteTotal),
-            'hint' => 'Quoted value',
-            'tone' => 'plain',
-            'href' => dashboardCan('quotation') ? app_url('quotation/index.php') : '#',
-        ],
-        [
             'label' => 'Purchase Outstanding',
             'value' => dashboardMoney($poPendingAmt),
             'hint' => $poPendingCnt . ' open PO',
@@ -400,7 +495,7 @@ function getDashboardData()
             'href' => dashboardCan('product_stock') ? app_url('product_stock/index.php') : '#',
         ],
         [
-            'label' => 'Dispatch This Month',
+            'label' => 'Dispatch (' . $periodLabel . ')',
             'value' => (string) $dispatchMonth,
             'hint' => number_format($dispatchQtyMonth, 2) . ' qty',
             'tone' => 'plain',
@@ -415,17 +510,26 @@ function getDashboardData()
         ],
     ];
 
-    // Today's + overdue follow-ups (inquiry_follow_ups)
-    $fuBundle = dashboardFollowUpStats($conn, $today);
-    $data['followups'] = $fuBundle;
-    if (($fuBundle['can_view'] ?? false)) {
-        array_splice($data['kpis'], 0, 0, [[
-            'label' => "Today's Follow-ups",
-            'value' => (string) (int) ($fuBundle['today_count'] ?? 0),
-            'hint' => (int) ($fuBundle['overdue_count'] ?? 0) . ' overdue',
-            'tone' => ((int) ($fuBundle['overdue_count'] ?? 0) > 0) ? 'primary' : 'plain',
-            'href' => app_url('inquiry/followups.php?status=today'),
-        ]]);
+    // Admin: auto punch-out attendance (set by cron_auto_punchout.php) in selected month
+    $data['auto_punches'] = ['can_view' => false, 'count' => 0, 'rows' => []];
+    if (isAdmin() && dashboardTableExists($conn, 'attendance_punches')) {
+        $data['auto_punches']['can_view'] = true;
+        $autoWhere = "FROM attendance_punches p
+            LEFT JOIN users u ON u.id = p.user_id
+            WHERE p.status = 'active' AND p.remarks = 'Auto Punch Out'" . $inRange('p.attendance_date');
+        $data['auto_punches']['count'] = dashboardCount($conn, "SELECT COUNT(*) AS c {$autoWhere}");
+        $res = @$conn->query(
+            "SELECT p.id, p.attendance_id, p.user_id, p.attendance_date, p.check_in, p.check_out, p.working_time,
+                    u.full_name, u.employee_code
+             {$autoWhere}
+             ORDER BY p.attendance_date DESC, u.full_name ASC
+             LIMIT 10"
+        );
+        if ($res) {
+            while ($row = $res->fetch_assoc()) {
+                $data['auto_punches']['rows'][] = $row;
+            }
+        }
     }
 
     // Month-wise sales (last 12 calendar months)
@@ -595,7 +699,7 @@ function getDashboardData()
             ['Inquiry', $inqTotal, '#ea5e20'],
             ['Sales Orders', $soCount, '#0f766e'],
             ['Quotations', dashboardCan('quotation') && dashboardTableExists($conn, 'quotation')
-                ? dashboardCount($conn, "SELECT COUNT(*) AS c FROM quotation WHERE status = 'active' AND quotation_date >= '{$monthStart}'" . $qScope)
+                ? dashboardCount($conn, "SELECT COUNT(*) AS c FROM quotation WHERE status = 'active'" . $inRange('quotation_date') . $qScope)
                 : 0, '#0284c7'],
             ['Dispatch', $dispatchMonth, '#4338ca'],
             ['Open PO', $poPendingCnt, '#d97706'],

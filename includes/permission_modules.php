@@ -20,6 +20,9 @@ function permModDef($key, $label, $icon, $desc = '', array $extra = [])
 function getPermissionModules()
 {
     return [
+        // Dashboard
+        'tracking_dashboard' => permModDef('tracking_dashboard', 'Tracking Dashboard', 'fa-map-location-dot', 'Sales person route & activity pins on map', ['actions' => ['view']]),
+
         // Marketing
         'inquiry' => permModDef('inquiry', 'Inquiry', 'fa-clipboard-question', 'View, create, update & transfer inquiries'),
         'followups' => permModDef('followups', 'Follow Up', 'fa-clock-rotate-left', 'Inquiry follow-up list'),
@@ -127,6 +130,12 @@ function isAdminOnlyPermissionModule($moduleKey)
 function getPermissionMenuGroups()
 {
     return [
+        [
+            'key'     => 'dashboard',
+            'label'   => 'Dashboard',
+            'icon'    => 'fa-gauge-high',
+            'modules' => ['tracking_dashboard'],
+        ],
         [
             'key'     => 'marketing',
             'label'   => 'Marketing',
@@ -397,6 +406,18 @@ function getPermissionActions()
         'personal_data' => 'Personal Data',
         'all_data'      => 'All Data',
     ];
+}
+
+/**
+ * Actions offered for a module in the role matrix (module `actions` list, else all).
+ *
+ * @return string[]
+ */
+function getModulePermissionActions($moduleKey)
+{
+    $all = getPermissionModules();
+    $allowed = $all[(string) $moduleKey]['actions'] ?? null;
+    return is_array($allowed) ? $allowed : array_keys(getPermissionActions());
 }
 
 function isValidPermissionModule($module)

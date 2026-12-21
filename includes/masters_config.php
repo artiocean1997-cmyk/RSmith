@@ -197,6 +197,7 @@ function getMastersConfig()
             'color'           => '#ea5e20',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Status'],
                 ['key' => 'sales_type', 'label' => 'Sales Type'],
@@ -228,6 +229,7 @@ function getMastersConfig()
             'color'           => '#0EA5E9',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Status'],
                 ['key' => 'sales_type', 'label' => 'Sales Type'],
@@ -259,6 +261,7 @@ function getMastersConfig()
             'color'           => '#EA580C',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Source'],
                 ['key' => 'code', 'label' => 'Code'],
@@ -289,6 +292,7 @@ function getMastersConfig()
             'color'           => '#8B5CF6',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Reason'],
             ],

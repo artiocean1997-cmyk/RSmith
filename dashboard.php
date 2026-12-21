@@ -11,7 +11,6 @@ require_once __DIR__ . '/includes/dashboard_helper.php';
 requireLogin();
 
 $canInquiryView = dashboardCan('inquiry');
-$canInquiryAdd = dashboardCan('inquiry', 'add');
 $canQuotation = dashboardCan('quotation');
 $canSalesOrders = dashboardCan('sales_orders');
 $canDispatch = dashboardCan('dispatch');
@@ -27,7 +26,9 @@ if ($canInquiryView && !function_exists('inquiryStatusBadge')) {
     require_once __DIR__ . '/includes/inquiry_helper.php';
 }
 
-$dash = getDashboardData();
+$period = dashboardPeriod();
+$dash = getDashboardData($period);
+$periodKpis = $dash['period_kpis'] ?? [];
 $kpis = $dash['kpis'] ?? [];
 $chart = $dash['chart'] ?? ['labels' => [], 'sales' => [], 'orders' => []];
 $pipeline = $dash['pipeline'] ?? ['title' => 'Pipeline', 'labels' => [], 'values' => [], 'colors' => [], 'total' => 0];
@@ -40,6 +41,7 @@ $canViewFollowupsDash = !empty($fuDash['can_view']);
 $fuTodayCount = (int) ($fuDash['today_count'] ?? 0);
 $fuOverdueCount = (int) ($fuDash['overdue_count'] ?? 0);
 $fuTodayRows = is_array($fuDash['today_rows'] ?? null) ? $fuDash['today_rows'] : [];
+$autoPunch = $dash['auto_punches'] ?? ['can_view' => false, 'count' => 0, 'rows' => []];
 
 $pageTitle = 'Dashboard';
 $extraJs = [
@@ -73,27 +75,23 @@ $company = function_exists('getCompanyName') ? getCompanyName() : 'CRM';
                 · <?php echo htmlspecialchars(date('d M Y · H:i')); ?>
             </p>
         </div>
-        <div class="ind-top-actions">
-            <?php if ($canInquiryAdd): ?>
-            <a class="ind-btn" href="<?php echo app_url('inquiry/add.php'); ?>"><i class="fa-solid fa-plus"></i> Inquiry</a>
-            <?php endif; ?>
-            <?php if ($canSalesOrders && dashboardCan('sales_orders', 'add')): ?>
-            <a class="ind-btn is-primary" href="<?php echo app_url('sales_orders/add.php'); ?>"><i class="fa-solid fa-file-invoice-dollar"></i> New Sale</a>
-            <?php elseif ($canQuotation && dashboardCan('quotation', 'add')): ?>
-            <a class="ind-btn is-primary" href="<?php echo app_url('quotation/add.php'); ?>"><i class="fa-solid fa-file-invoice"></i> New Quote</a>
-            <?php endif; ?>
-            <?php if ($canPO && dashboardCan('purchase_orders', 'add')): ?>
-            <a class="ind-btn" href="<?php echo app_url('purchase_orders/add.php'); ?>"><i class="fa-solid fa-cart-flatbed"></i> New Purchase</a>
-            <?php endif; ?>
-            <?php if ($canDispatch && dashboardCan('dispatch', 'add')): ?>
-            <a class="ind-btn" href="<?php echo app_url('dispatch/add.php'); ?>"><i class="fa-solid fa-truck"></i> Dispatch</a>
-            <?php endif; ?>
-        </div>
     </header>
 
-    <?php if ($kpis !== []): ?>
-    <section class="ind-kpi-row">
-        <?php foreach ($kpis as $i => $kpi):
+    <form class="ind-period-bar" method="get" action="<?php echo app_url('dashboard.php'); ?>">
+        <label for="dashMonth"><i class="fa-regular fa-calendar"></i> Month</label>
+        <input type="month" id="dashMonth" name="month"
+               value="<?php echo htmlspecialchars($period['value']); ?>"
+               max="<?php echo htmlspecialchars(date('Y-m')); ?>"
+               onchange="this.form.submit()">
+        <?php if (!$period['is_current']): ?>
+        <a class="ind-btn" href="<?php echo app_url('dashboard.php'); ?>">Current month</a>
+        <?php endif; ?>
+    </form>
+
+    <?php foreach (['is-period' => $periodKpis, '' => $kpis] as $kpiRowClass => $kpiGroup): ?>
+    <?php if ($kpiGroup !== []): ?>
+    <section class="ind-kpi-row <?php echo $kpiRowClass; ?>">
+        <?php foreach ($kpiGroup as $i => $kpi):
             $href = (string) ($kpi['href'] ?? '#');
             $tag = ($href !== '' && $href !== '#') ? 'a' : 'div';
             $tone = (string) ($kpi['tone'] ?? 'plain');
@@ -110,6 +108,7 @@ $company = function_exists('getCompanyName') ? getCompanyName() : 'CRM';
         <?php endforeach; ?>
     </section>
     <?php endif; ?>
+    <?php endforeach; ?>
 
     <?php if ($canViewFollowupsDash): ?>
     <section class="ind-card ind-followups-card">
@@ -174,6 +173,65 @@ $company = function_exists('getCompanyName') ? getCompanyName() : 'CRM';
                             <a class="ind-go" href="<?php echo htmlspecialchars($openUrl); ?>" title="Open">
                                 <i class="fa-solid fa-arrow-up-right-from-square"></i>
                             </a>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <?php endif; ?>
+
+    <?php if (!empty($autoPunch['can_view'])): ?>
+    <section class="ind-card ind-followups-card">
+        <div class="ind-card-head">
+            <h2>Auto Punch Out Attendance</h2>
+            <div class="ind-followups-head-meta">
+                <span class="ind-fu-pill"><?php echo (int) $autoPunch['count']; ?> in <?php echo htmlspecialchars($period['label']); ?></span>
+                <a href="<?php echo app_url('attendance/index.php'); ?>">View all</a>
+            </div>
+        </div>
+        <div class="ind-table-wrap">
+            <table class="ind-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Employee</th>
+                        <th>Check In</th>
+                        <th>Check Out</th>
+                        <th>Working Time</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                <?php if (empty($autoPunch['rows'])): ?>
+                    <tr><td colspan="6" class="ind-empty">No auto punch out in <?php echo htmlspecialchars($period['label']); ?>.</td></tr>
+                <?php else: ?>
+                    <?php foreach ($autoPunch['rows'] as $ap):
+                        $apDate = !empty($ap['attendance_date']) ? date('d-m-Y', strtotime((string) $ap['attendance_date'])) : '—';
+                        $apIn = !empty($ap['check_in']) ? substr((string) $ap['check_in'], 0, 5) : '—';
+                        $apOut = !empty($ap['check_out']) ? substr((string) $ap['check_out'], 0, 5) : '—';
+                        $apWork = !empty($ap['working_time']) ? substr((string) $ap['working_time'], 0, 5) : '—';
+                        $apAttId = (int) ($ap['attendance_id'] ?? 0);
+                    ?>
+                    <tr>
+                        <td><?php echo htmlspecialchars($apDate); ?></td>
+                        <td>
+                            <strong><?php echo htmlspecialchars((string) ($ap['full_name'] ?? '—')); ?></strong>
+                            <?php if (!empty($ap['employee_code'])): ?>
+                                <span class="ind-sub"><?php echo htmlspecialchars((string) $ap['employee_code']); ?></span>
+                            <?php endif; ?>
+                        </td>
+                        <td><?php echo htmlspecialchars($apIn); ?></td>
+                        <td><strong><?php echo htmlspecialchars($apOut); ?></strong></td>
+                        <td><?php echo htmlspecialchars($apWork); ?></td>
+                        <td class="num">
+                            <?php if ($apAttId > 0): ?>
+                            <a class="ind-go" href="<?php echo app_url('attendance/edit.php?id=' . $apAttId); ?>" title="Open">
+                                <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                            </a>
+                            <?php endif; ?>
                         </td>
                     </tr>
                     <?php endforeach; ?>

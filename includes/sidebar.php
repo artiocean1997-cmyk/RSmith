@@ -40,6 +40,7 @@ $masterKeys = [
     'packing_types', 'product_combos',
 ];
 $mastersOpen = in_array($sidebarActive, $masterKeys, true);
+$dashboardOpen = in_array($sidebarActive, ['dashboard', 'tracking_dashboard'], true);
 $marketingOpen = in_array($sidebarActive, [
     'inquiry', 'followups',
     'inquiry_statuses', 'follow_up_statuses', 'inquiry_sources', 'follow_up_reasons',
@@ -88,6 +89,7 @@ $showMasters = canShowMenuGroup('masters');
 $showIntegrations = canShowMenuGroup('integrations');
 
 // Submenu visibility — one permission module per sidebar item
+$canViewTrackingDashboard = canAccessMenu('tracking_dashboard', 'view');
 $canViewInquiry = canAccessMenu('inquiry', 'view');
 $canViewFollowups = canAccessMenu('followups', 'view');
 $canViewInquiryStatuses = canAccessMenu('inquiry_statuses', 'view');
@@ -171,11 +173,37 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
     <div class="sidebar-scroll" id="sidebarScroll">
         <div class="sidebar-section">
             <nav class="sidebar-nav">
+                <?php if ($canViewTrackingDashboard): ?>
+                <div class="sidebar-accordion<?php echo $dashboardOpen ? ' is-open' : ''; ?>"
+                     data-accordion="dashboard"
+                     <?php echo $dashboardOpen ? 'data-default-open="1"' : ''; ?>>
+                    <button type="button" class="sidebar-acc-btn<?php echo $dashboardOpen ? ' is-active' : ''; ?>"
+                            title="Dashboard"
+                            aria-expanded="<?php echo $dashboardOpen ? 'true' : 'false'; ?>">
+                        <span class="sidebar-acc-left">
+                            <i class="fa-solid fa-gauge-high"></i>
+                            <span>Dashboard</span>
+                        </span>
+                        <i class="fa-solid fa-chevron-down sidebar-acc-caret" aria-hidden="true"></i>
+                    </button>
+                    <div class="sidebar-submenu sidebar-submenu-scroll">
+                        <a href="<?php echo app_url('dashboard.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'dashboard' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-gauge-high"></i><span>Dashboard</span>
+                        </a>
+                        <a href="<?php echo app_url('tracking_dashboard/index.php'); ?>"
+                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'tracking_dashboard' ? 'active' : ''; ?>">
+                            <i class="fa-solid fa-map-location-dot"></i><span>Tracking Dashboard</span>
+                        </a>
+                    </div>
+                </div>
+                <?php else: ?>
                 <a href="<?php echo app_url('dashboard.php'); ?>"
                    class="sidebar-link <?php echo $sidebarActive === 'dashboard' ? 'active' : ''; ?>"
                    title="Dashboard">
                     <i class="fa-solid fa-gauge-high"></i><span>Dashboard</span>
                 </a>
+                <?php endif; ?>
 
                 <?php if ($showMarketing): ?>
                 <div class="sidebar-accordion<?php echo $marketingOpen ? ' is-open' : ''; ?>"
