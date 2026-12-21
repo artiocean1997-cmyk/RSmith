@@ -76,11 +76,6 @@
             + '</div>';
     }
 
-    function photoPinHtml(url, color, label) {
-        return '<div class="trk-last-pin trk-photo-pin" style="--pin:' + esc(color) + '" title="' + esc(label) + '">'
-            + '<div class="trk-last-pin-face"><img src="' + esc(url) + '" alt=""></div></div>';
-    }
-
     function avatarHtml(user) {
         var inner = user && user.image
             ? '<img src="' + esc(user.image) + '" alt="">'
@@ -104,13 +99,13 @@
                 lat: p.lat,
                 lng: p.lng,
                 color: color,
-                popup: popupHtml(p, user.name || '', (i + 1) + ')', color),
-                photo: p.image ? photoPinHtml(p.image, color, p.label) : ''
+                popup: popupHtml(p, user.name || '', (i + 1) + ')', color)
             };
         });
         var current = null;
-        if (data.mode === 'route' && pts.length) {
-            var lastPt = pts[pts.length - 1];
+        var lastPt = pts[pts.length - 1];
+        // An attendance punch already shows its own pin there, so no extra avatar on it.
+        if (data.mode === 'route' && lastPt && [3, 4, 5].indexOf(lastPt.type) === -1) {
             var lastUser = users[lastPt.user_id] || {};
             current = {
                 lat: lastPt.lat,
@@ -119,16 +114,45 @@
                 avatar: avatarHtml(lastUser)
             };
         }
-        var path = [];
+        var paths = [];
         if (data.mode === 'route') {
-            pts.forEach(function (p) {
-                var prev = path[path.length - 1];
-                if (!prev || prev[0] !== p.lat || prev[1] !== p.lng) {
-                    path.push([p.lat, p.lng]);
-                }
-            });
+            paths = attendanceSessions(pts).map(function (session) {
+                var path = [];
+                session.forEach(function (p) {
+                    var prev = path[path.length - 1];
+                    if (!prev || prev[0] !== p.lat || prev[1] !== p.lng) {
+                        path.push([p.lat, p.lng]);
+                    }
+                });
+                return path;
+            }).filter(function (path) { return path.length > 1; });
         }
-        return { items: items, path: path, current: current };
+        return { items: items, paths: paths, current: current };
+    }
+
+    /**
+     * Route line runs Attendance In -> Attendance Out (or auto out); an open session runs to the latest point.
+     * Several punch sessions in a day give several lines. Days without any Attendance In keep one full-day line.
+     */
+    function attendanceSessions(pts) {
+        var hasIn = pts.some(function (p) { return p.type === 3; });
+        if (!hasIn) {
+            return [pts];
+        }
+        var sessions = [];
+        var cur = null;
+        pts.forEach(function (p) {
+            if (p.type === 3 && !cur) {
+                cur = [];
+                sessions.push(cur);
+            }
+            if (!cur) return;
+            cur.push(p);
+            if (p.type === 4 || p.type === 5) {
+                cur = null;
+            }
+        });
+        return sessions;
     }
 
     /* ---------- Google Maps (hybrid tiles, route snapped to roads) ---------- */
@@ -151,10 +175,11 @@
         var routeCache = {};
         var drawToken = 0;
 
-        function AvatarPin(pos, html, onClick) {
+        function AvatarPin(pos, html, onClick, lift) {
             this.pos = pos;
             this.html = html;
             this.onClick = onClick;
+            this.lift = lift || 0;
         }
         AvatarPin.prototype = new g.OverlayView();
         AvatarPin.prototype.onAdd = function () {
@@ -168,7 +193,7 @@
             var pt = this.getProjection().fromLatLngToDivPixel(this.pos);
             if (pt && this.div) {
                 this.div.style.left = (pt.x - 23) + 'px';
-                this.div.style.top = (pt.y - 58) + 'px';
+                this.div.style.top = (pt.y - 58 - this.lift) + 'px';
             }
         };
         AvatarPin.prototype.onRemove = function () {
@@ -286,12 +311,6 @@
                 plan.items.forEach(function (it) {
                     var pos = new g.LatLng(it.lat, it.lng);
                     b.extend(pos);
-                    if (it.photo) {
-                        var pv = new AvatarPin(pos, it.photo, function () { openInfo(it.popup, pos); });
-                        pv.setMap(map);
-                        overlays.push(pv);
-                        return;
-                    }
                     var m = new g.Marker({ position: pos, icon: pinIcon(it.color), map: map });
                     m.addListener('click', function () { openInfo(it.popup, pos, m); });
                     markers.push(m);
@@ -299,13 +318,13 @@
                 if (plan.current) {
                     var cur = plan.current;
                     var curPos = new g.LatLng(cur.lat, cur.lng);
-                    var ov = new AvatarPin(curPos, cur.avatar, function () { openInfo(cur.popup, curPos); });
+                    var ov = new AvatarPin(curPos, cur.avatar, function () { openInfo(cur.popup, curPos); }, 31);
                     ov.setMap(map);
                     overlays.push(ov);
                 }
-                if (plan.path.length > 1) {
-                    drawRoute(plan.path.map(function (p) { return new g.LatLng(p[0], p[1]); }), cacheKey + '|' + plan.path.length);
-                }
+                plan.paths.forEach(function (path, i) {
+                    drawRoute(path.map(function (p) { return new g.LatLng(p[0], p[1]); }), cacheKey + '|' + i + '|' + path.length);
+                });
                 if (fit && plan.items.length) {
                     map.fitBounds(b, 40);
                     if (plan.items.length === 1) map.setZoom(16);
@@ -399,20 +418,17 @@
                 drawToken++;
                 routeLayer.clearLayers();
                 pinLayer.clearLayers();
-                if (plan.path.length > 1) {
-                    drawRoute(plan.path, cacheKey + '|' + plan.path.length);
-                }
+                plan.paths.forEach(function (path, i) {
+                    drawRoute(path, cacheKey + '|' + i + '|' + path.length);
+                });
                 plan.items.forEach(function (it) {
                     L.marker([it.lat, it.lng], {
-                        icon: it.photo
-                            ? icon(it.photo, [46, 58], [23, 58])
-                            : icon('<i class="trk-pin" style="--pin:' + it.color + '"></i>', [22, 30], [11, 29]),
-                        zIndexOffset: it.photo ? 5000 : 0
+                        icon: icon('<i class="trk-pin" style="--pin:' + it.color + '"></i>', [22, 30], [11, 29])
                     }).bindPopup(it.popup).addTo(pinLayer);
                 });
                 if (plan.current) {
                     L.marker([plan.current.lat, plan.current.lng], {
-                        icon: icon(plan.current.avatar, [46, 58], [23, 58]),
+                        icon: icon(plan.current.avatar, [46, 58], [23, 58 + 28]),
                         zIndexOffset: 10000
                     }).bindPopup(plan.current.popup).addTo(pinLayer);
                 }
