@@ -1202,6 +1202,12 @@ function apiHandleProductList($mode, array $input)
             ($result['pagination'] ?? []) + ['items' => $result['items'] ?? []]
         );
     }
+    $rawPath = strtolower(trim(str_replace('\\', '/', (string) ($_GET['action'] ?? '')), '/'));
+    if ($rawPath === 'product/category/list') {
+        unset($input['page'], $input['per_page'], $input['limit']);
+        $result = productApiCategoryList($input);
+        apiJson(true, 'Product category list fetched successfully.', $result['items'] ?? []);
+    }
     $result = productApiCategoryList($input);
     apiJson(
         true,
