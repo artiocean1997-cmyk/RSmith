@@ -17,6 +17,42 @@
         return $('<div>').text(s == null ? '' : String(s)).html();
     }
 
+    var CONNECT_MIN_M = 3;
+
+    /** Closest point on polyline `line` ([lat, lng] pairs) to `p`; planar approximation, fine at street scale. */
+    function nearestOnLine(p, line) {
+        var k = Math.cos(p[0] * Math.PI / 180);
+        var best = null;
+        var bestD = Infinity;
+        for (var i = 0; i < line.length; i++) {
+            var a = line[i];
+            var b = line[i + 1] || a;
+            var ax = (a[1] - p[1]) * k, ay = a[0] - p[0];
+            var dx = (b[1] - a[1]) * k, dy = b[0] - a[0];
+            var len = dx * dx + dy * dy;
+            var t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+            var x = ax + t * dx, y = ay + t * dy;
+            var d = x * x + y * y;
+            if (d < bestD) {
+                bestD = d;
+                best = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+            }
+        }
+        return { point: best, meters: Math.sqrt(bestD) * 111320 };
+    }
+
+    /** Road-snapped lines miss pins logged off the road; link each such pin to the line. */
+    function connectorsFor(pins, line) {
+        var out = [];
+        pins.forEach(function (p) {
+            var n = nearestOnLine(p, line);
+            if (n.point && n.meters > CONNECT_MIN_M) {
+                out.push([p, n.point]);
+            }
+        });
+        return out;
+    }
+
     var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     /** "21-12-2026 15:02:10" -> "21 Dec 03:02 PM" */
@@ -171,6 +207,24 @@
             }));
         }
 
+        function toPair(ll) { return [ll.lat(), ll.lng()]; }
+
+        function addSegment(chunk, seg) {
+            addLine(seg);
+            connectorsFor(chunk.map(toPair), seg.map(toPair)).forEach(function (c) {
+                lines.push(new g.Polyline({
+                    path: c.map(function (p) { return new g.LatLng(p[0], p[1]); }),
+                    strokeOpacity: 0,
+                    icons: [{
+                        icon: { path: 'M 0,-1 0,1', strokeColor: ROUTE_COLOR, strokeOpacity: 1, strokeWeight: 3, scale: 3 },
+                        offset: '0',
+                        repeat: '10px'
+                    }],
+                    map: map
+                }));
+            });
+        }
+
         // Directions allows origin + 23 waypoints + destination per request; consecutive chunks share an endpoint.
         function chunks(path) {
             var out = [];
@@ -196,7 +250,7 @@
         function drawRoute(path, cacheKey) {
             var token = drawToken;
             if (routeCache[cacheKey]) {
-                routeCache[cacheKey].forEach(addLine);
+                routeCache[cacheKey].forEach(function (d) { addSegment(d.chunk, d.seg); });
                 return;
             }
             var done = [];
@@ -204,8 +258,8 @@
                 return p.then(function () {
                     return routeChunk(chunk).then(function (seg) {
                         if (token !== drawToken) return;
-                        done.push(seg);
-                        addLine(seg);
+                        done.push({ chunk: chunk, seg: seg });
+                        addSegment(chunk, seg);
                     });
                 });
             }, Promise.resolve()).then(function () {
@@ -295,6 +349,13 @@
             L.polyline(path, { color: ROUTE_COLOR, weight: 5, opacity: 0.95 }).addTo(routeLayer);
         }
 
+        function addSegment(chunk, seg) {
+            addLine(seg);
+            connectorsFor(chunk, seg).forEach(function (c) {
+                L.polyline(c, { color: ROUTE_COLOR, weight: 3, opacity: 0.95, dashArray: '6 6' }).addTo(routeLayer);
+            });
+        }
+
         // Consecutive chunks share an endpoint so the snapped line stays continuous.
         function routeChunk(chunk) {
             var coords = chunk.map(function (p) { return p[1] + ',' + p[0]; }).join(';');
@@ -310,7 +371,7 @@
         function drawRoute(path, cacheKey) {
             var token = drawToken;
             if (routeCache[cacheKey]) {
-                routeCache[cacheKey].forEach(addLine);
+                routeCache[cacheKey].forEach(function (d) { addSegment(d.chunk, d.seg); });
                 return;
             }
             var chunks = [];
@@ -322,8 +383,8 @@
                 return p.then(function () {
                     return routeChunk(chunk).then(function (seg) {
                         if (token !== drawToken) return;
-                        done.push(seg);
-                        addLine(seg);
+                        done.push({ chunk: chunk, seg: seg });
+                        addSegment(chunk, seg);
                     });
                 });
             }, $.Deferred().resolve().promise()).then(function () {
