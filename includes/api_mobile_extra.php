@@ -560,15 +560,15 @@ function apiMobileLogUserTracking($userId, $type, $lat = '', $lng = '', $address
     );
 }
 
-function apiMobileRequireTrackingLocation(array $input)
+function apiMobileRequireTrackingLocation(array $input, $label = 'tracking_latitude and tracking_longitude')
 {
     $lat = trim((string) ($input['tracking_latitude'] ?? ($input['latitude'] ?? '')));
     $lng = trim((string) ($input['tracking_longitude'] ?? ($input['longitude'] ?? '')));
     if ($lat === '' || $lng === '') {
-        apiJson(false, 'tracking_latitude and tracking_longitude are required.', null, 422);
+        apiJson(false, $label . ' are required.', null, 422);
     }
     if (!is_numeric($lat) || !is_numeric($lng) || abs((float) $lat) > 90 || abs((float) $lng) > 180) {
-        apiJson(false, 'tracking_latitude and tracking_longitude must be valid coordinates.', null, 422);
+        apiJson(false, $label . ' must be valid coordinates.', null, 422);
     }
     return [$lat, $lng, trim((string) ($input['tracking_address'] ?? ''))];
 }
@@ -2114,7 +2114,7 @@ function apiMobileCustomerAddEdit(array $input)
     if ($mobileNumber === '') {
         apiJson(false, 'mobile_number is required.', null, 422);
     }
-    $tracking = $id <= 0 ? apiMobileRequireTrackingLocation($input) : null;
+    $tracking = $id <= 0 ? apiMobileRequireTrackingLocation($input, 'latitude and longitude') : null;
 
     $countryId = (int) ($input['country_id'] ?? 0);
     $stateId = (int) ($input['state_id'] ?? 0);
