@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 118; // visits: visit_duration
+    return 119; // master_product_variant_masters: platform
 }
 
 function dbUserTrackingTypeComment()
@@ -656,6 +656,7 @@ function getDbSchemaSql()
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
+                platform VARCHAR(20) NOT NULL DEFAULT 'web',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -2813,6 +2814,7 @@ function syncDatabase($conn = null, $withSeed = true)
     foreach ([
         'master_product_categories',
         'master_product_subcategories',
+        'master_product_variant_masters',
         'inquiries',
     ] as $platformTable) {
         dbAddColumnIfMissing(

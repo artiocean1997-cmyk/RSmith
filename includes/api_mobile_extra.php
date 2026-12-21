@@ -71,7 +71,7 @@ function apiMobileEscLike(mysqli $conn, $q)
     return $conn->real_escape_string('%' . $q . '%');
 }
 
-function apiMobileMasterSimpleList($table, array $input, $orderBy = 'sort_order ASC, name ASC')
+function apiMobileMasterSimpleList($table, array $input, $orderBy = 'sort_order ASC, name ASC', $paginate = false)
 {
     require_once __DIR__ . '/master_helper.php';
     ensureMasterTables();
@@ -92,8 +92,21 @@ function apiMobileMasterSimpleList($table, array $input, $orderBy = 'sort_order 
         $where[] = "(name LIKE '{$like}' OR IFNULL(code,'') LIKE '{$like}')";
     }
     $whereSql = $where ? implode(' AND ', $where) : '1=1';
+    $limitSql = '';
+    if ($paginate) {
+        if (!isset($input['per_page']) && !isset($input['limit'])) {
+            $input['per_page'] = 10;
+        }
+        list($page, $limit, $offset) = apiMobilePageLimit($input);
+        $total = 0;
+        $cRes = $conn->query("SELECT COUNT(*) AS cnt FROM `{$table}` WHERE {$whereSql}");
+        if ($cRes && ($cRow = $cRes->fetch_assoc())) {
+            $total = (int) $cRow['cnt'];
+        }
+        $limitSql = " LIMIT {$offset}, {$limit}";
+    }
     $items = [];
-    $res = $conn->query("SELECT * FROM `{$table}` WHERE {$whereSql} ORDER BY {$orderBy}");
+    $res = $conn->query("SELECT * FROM `{$table}` WHERE {$whereSql} ORDER BY {$orderBy}{$limitSql}");
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $item = [
@@ -116,6 +129,15 @@ function apiMobileMasterSimpleList($table, array $input, $orderBy = 'sort_order 
             }
             $items[] = $item;
         }
+    }
+    if ($paginate) {
+        return [
+            'total'       => (string) $total,
+            'perPage'     => (string) $limit,
+            'currentPage' => (string) $page,
+            'totalPage'   => (string) ($limit > 0 ? (int) ceil($total / $limit) : 0),
+            'items'       => $items,
+        ];
     }
     return $items;
 }
@@ -3886,7 +3908,7 @@ function apiMobileProductVariantMasterList(array $input)
 {
     apiMobileAuth(true);
     apiMobileRequireWebAccess('masters', 'view');
-    apiJson(true, 'Product variant list fetched successfully.', apiMobileMasterSimpleList('product_variant_masters', $input));
+    apiJson(true, 'Product variant list fetched successfully.', apiMobileMasterSimpleList('product_variant_masters', $input, 'sort_order ASC, name ASC', true));
 }
 
 function apiMobileGetProductVariantList(array $input)
@@ -3971,16 +3993,56 @@ function apiMobileGetProductVariantList(array $input)
 
 function apiMobileProductVariantMasterAddEdit(array $input)
 {
-    apiMobileAuth(true);
-    apiMobileRequireWebAccess('masters', 'edit');
-    $id = apiMobileMasterSaveByKey('product_variant_masters', $input);
-    apiJson(true, 'Product variant saved successfully.', ['id' => $id]);
+    $auth = apiMobileAuth(true);
+    $id = (int) ($input['edit_id'] ?? ($input['id'] ?? 0));
+    apiMobileRequireAppOrWeb($auth, 'product_variant', $id > 0 ? 'update' : 'add', 'masters', 'edit');
+    require_once __DIR__ . '/master_helper.php';
+    ensureMasterTables();
+    $conn = getDBConnection();
+
+    if ($id > 0) {
+        $res = $conn->query('SELECT id FROM master_product_variant_masters WHERE id = ' . $id . " AND status = 'active' LIMIT 1");
+        if (!$res || !$res->fetch_assoc()) {
+            apiJson(false, 'Product variant not found.', null, 404);
+        }
+    }
+
+    $name = trim((string) ($input['name'] ?? ''));
+    if ($name === '') {
+        apiJson(false, 'name is required.', null, 422);
+    }
+    require_once __DIR__ . '/masters_config.php';
+    if (masterNameExists(getMasterConfig('product_variant_masters'), $name, $id)) {
+        apiJson(false, 'Product variant name already exists.', null, 422);
+    }
+
+    $isEdit = $id > 0;
+    $id = apiMobileMasterSaveByKey('product_variant_masters', ['id' => $id, 'name' => $name]);
+
+    $sets = [];
+    if (array_key_exists('platform', $input) && in_array('platform', dbTableColumns($conn, 'master_product_variant_masters'), true)) {
+        $sets[] = "platform = '" . $conn->real_escape_string(normalizeApiPlatform($input['platform'])) . "'";
+    }
+    if (array_key_exists('status', $input)) {
+        $sets[] = "status = '" . $conn->real_escape_string(dbNormalizeRecordStatus($input['status'])) . "'";
+    }
+    if ($sets) {
+        $conn->query('UPDATE master_product_variant_masters SET ' . implode(', ', $sets) . ' WHERE id = ' . $id);
+    }
+
+    $res = $conn->query('SELECT * FROM master_product_variant_masters WHERE id = ' . $id . ' LIMIT 1');
+    $row = $res ? $res->fetch_assoc() : null;
+    apiJson(
+        true,
+        $isEdit ? 'Update Product successfully.' : 'Add Product successfully.',
+        apiMobileProductCategoryRowPayload($row ?: ['id' => $id])
+    );
 }
 
 function apiMobileProductVariantMasterDelete(array $input)
 {
-    apiMobileAuth(true);
-    apiMobileRequireWebAccess('masters', 'delete');
+    $auth = apiMobileAuth(true);
+    apiMobileRequireAppOrWeb($auth, 'product_variant', 'delete', 'masters', 'delete');
     apiMobileMasterDeleteTable('product_variant_masters', $input);
     apiJson(true, 'Product variant deleted successfully.');
 }
