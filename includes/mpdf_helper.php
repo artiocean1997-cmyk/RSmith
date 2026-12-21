@@ -528,6 +528,11 @@ function crmMpdfOutputHtml($html, $filename = 'document.pdf', array $opts = [])
     $css = (string) ($opts['css'] ?? crmMpdfPrintCss());
     $html = crmMpdfLocalizeHtml($html);
 
+    $needLimit = strlen($html) * 2;
+    if ((int) ini_get('pcre.backtrack_limit') < $needLimit) {
+        @ini_set('pcre.backtrack_limit', (string) $needLimit);
+    }
+
     $mpdf->WriteHTML('<style>' . $css . '</style>', \Mpdf\HTMLParserMode::HEADER_CSS);
     $mpdf->WriteHTML($html, \Mpdf\HTMLParserMode::HTML_BODY);
 

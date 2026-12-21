@@ -101,10 +101,10 @@ function crmPdfProductCellHtml(array $it, $overrideName = null)
     if ($att !== '' && in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
         $abs = dirname(__DIR__) . '/' . $att;
         if (is_file($abs)) {
-            $mime = $ext === 'png' ? 'image/png' : ($ext === 'webp' ? 'image/webp' : 'image/jpeg');
-            $dataUri = 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($abs));
+            // Base64-inlining large photos pushes the HTML past pcre.backtrack_limit in mPDF.
+            $src = crmPdfEsc(str_replace('\\', '/', $abs));
             return '<table cellspacing="0" cellpadding="0" style="border:none;border-collapse:collapse;"><tr>'
-                . '<td style="border:none;padding:0 6px 0 0;vertical-align:top;"><img src="' . $dataUri . '" style="width:24px;height:24px;object-fit:cover;border-radius:3px;border:1px solid #e2e8f0;" /></td>'
+                . '<td style="border:none;padding:0 6px 0 0;vertical-align:top;"><img src="' . $src . '" style="width:24px;height:24px;object-fit:cover;border-radius:3px;border:1px solid #e2e8f0;" /></td>'
                 . '<td style="border:none;padding:0;vertical-align:middle;">' . $nameBlock . '</td>'
                 . '</tr></table>';
         }
