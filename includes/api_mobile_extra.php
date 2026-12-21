@@ -3268,7 +3268,10 @@ function apiMobileVisitList(array $input)
         'currentPage' => (string) $page,
         'totalPage' => (string) ($limit > 0 ? (int) ceil($total / $limit) : 0),
         'items' => $items,
-    ], 200, ['_nested_int_id_keys' => ['model_data' => ['id']]]);
+    ], 200, ['_nested_int_id_keys' => [
+        'model_data'   => ['id'],
+        'extra_detail' => ['followup_id'],
+    ]]);
 }
 
 function apiMobileVisitModelData($model, $rec)
