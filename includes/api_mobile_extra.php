@@ -4250,15 +4250,122 @@ function apiMobileUnitList(array $input)
 {
     apiMobileAuth(true);
     apiMobileRequireWebAccess('masters', 'view');
-    apiJson(true, 'Unit list fetched successfully.', apiMobileMasterSimpleList('units', $input));
+    require_once __DIR__ . '/master_helper.php';
+    ensureMasterTables();
+    $conn = getDBConnection();
+    $table = resolveMasterTableName('units');
+
+    $search = trim((string) ($input['search'] ?? $input['q'] ?? ''));
+    $status = function_exists('apiNormalizeRecordStatusFilter')
+        ? apiNormalizeRecordStatusFilter($input['status'] ?? 'active')
+        : 'active';
+    $where = ['deleted_at IS NULL'];
+    if ($status === 'active') {
+        $where[] = "status = 'active'";
+    } elseif ($status === 'inactive') {
+        $where[] = "status = 'inactive'";
+    }
+    if ($search !== '') {
+        $like = apiMobileEscLike($conn, $search);
+        $where[] = "name LIKE '{$like}'";
+    }
+    $whereSql = implode(' AND ', $where);
+
+    $items = [];
+    $res = $conn->query("SELECT * FROM `{$table}` WHERE {$whereSql} ORDER BY sort_order ASC, name ASC");
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $items[] = [
+                'id'         => (string) ($row['id'] ?? ''),
+                'name'       => (string) ($row['name'] ?? ''),
+                'status'     => function_exists('apiRecordStatusLabel')
+                    ? apiRecordStatusLabel($row['status'] ?? '')
+                    : (string) ($row['status'] ?? ''),
+                'created_at' => (string) ($row['created_at'] ?? ''),
+                'updated_at' => (string) ($row['updated_at'] ?? ''),
+            ];
+        }
+    }
+
+    apiJson(true, 'Product Master Unit list by company.', [
+        'total' => (string) count($items),
+        'items' => $items,
+    ]);
+}
+
+function apiMobileUnitRowPayload(array $row)
+{
+    $deletedBy = (int) ($row['deleted_by'] ?? 0);
+    $deletedAt = trim((string) ($row['deleted_at'] ?? ''));
+    return [
+        'id'         => (int) ($row['id'] ?? 0),
+        'name'       => (string) ($row['name'] ?? ''),
+        'status'     => apiRecordStatusLabel($row['status'] ?? ''),
+        'platform'   => (string) ($row['platform'] ?? 'web'),
+        'created_by' => (string) (int) ($row['created_by'] ?? 0),
+        'updated_by' => (int) ($row['updated_by'] ?? 0),
+        'created_at' => apiMobileIsoDateTime($row['created_at'] ?? ''),
+        'updated_at' => apiMobileIsoDateTime($row['updated_at'] ?? ''),
+        'deleted_by' => $deletedBy > 0 ? $deletedBy : null,
+        'deleted_at' => ($deletedAt === '' || strpos($deletedAt, '0000-00-00') === 0)
+            ? null
+            : apiMobileIsoDateTime($deletedAt),
+    ];
 }
 
 function apiMobileUnitAddEdit(array $input)
 {
     apiMobileAuth(true);
     apiMobileRequireWebAccess('masters', 'edit');
-    $id = apiMobileMasterSaveByKey('units', $input);
-    apiJson(true, 'Unit saved successfully.', ['id' => $id]);
+    require_once __DIR__ . '/master_helper.php';
+    ensureMasterTables();
+    $conn = getDBConnection();
+
+    if (!in_array('platform', dbTableColumns($conn, 'master_units'), true)) {
+        $log = [];
+        dbAddColumnIfMissing($conn, 'master_units', 'platform', "VARCHAR(20) NOT NULL DEFAULT 'web' AFTER status", $log);
+    }
+
+    $id = (int) ($input['edit_id'] ?? ($input['id'] ?? 0));
+    if ($id > 0) {
+        $res = $conn->query('SELECT id FROM master_units WHERE id = ' . $id . ' AND deleted_at IS NULL LIMIT 1');
+        if (!$res || !$res->fetch_assoc()) {
+            apiJson(false, 'Product unit not found.', null, 404);
+        }
+    }
+
+    $name = trim((string) ($input['name'] ?? ''));
+    if ($name === '') {
+        apiJson(false, 'name is required.', null, 422);
+    }
+    require_once __DIR__ . '/masters_config.php';
+    if (masterNameExists(getMasterConfig('units'), $name, $id)) {
+        apiJson(false, 'Product unit name already exists.', null, 422);
+    }
+
+    $isEdit = $id > 0;
+    $id = apiMobileMasterSaveByKey('units', ['id' => $id, 'name' => $name]);
+
+    $sets = [];
+    if (array_key_exists('platform', $input)) {
+        $sets[] = "platform = '" . $conn->real_escape_string(normalizeApiPlatform($input['platform'])) . "'";
+    }
+    if (array_key_exists('status', $input)) {
+        $sets[] = "status = '" . $conn->real_escape_string(dbNormalizeRecordStatus($input['status'])) . "'";
+    }
+    if ($sets) {
+        $conn->query('UPDATE master_units SET ' . implode(', ', $sets) . ' WHERE id = ' . $id);
+    }
+
+    $res = $conn->query('SELECT * FROM master_units WHERE id = ' . $id . ' LIMIT 1');
+    $row = $res ? $res->fetch_assoc() : null;
+    apiJson(
+        true,
+        $isEdit ? 'Update Unit successfully.' : 'Add Unit successfully.',
+        apiMobileUnitRowPayload($row ?: ['id' => $id]),
+        200,
+        ['_top_int_id_keys' => ['id']]
+    );
 }
 
 function apiMobileUnitDelete(array $input)
