@@ -5107,6 +5107,12 @@ function apiMobileQuotationStatusData($conn)
     return $cache;
 }
 
+function apiMobileSalesStatusTextColor(array $st)
+{
+    $c = trim((string) ($st['text_color'] ?? ''));
+    return $c !== '' ? $c : '#ffffff';
+}
+
 function apiMobileQuotationStatusPayload(array $st)
 {
     $name = (string) ($st['name'] ?? '');
@@ -5118,6 +5124,7 @@ function apiMobileQuotationStatusPayload(array $st)
         'id'            => (string) ((int) ($st['id'] ?? 0)),
         'statusname'    => $name,
         'status_color'  => (string) (($st['color'] ?? '') !== '' ? $st['color'] : '#c19a9a'),
+        'status_text_color' => apiMobileSalesStatusTextColor($st),
         'statusslug'    => $slug,
         'is_redirect'   => stripos($name, 'order generat') !== false,
         'display_order' => (string) ((int) ($st['sort_order'] ?? 0)),
@@ -5266,6 +5273,7 @@ function apiMobileQuotationList(array $input)
                 'sales_status_id'     => $idStr($row['sales_status_id'] ?? 0),
                 'sales_status_name'   => $stName,
                 'sales_status_color'  => $stColor,
+                'sales_status_text_color' => apiMobileSalesStatusTextColor($stRow),
                 'status_label'        => $stName,
                 'total_items'         => (string) ((int) ($row['total_items'] ?? 0)),
                 'sales_order_id'      => $idStr($soId),
@@ -5568,6 +5576,7 @@ function apiMobileQuotationDetail(array $input)
             'id'           => $idStr($statusId),
             'statusname'   => $statusName,
             'status_color' => $statusColor,
+            'status_text_color' => apiMobileSalesStatusTextColor($statusRow),
             'is_revise'    => false,
             'is_repeat'    => false,
         ],
@@ -5771,6 +5780,7 @@ function apiMobileQuotationApprove(array $input)
             'id'           => (string) $nextStatusId,
             'statusname'   => (string) ($newStatus['name'] ?? ''),
             'status_color' => (string) (($newStatus['color'] ?? '') !== '' ? $newStatus['color'] : '#c19a9a'),
+            'status_text_color' => apiMobileSalesStatusTextColor($newStatus),
         ],
         'next_status'     => apiMobileQuotationNextStatus($conn, $nextStatusId),
     ], 200, ['_top_int_id_keys' => ['id']]);
@@ -5898,6 +5908,7 @@ function apiMobileSalesOrderList(array $input)
                 'sales_status_id'        => $idStr($stId),
                 'sales_status_name'      => $stName,
                 'sales_status_color'     => $stColor,
+                'sales_status_text_color' => apiMobileSalesStatusTextColor($stRow),
                 'status_label'           => $stName,
                 'total_items'            => (string) ((int) ($row['total_items'] ?? 0)),
                 'status'                 => (string) ($row['status'] ?? ''),
@@ -5927,6 +5938,7 @@ function apiMobileSalesOrderList(array $input)
             'sales_status_id' => (string) $flowId,
             'status_name'     => (string) ($st['name'] ?? ''),
             'status_color'    => (string) (($st['color'] ?? '') !== '' ? $st['color'] : '#c19a9a'),
+            'status_text_color' => apiMobileSalesStatusTextColor($st),
             'count'           => $statusCounts[$flowId] ?? 0,
         ];
     }
@@ -6288,6 +6300,7 @@ function apiMobileSalesOrderDetail(array $input)
             'id'           => $idStr($statusId),
             'statusname'   => (string) ($statusRow['name'] ?? ''),
             'status_color' => (string) (($statusRow['color'] ?? '') !== '' ? $statusRow['color'] : '#c19a9a'),
+            'status_text_color' => apiMobileSalesStatusTextColor($statusRow),
             'is_revise'    => false,
             'is_repeat'    => false,
         ],
@@ -6488,6 +6501,7 @@ function apiMobileSalesOrderApprove(array $input)
             'id'           => (string) $nextStatusId,
             'statusname'   => (string) ($newStatus['name'] ?? ''),
             'status_color' => (string) (($newStatus['color'] ?? '') !== '' ? $newStatus['color'] : '#c19a9a'),
+            'status_text_color' => apiMobileSalesStatusTextColor($newStatus),
         ],
         'next_status'     => apiMobileSalesOrderNextStatus($conn, $nextStatusId),
     ]);
