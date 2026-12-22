@@ -1261,7 +1261,7 @@ function quotationAjaxListJson()
                     $bg = $st && !empty($st['color']) ? $st['color'] : ($isApproved ? '#dcfce7' : '#fef3c7');
                     $fg = $st && !empty($st['text_color']) ? $st['text_color'] : ($isApproved ? '#166534' : '#92400e');
                     $txt = $st && !empty($st['name']) ? $st['name'] : $label;
-                    return '<span class="crm-badge" style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.3;background:' . htmlspecialchars($bg) . ' !important;color:' . htmlspecialchars($fg) . ' !important;">' . htmlspecialchars($txt) . '</span>';
+                    return '<span class="crm-badge" style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:10px;font-weight:600;line-height:1.3;background:' . htmlspecialchars($bg) . ' !important;color:' . htmlspecialchars($fg) . ' !important;">' . htmlspecialchars($txt) . '</span>';
                 })(),
                 $customerCell,
                 '<span class="crm-badge">' . (int) ($row['item_count'] ?? 0) . '</span>',

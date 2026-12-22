@@ -32,7 +32,7 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     </div>
     <div class="data-card data-card-pad">
-        <p class="text-muted" style="margin:0;color:#64748b;">
+        <p class="text-muted" style="margin:0;color:#000;">
             No visitor records to show. Add / Update / Delete is not available on this module.
         </p>
     </div>

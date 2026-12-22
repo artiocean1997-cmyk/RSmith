@@ -271,6 +271,7 @@
         }
         if ((jQuery('#flt_category_id').val() || '') !== '') return false;
         if ((jQuery('#flt_expo_category_id').val() || '') !== '') return false;
+        if ((jQuery('#flt_transport_by_id').val() || '') !== '') return false;
         return true;
     }
 

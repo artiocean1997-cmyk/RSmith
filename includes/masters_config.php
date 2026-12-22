@@ -314,6 +314,7 @@ function getMastersConfig()
             'color'           => '#059669',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Status'],
                 ['key' => 'sales_type', 'label' => 'Sales Type'],
@@ -412,6 +413,7 @@ function getMastersConfig()
             'color'           => '#DC2626',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Complain Type'],
             ],
@@ -558,6 +560,7 @@ function getMastersConfig()
             'color'           => '#0D9488',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Customer Type'],
             ],
@@ -579,6 +582,7 @@ function getMastersConfig()
             'color'           => '#B45309',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Title'],
             ],
@@ -601,6 +605,7 @@ function getMastersConfig()
             'color'           => '#0369A1',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Transport By'],
             ],
@@ -622,6 +627,7 @@ function getMastersConfig()
             'color'           => '#0E7490',
             'name_field'      => 'name',
             'sortable'        => true,
+            'sortable_client' => true,
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Transporter'],
                 ['key' => 'transport_by_id', 'label' => 'Transport By', 'fk_table' => 'transport_by'],

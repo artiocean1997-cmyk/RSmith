@@ -95,7 +95,7 @@
                             maxRotation: 45,
                             minRotation: 0,
                             font: { size: 11, weight: '600' },
-                            color: '#64748b'
+                            color: '#000'
                         }
                     },
                     y: {
@@ -105,7 +105,7 @@
                         ticks: {
                             callback: opts.yMoney === false ? undefined : moneyTick,
                             font: { size: 11 },
-                            color: '#64748b'
+                            color: '#000'
                         }
                     }
                 },

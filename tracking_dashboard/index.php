@@ -70,8 +70,8 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
             <div class="trk-visit" id="trkVisit" hidden>
                 <div class="trk-visit-print-meta" id="trkVisitMeta"></div>
-                <div class="trk-visit-scroll">
-                    <table class="trk-visit-table">
+                <div class="trk-visit-scroll crm-dt-shell">
+                    <table class="data-table crm-dt-table trk-visit-table">
                         <thead id="trkReportThead"></thead>
                         <tbody id="trkVisitBody"></tbody>
                     </table>

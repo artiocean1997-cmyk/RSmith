@@ -431,7 +431,7 @@ function crmMpdfPrintCss()
         border: 1px solid #d1d5db; padding: 5px 6px; text-align: center;
       }
       .quo-meta-box.is-total { border-color: #ea5e20; background: #fff7ed; }
-      .quo-meta-label { font-size: 7.5pt; color: #64748b; text-transform: uppercase; }
+      .quo-meta-label { font-size: 7.5pt; color: #000; text-transform: uppercase; }
       .quo-meta-value { font-size: 10pt; font-weight: 700; }
       .quo-info-row, .quo-addr-row { width: 100%; margin-bottom: 7px; }
       .quo-info-box, .quo-addr-box {

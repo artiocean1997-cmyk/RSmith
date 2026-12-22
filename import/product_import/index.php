@@ -115,7 +115,7 @@ require_once __DIR__ . '/../../includes/header.php';
     <div class="alert alert-<?php echo $messageType === 'success' ? 'success' : 'danger'; ?>" style="margin-bottom:14px;">
         <?php echo htmlspecialchars($message); ?>
         <?php if ($importSummary): ?>
-            <div style="margin-top:6px;font-size:13px;">
+            <div style="margin-top:6px;font-size:11px;">
                 Imported: <strong><?php echo (int) ($importSummary['imported'] ?? 0); ?></strong>
                 &nbsp;|&nbsp; Skipped: <strong><?php echo (int) ($importSummary['skipped'] ?? 0); ?></strong>
             </div>
@@ -126,8 +126,8 @@ require_once __DIR__ . '/../../includes/header.php';
     <?php if ($importNotes !== [] || $importErrors !== []): ?>
     <div class="data-card data-card-pad" style="margin-bottom:14px;">
         <?php if ($importNotes !== []): ?>
-        <h3 style="margin:0 0 10px;font-size:15px;">Masters created</h3>
-        <ul style="margin:0 0 12px;padding-left:18px;font-size:13px;line-height:1.5;">
+        <h3 style="margin:0 0 10px;font-size:13px;">Masters created</h3>
+        <ul style="margin:0 0 12px;padding-left:18px;font-size:11px;line-height:1.5;">
             <?php foreach (array_slice($importNotes, 0, 40) as $note): ?>
                 <li><?php echo htmlspecialchars((string) $note); ?></li>
             <?php endforeach; ?>
@@ -137,8 +137,8 @@ require_once __DIR__ . '/../../includes/header.php';
         </ul>
         <?php endif; ?>
         <?php if ($importErrors !== []): ?>
-        <h3 style="margin:0 0 10px;font-size:15px;">Import notes / errors</h3>
-        <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.5;">
+        <h3 style="margin:0 0 10px;font-size:13px;">Import notes / errors</h3>
+        <ul style="margin:0;padding-left:18px;font-size:11px;line-height:1.5;">
             <?php foreach (array_slice($importErrors, 0, 50) as $err): ?>
                 <li><?php echo htmlspecialchars((string) $err); ?></li>
             <?php endforeach; ?>

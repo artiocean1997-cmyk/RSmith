@@ -162,7 +162,7 @@
                     },
                     border: { display: false },
                     ticks: {
-                        color: '#64748b',
+                        color: '#000',
                         font: { size: 11, weight: '700' },
                         maxRotation: 0,
                         autoSkip: true,

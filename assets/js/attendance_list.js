@@ -100,7 +100,7 @@
             jQuery('#attPunchBody').html('<p class="crm-cell-empty">No punch sessions for this day.</p>');
             return;
         }
-        var html = '<div class="table-responsive"><table class="data-table w-full" style="font-size:13px;">'
+        var html = '<div class="table-responsive"><table class="data-table w-full" style="font-size:11px;">'
             + '<thead><tr>'
             + '<th>#</th><th>In</th><th>Out</th><th>Work</th><th>In location</th><th>Out location</th><th>Images</th>'
             + '</tr></thead><tbody>';

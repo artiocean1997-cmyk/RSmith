@@ -53,6 +53,45 @@
         return out;
     }
 
+    var MOVE_MS = 300000;
+    var HOLD_MS = 3000;
+    var moveStart = 0;
+
+    /**
+     * Drives the sales person's avatar along the drawn route from start to end, holds at the end, then repeats.
+     * `add(pts)` appends drawn route geometry in travel order; `onMove([lat, lng])` places the avatar.
+     */
+    function trackMover(onMove) {
+        var track = [];
+        var cum = [];
+        var raf = 0;
+        function frame(now) {
+            if (track.length > 1) {
+                var total = cum[cum.length - 1];
+                var d = Math.min(1, ((now - moveStart) % (MOVE_MS + HOLD_MS)) / MOVE_MS) * total;
+                var i = 1;
+                while (i < cum.length - 1 && cum[i] < d) i++;
+                var seg = cum[i] - cum[i - 1];
+                var t = seg ? (d - cum[i - 1]) / seg : 1;
+                var a = track[i - 1], b = track[i];
+                onMove([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+            }
+            raf = requestAnimationFrame(frame);
+        }
+        raf = requestAnimationFrame(frame);
+        return {
+            add: function (pts) {
+                pts.forEach(function (p) {
+                    var last = track[track.length - 1];
+                    if (last && last[0] === p[0] && last[1] === p[1]) return;
+                    cum.push(last ? cum[cum.length - 1] + distM(last, p) : 0);
+                    track.push(p);
+                });
+            },
+            stop: function () { cancelAnimationFrame(raf); }
+        };
+    }
+
     var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     /** "21-12-2026 15:02:10" -> "21 Dec 03:02 PM" */
@@ -81,7 +120,8 @@
             ? '<img src="' + esc(user.image) + '" alt="">'
             : '<span>' + esc((user && user.name ? user.name : '?').charAt(0).toUpperCase()) + '</span>';
         return '<div class="trk-last-pin" title="' + esc(user && user.name ? user.name : '') + '">'
-            + '<div class="trk-last-pin-face">' + inner + '</div></div>';
+            + '<div class="trk-last-pin-face">' + inner + '</div>'
+            + '<span class="trk-last-pin-badge"><i class="fa-solid fa-motorcycle"></i></span></div>';
     }
 
     /**
@@ -120,7 +160,6 @@
             current = {
                 lat: lastPt.lat,
                 lng: lastPt.lng,
-                popup: popupHtml(lastPt, lastUser.name || '', 'Current Location:', colorOf(lastPt)),
                 avatar: avatarHtml($.extend({}, lastUser, { image: data.checkin_image || lastUser.image }))
             };
         }
@@ -272,11 +311,11 @@
         var overlays = [];
         var lines = [];
         var drawToken = 0;
+        var mover = null;
 
-        function AvatarPin(pos, html, onClick, lift) {
+        function AvatarPin(pos, html, lift) {
             this.pos = pos;
             this.html = html;
-            this.onClick = onClick;
             this.lift = lift || 0;
         }
         AvatarPin.prototype = new g.OverlayView();
@@ -284,8 +323,7 @@
             this.div = document.createElement('div');
             this.div.className = 'trk-gm-last';
             this.div.innerHTML = this.html;
-            this.div.addEventListener('click', this.onClick);
-            this.getPanes().overlayMouseTarget.appendChild(this.div);
+            this.getPanes().overlayLayer.appendChild(this.div);
         };
         AvatarPin.prototype.draw = function () {
             var pt = this.getProjection().fromLatLngToDivPixel(this.pos);
@@ -293,6 +331,10 @@
                 this.div.style.left = (pt.x - 23) + 'px';
                 this.div.style.top = (pt.y - 58 - this.lift) + 'px';
             }
+        };
+        AvatarPin.prototype.setPosition = function (pos) {
+            this.pos = pos;
+            if (this.getProjection()) this.draw();
         };
         AvatarPin.prototype.onRemove = function () {
             if (this.div && this.div.parentNode) {
@@ -315,6 +357,8 @@
 
         function clearAll() {
             drawToken++;
+            if (mover) mover.stop();
+            mover = null;
             markers.concat(overlays, lines).forEach(function (o) { o.setMap(null); });
             markers = [];
             overlays = [];
@@ -363,12 +407,12 @@
             });
         }
 
-        function drawRoute(path) {
+        function drawRoute(path, track) {
             var token = drawToken;
             drawTrail(path, routePair, {
                 alive: function () { return token === drawToken; },
-                line: addLine,
-                segment: addSegment
+                line: function (pts) { addLine(pts); if (track) track.add(pts); },
+                segment: function (pair, seg) { addSegment(pair, seg); if (track) track.add(seg); }
             });
         }
 
@@ -398,14 +442,17 @@
                     m.addListener('click', function () { openInfo(it.popup, pos, m); });
                     markers.push(m);
                 });
+                if (fit || !moveStart) moveStart = performance.now();
                 if (plan.current) {
                     var cur = plan.current;
-                    var curPos = new g.LatLng(cur.lat, cur.lng);
-                    var ov = new AvatarPin(curPos, cur.avatar, function () { openInfo(cur.popup, curPos); }, 31);
+                    var ov = new AvatarPin(new g.LatLng(cur.lat, cur.lng), cur.avatar, 0);
                     ov.setMap(map);
                     overlays.push(ov);
+                    mover = trackMover(function (p) { ov.setPosition(toLatLng(p)); });
                 }
-                plan.paths.forEach(drawRoute);
+                plan.paths.forEach(function (path, i) {
+                    drawRoute(path, i === plan.paths.length - 1 ? mover : null);
+                });
                 if (fit && plan.items.length) {
                     map.fitBounds(b, 40);
                     if (plan.items.length === 1) map.setZoom(16);
@@ -466,21 +513,25 @@
             });
         }
 
-        function drawRoute(path) {
+        function drawRoute(path, track) {
             var token = drawToken;
             drawTrail(path, routePair, {
                 alive: function () { return token === drawToken; },
-                line: addLine,
-                segment: addSegment
+                line: function (pts) { addLine(pts); if (track) track.add(pts); },
+                segment: function (pair, seg) { addSegment(pair, seg); if (track) track.add(seg); }
             });
         }
+
+        var mover = null;
 
         return {
             render: function (plan, fit) {
                 drawToken++;
+                if (mover) mover.stop();
+                mover = null;
+                if (fit || !moveStart) moveStart = performance.now();
                 routeLayer.clearLayers();
                 pinLayer.clearLayers();
-                plan.paths.forEach(drawRoute);
                 plan.items.forEach(function (it) {
                     L.marker([it.lat, it.lng], {
                         icon: icon('<i class="trk-pin" style="--pin:' + it.color + '"></i>'
@@ -488,11 +539,16 @@
                     }).bindPopup(it.popup).addTo(pinLayer);
                 });
                 if (plan.current) {
-                    L.marker([plan.current.lat, plan.current.lng], {
-                        icon: icon(plan.current.avatar, [46, 58], [23, 58 + 28]),
-                        zIndexOffset: 10000
-                    }).bindPopup(plan.current.popup).addTo(pinLayer);
+                    var avatar = L.marker([plan.current.lat, plan.current.lng], {
+                        icon: icon(plan.current.avatar, [46, 58], [23, 58]),
+                        zIndexOffset: 10000,
+                        interactive: false
+                    }).addTo(pinLayer);
+                    mover = trackMover(function (p) { avatar.setLatLng(p); });
                 }
+                plan.paths.forEach(function (path, i) {
+                    drawRoute(path, i === plan.paths.length - 1 ? mover : null);
+                });
                 if (fit && plan.items.length) {
                     map.fitBounds(L.latLngBounds(plan.items.map(function (it) { return [it.lat, it.lng]; })).pad(0.15), { maxZoom: 16 });
                 }
@@ -532,16 +588,16 @@
             var customer = v.customer_url && v.customer
                 ? '<a href="' + esc(v.customer_url) + '" target="_blank" rel="noopener">' + esc(v.customer) + '</a>'
                 : esc(v.customer);
-            return '<tr>'
+            return '<tr class="crm-dt-row">'
                 + '<td>' + esc(v.id) + '</td>'
-                + '<td>' + esc(v.company) + '</td>'
-                + '<td>' + customer + '</td>'
+                + '<td class="crm-col-wrap">' + esc(v.company) + '</td>'
+                + '<td class="crm-col-wrap">' + customer + '</td>'
                 + '<td>' + esc(v.mobile) + '</td>'
                 + '<td>' + esc(v.created) + '</td>'
-                + '<td class="trk-visit-addr">' + esc(v.start_address) + '</td>'
+                + '<td class="crm-col-wrap trk-visit-addr">' + esc(v.start_address) + '</td>'
                 + '<td>' + imgCell(v.start_image) + '</td>'
                 + '<td>' + esc(v.start_time) + '</td>'
-                + '<td class="trk-visit-addr">' + esc(v.stop_address) + '</td>'
+                + '<td class="crm-col-wrap trk-visit-addr">' + esc(v.stop_address) + '</td>'
                 + '<td>' + imgCell(v.stop_image) + '</td>'
                 + '<td>' + esc(v.stop_time) + '</td>'
                 + '</tr>';
@@ -550,10 +606,10 @@
 
     function attendanceRowsHtml(rows) {
         return (rows || []).map(function (a) {
-            return '<tr>'
+            return '<tr class="crm-dt-row">'
                 + '<td class="trk-att-time">' + esc(a.time) + '</td>'
                 + '<td class="trk-att-type">' + esc(a.type) + '</td>'
-                + '<td>' + esc(a.address) + '</td>'
+                + '<td class="crm-col-wrap trk-visit-addr">' + esc(a.address) + '</td>'
                 + '<td class="trk-att-img">' + imgCell(a.image) + '</td>'
                 + '</tr>';
         }).join('');

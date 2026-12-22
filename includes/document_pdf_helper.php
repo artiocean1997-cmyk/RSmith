@@ -510,7 +510,7 @@ function crmDocumentSharedCss($unit = 'pt', $brand = '#ea5e20')
       table.pdf-meta td.pdf-meta-gap { border: 0; width: 2%; padding: 0; }
       table.pdf-meta td.pdf-meta-total { border-color: ' . $brand . '; background: #fff7ed; }
       table.pdf-meta .lbl {
-        font-size: 8.5pt; color: #64748b; text-transform: uppercase; font-weight: 700;
+        font-size: 8.5pt; color: #000; text-transform: uppercase; font-weight: 700;
         white-space: nowrap; line-height: 1.5; padding: 2px 0 0;
       }
       table.pdf-meta .val {
