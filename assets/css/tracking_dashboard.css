@@ -176,9 +176,9 @@
     background: #fff;
     border-radius: 6px;
     padding: 10px 12px;
-    min-width: 170px;
+    min-width: 190px;
     box-shadow: 0 2px 10px rgba(0, 0, 0, .25);
-    font-size: 12px;
+    font-size: 14px;
 }
 .trk-legend.is-hidden { display: none; }
 .trk-legend-title { color: #e11d1d; font-weight: 700; margin-bottom: 6px; }
@@ -215,6 +215,20 @@
 
 .trk-div-icon { background: transparent; border: 0; }
 .trk-div-icon .trk-pin { margin: 2px 0 0 1px; }
+.trk-pin-count {
+    position: absolute;
+    top: -6px;
+    right: -8px;
+    min-width: 16px;
+    padding: 0 3px;
+    border-radius: 8px;
+    background: #111827;
+    color: #fff;
+    font-size: 10px;
+    line-height: 16px;
+    text-align: center;
+}
+.trk-pop-sep { margin: 10px 0; border: 0; border-top: 2px dashed #d1d5db; }
 
 /* Current location: photo bubble whose tail tip (bottom centre, 46x58 box) sits on the point */
 .trk-last-pin {

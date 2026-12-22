@@ -15,20 +15,11 @@ require_once __DIR__ . '/permission_helper.php';
 function trackingPinGroups()
 {
     return [
-        'login'          => ['label' => 'Login', 'color' => '#1f6f50', 'types' => [1]],
-        'logout'         => ['label' => 'Logout', 'color' => '#e11d1d', 'types' => [2]],
         'attendance_in'  => ['label' => 'Attendance In', 'color' => '#f2c200', 'types' => [3]],
         'attendance_out' => ['label' => 'Attendance Out', 'color' => '#1d4ed8', 'types' => [4, 5]],
-        'tracking_sync'  => ['label' => 'Tracking Sync', 'color' => '#6b7280', 'types' => [24, 25, 26]],
-        'order'          => ['label' => 'Create Order', 'color' => '#e83e8c', 'types' => [27, 28, 29]],
-        'quotation'      => ['label' => 'Quotation', 'color' => '#8b5a2b', 'types' => [30, 31, 32]],
-        'customer'       => ['label' => 'Create Customer', 'color' => '#f97316', 'types' => [18, 19, 20]],
-        'expense'        => ['label' => 'Add Expense', 'color' => '#65a30d', 'types' => [6]],
-        'visit'          => ['label' => 'Add Visit', 'color' => '#9333ea', 'types' => [12, 13, 14]],
-        'inquiry'        => ['label' => 'Add Inquiry', 'color' => '#eab308', 'types' => [15, 16, 17]],
-        'complain'       => ['label' => 'Add Complain', 'color' => '#ef6351', 'types' => [7]],
-        'followup'       => ['label' => 'Add Follow Up', 'color' => '#38bdf8', 'types' => [21, 22, 23]],
-        'leave'          => ['label' => 'Add Leave', 'color' => '#8a8a3a', 'types' => [8]],
+        'tracking_sync'  => ['label' => 'Tracking Sync', 'color' => '#ff1f8e', 'types' => [24, 25, 26]],
+        'visit'          => ['label' => 'Add Visit', 'color' => '#9333ea', 'types' => [12, 14]],
+        'visit_end'      => ['label' => 'Visit End', 'color' => '#22c55e', 'types' => [13]],
     ];
 }
 
@@ -119,11 +110,16 @@ function trackingUserCards(array $ids)
  * Valid user_tracking rows for the users on one day, oldest first.
  *
  * @param int[] $userIds
- * @param int[] $types Empty = all types
+ * @param int[] $types Empty = all types that have a pin group
  * @return array<int,array<string,mixed>>
  */
 function trackingFetchPoints(array $userIds, $date, array $types = [])
 {
+    if (!$types) {
+        foreach (trackingPinGroups() as $g) {
+            $types = array_merge($types, $g['types']);
+        }
+    }
     $date = trackingParseDate($date);
     $labels = trackingTypeLabels();
     $typeSql = $types ? ' AND type IN (' . implode(',', array_map('intval', $types)) . ')' : '';
@@ -321,10 +317,29 @@ function trackingAttachAttendanceImages(array $points, $userId, $date)
     return $points;
 }
 
+/** Selfie of the user's latest Attendance In on the day, or ''. */
+function trackingLatestCheckInImage($userId, $date)
+{
+    $date = trackingParseDate($date);
+    $res = getDBConnection()->query(
+        "SELECT check_in_image FROM attendance_punches
+         WHERE user_id = " . (int) $userId . " AND attendance_date = '{$date}' AND status = 'active'
+           AND check_in IS NOT NULL AND check_in <> '00:00:00' AND check_in_image IS NOT NULL AND check_in_image <> ''
+         ORDER BY check_in DESC, id DESC"
+    );
+    while ($res && ($r = $res->fetch_assoc())) {
+        $url = trackingFileUrl($r['check_in_image']);
+        if ($url !== '') {
+            return $url;
+        }
+    }
+    return '';
+}
+
 /**
  * Map data for a filter mode:
  *  route      — selected user's full day (route line + all pins)
- *  visit      — selected user's visit pins only
+ *  visit      — selected user's visit pins + auto "Visit In Process" locations
  *  attendance — selected user's attendance in/out pins + punch table
  *  last       — today's latest user_tracking location of the selected user (date ignored)
  *
@@ -342,7 +357,7 @@ function trackingModeData($mode, $userId, $date, array $allowedIds)
 
     $types = [];
     if ($mode === 'visit') {
-        $types = trackingPinGroups()['visit']['types'];
+        $types = array_merge(trackingPinGroups()['visit']['types'], trackingPinGroups()['visit_end']['types'], [25]);
     } elseif ($mode === 'attendance') {
         $types = array_merge(trackingPinGroups()['attendance_in']['types'], trackingPinGroups()['attendance_out']['types']);
     }
@@ -364,6 +379,9 @@ function trackingModeData($mode, $userId, $date, array $allowedIds)
         'last_update' => $lastUpdate,
         'users'       => trackingUserCards([$userId]),
     ];
+    if ($mode === 'route' || $mode === 'last') {
+        $out['checkin_image'] = trackingLatestCheckInImage($userId, $date);
+    }
     if ($mode === 'visit') {
         $out['visits'] = trackingVisitRows($userId, $date);
     } elseif ($mode === 'attendance') {
