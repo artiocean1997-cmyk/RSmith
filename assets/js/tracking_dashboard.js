@@ -138,13 +138,13 @@
             lastPt = $.extend({}, lastPt, { image: data.checkin_image });
             pts = pts.slice(0, -1).concat([lastPt]);
         }
-        // Pins logged at the same spot would hide each other, so they share one pin listing every entry.
+        // Pins with identical coordinates would hide each other, so they share one pin listing every entry.
         var items = [];
         pts.forEach(function (p, i) {
             var user = users[p.user_id] || {};
             var color = colorOf(p);
             var html = popupHtml(p, user.name || '', (i + 1) + ')', color);
-            var same = items.filter(function (it) { return distM([it.lat, it.lng], [p.lat, p.lng]) <= SAME_SPOT_M; })[0];
+            var same = items.filter(function (it) { return it.lat === p.lat && it.lng === p.lng; })[0];
             if (same) {
                 same.color = color;
                 same.count++;
@@ -170,7 +170,6 @@
         return { items: items, paths: paths, current: current };
     }
 
-    var SAME_SPOT_M = 8;
     var MIN_STEP_M = 15;
     var JUMP_M = 300;
     var MAX_SPEED_MS = 35;
@@ -185,6 +184,8 @@
     var DIRECT_M = 150;
     // A wider gap is road-routed, unless the road between is this close to straight.
     var STRAIGHT_RATIO = 1.15;
+    // A road route this much longer than the gap is a detour (one-way / U-turn loop), not the path travelled.
+    var DETOUR_RATIO = 2;
 
     function distM(a, b) {
         var k = Math.cos(a[0] * Math.PI / 180);
@@ -201,7 +202,8 @@
     /**
      * Drops GPS noise from the line: a background fix that jumps away and straight back faster than
      * MAX_SPEED_MS allows,
-     * and fixes within MIN_STEP_M of the previous kept one (standing at a visit).
+     * and background fixes within MIN_STEP_M of the previous kept one (standing at a visit).
+     * Event fixes (visit, attendance, ...) are always kept so the line passes through their pins.
      */
     function routePath(session) {
         var raw = session.filter(function (p, i) {
@@ -212,15 +214,16 @@
             var outAndBack = ab > JUMP_M && bc > JUMP_M && distM([a.lat, a.lng], [c.lat, c.lng]) < 0.5 * Math.min(ab, bc);
             var secs = (timeMs(c.time) - timeMs(a.time)) / 1000;
             return !(outAndBack && (ab + bc) > MAX_SPEED_MS * Math.max(secs, 0));
-        }).map(function (p) { return [p.lat, p.lng]; });
+        });
 
         var path = [];
-        raw.forEach(function (pt, i) {
+        raw.forEach(function (p, i) {
+            var pt = [p.lat, p.lng];
             var prev = path[path.length - 1];
-            if (!prev || distM(prev, pt) >= MIN_STEP_M) {
+            var isEvent = BACKGROUND_TYPES.indexOf(p.type) === -1;
+            if (prev && prev[0] === pt[0] && prev[1] === pt[1]) return;
+            if (!prev || isEvent || i === raw.length - 1 || distM(prev, pt) >= MIN_STEP_M) {
                 path.push(pt);
-            } else if (i === raw.length - 1 && path.length > 1) {
-                path[path.length - 1] = pt;
             }
         });
         return path;
@@ -283,7 +286,9 @@
                 return get.then(function (seg) {
                     if (seg) pairCache[key] = seg;
                     if (!out.alive()) return;
-                    if (!seg || seg.length < 2 || lineLength(seg) <= STRAIGHT_RATIO * distM(a, b)) {
+                    var gap = distM(a, b);
+                    var roadLen = seg && seg.length > 1 ? lineLength(seg) : 0;
+                    if (!roadLen || roadLen <= STRAIGHT_RATIO * gap || roadLen > DETOUR_RATIO * gap) {
                         out.line(run.pts);
                         return;
                     }
