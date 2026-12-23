@@ -137,7 +137,6 @@ $canViewLeave = canAccessMenu('leave_applications', 'view');
 $canViewExpenseCategories = canAccessMenu('expense_categories', 'view');
 $canViewExpenseSubcategories = canAccessMenu('expense_subcategories', 'view');
 $canViewLeaveTypes = canAccessMenu('leave_types', 'view');
-$canViewMastersHub = canAccessMenu('masters', 'view');
 $canViewDepartments = canAccessMenu('departments', 'view');
 $canViewDesignations = canAccessMenu('designations', 'view');
 $canViewCountries = canAccessMenu('countries', 'view');
@@ -663,12 +662,6 @@ $sidebarMasters = $showMasters ? getMastersConfig() : [];
                         <i class="fa-solid fa-chevron-down sidebar-acc-caret" aria-hidden="true"></i>
                     </button>
                     <div class="sidebar-submenu sidebar-submenu-scroll">
-                        <?php if ($canViewMastersHub): ?>
-                        <a href="<?php echo app_url('masters/index.php'); ?>"
-                           class="sidebar-link sidebar-sublink <?php echo $sidebarActive === 'hub' ? 'active' : ''; ?>">
-                            <i class="fa-solid fa-table-cells-large"></i><span>All Masters</span>
-                        </a>
-                        <?php endif; ?>
                         <?php foreach ($sidebarMasters as $sm): ?>
                             <?php if (!empty($sm['hide_in_sidebar'])) { continue; } ?>
                             <?php if (($sm['key'] ?? '') === 'product_variants') { continue; } ?>

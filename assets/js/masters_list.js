@@ -446,6 +446,7 @@
     function cellPlainText(html) {
         var tmp = document.createElement('div');
         tmp.innerHTML = html == null ? '' : String(html);
+        tmp.querySelectorAll('.crm-action-dropdown, [hidden]').forEach(function (el) { el.remove(); });
         return String(tmp.textContent || '').replace(/\s+/g, ' ').trim();
     }
 

@@ -121,7 +121,7 @@
                         boxHeight: 10,
                         padding: 16,
                         font: {
-                            size: 11,
+                            size: 14,
                             weight: '700',
                             family: 'inherit'
                         },
@@ -138,8 +138,8 @@
                     padding: 12,
                     displayColors: true,
                     boxPadding: 6,
-                    titleFont: { size: 12, weight: '700' },
-                    bodyFont: { size: 12, weight: '600' },
+                    titleFont: { size: 14, weight: '700' },
+                    bodyFont: { size: 14, weight: '600' },
                     callbacks: {
                         title: function (items) {
                             return items && items[0] ? String(items[0].label || '') : '';
@@ -163,7 +163,7 @@
                     border: { display: false },
                     ticks: {
                         color: '#000',
-                        font: { size: 11, weight: '700' },
+                        font: { size: 13, weight: '700' },
                         maxRotation: 0,
                         autoSkip: true,
                         padding: 8
@@ -179,7 +179,7 @@
                     },
                     ticks: {
                         color: '#94a3b8',
-                        font: { size: 10, weight: '600' },
+                        font: { size: 13, weight: '600' },
                         padding: 8,
                         maxTicksLimit: 6,
                         callback: function (v) {
@@ -194,7 +194,7 @@
                     grid: { drawOnChartArea: false, drawTicks: false },
                     ticks: {
                         color: '#94a3b8',
-                        font: { size: 10, weight: '600' },
+                        font: { size: 13, weight: '600' },
                         padding: 8,
                         precision: 0,
                         maxTicksLimit: 6

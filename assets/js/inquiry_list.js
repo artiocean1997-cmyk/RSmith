@@ -443,6 +443,7 @@
             var opt = sel.options[sel.selectedIndex];
             return opt ? String(opt.textContent || '').trim() : '';
         }
+        tmp.querySelectorAll('.crm-action-dropdown, [hidden]').forEach(function (el) { el.remove(); });
         return String(tmp.textContent || '').replace(/\s+/g, ' ').trim();
     }
 

@@ -16,6 +16,7 @@ $canSalesOrders = dashboardCan('sales_orders');
 $canDispatch = dashboardCan('dispatch');
 $canPO = dashboardCan('purchase_orders');
 $canStock = dashboardCan('product_stock');
+$showStockCard = isAdmin();
 $canExpenses = dashboardCan('expenses');
 $canLeave = dashboardCan('leave_applications');
 
@@ -90,7 +91,7 @@ $company = function_exists('getCompanyName') ? getCompanyName() : 'CRM';
 
     <?php foreach (['is-period' => $periodKpis, '' => $kpis] as $kpiRowClass => $kpiGroup): ?>
     <?php if ($kpiGroup !== []): ?>
-    <section class="ind-kpi-row <?php echo $kpiRowClass; ?>">
+    <section class="ind-kpi-row <?php echo count($kpiGroup) < 4 ? 'is-period' : $kpiRowClass; ?>">
         <?php foreach ($kpiGroup as $i => $kpi):
             $href = (string) ($kpi['href'] ?? '#');
             $tag = ($href !== '' && $href !== '#') ? 'a' : 'div';
@@ -216,7 +217,7 @@ $company = function_exists('getCompanyName') ? getCompanyName() : 'CRM';
                         $apAttId = (int) ($ap['attendance_id'] ?? 0);
                     ?>
                     <tr>
-                        <td><?php echo htmlspecialchars($apDate); ?></td>
+                        <td class="ind-nowrap"><?php echo htmlspecialchars($apDate); ?></td>
                         <td>
                             <strong><?php echo htmlspecialchars((string) ($ap['full_name'] ?? '—')); ?></strong>
                             <?php if (!empty($ap['employee_code'])): ?>
@@ -279,7 +280,8 @@ $company = function_exists('getCompanyName') ? getCompanyName() : 'CRM';
         </div>
     </section>
 
-    <section class="ind-bottom">
+    <section class="ind-bottom<?php echo $showStockCard ? '' : ' is-two'; ?>">
+        <?php if ($showStockCard): ?>
         <div class="ind-card">
             <div class="ind-card-head">
                 <h2>Stock Available</h2>
@@ -319,6 +321,7 @@ $company = function_exists('getCompanyName') ? getCompanyName() : 'CRM';
                 </table>
             </div>
         </div>
+        <?php endif; ?>
 
         <div class="ind-card">
             <div class="ind-card-head">
@@ -352,7 +355,7 @@ $company = function_exists('getCompanyName') ? getCompanyName() : 'CRM';
                         ?>
                         <tr>
                             <td><span class="code-badge"><?php echo htmlspecialchars((string) ($so['sales_order_no'] ?? '')); ?></span></td>
-                            <td><?php echo htmlspecialchars($d); ?></td>
+                            <td class="ind-nowrap"><?php echo htmlspecialchars($d); ?></td>
                             <td>
                                 <strong><?php echo htmlspecialchars((string) ($so['customer_name'] ?? '')); ?></strong>
                                 <?php if (!empty($so['company_name'])): ?>
@@ -392,7 +395,7 @@ $company = function_exists('getCompanyName') ? getCompanyName() : 'CRM';
                         ?>
                         <tr>
                             <td><span class="code-badge"><?php echo htmlspecialchars((string) ($r['inquiry_no'] ?? '')); ?></span></td>
-                            <td><?php echo htmlspecialchars($d); ?></td>
+                            <td class="ind-nowrap"><?php echo htmlspecialchars($d); ?></td>
                             <td>
                                 <strong><?php echo htmlspecialchars((string) ($r['customer_name'] ?? '')); ?></strong>
                                 <?php if (!empty($r['company_name'])): ?>

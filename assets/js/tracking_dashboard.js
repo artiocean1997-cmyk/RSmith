@@ -104,6 +104,8 @@
         return m[1] + ' ' + MONTHS[parseInt(m[2], 10) - 1] + ' ' + (h < 10 ? '0' : '') + h + ':' + m[5] + ' ' + ap;
     }
 
+    function isPunch(p) { return [3, 4, 5].indexOf(p.type) !== -1; }
+
     function popupHtml(p, userName, title, color) {
         return '<div class="trk-pop">'
             + '<div class="trk-pop-title">' + esc(title) + ' ' + esc(prettyTime(p.time)) + '</div>'
@@ -111,7 +113,7 @@
             + '<div class="trk-pop-row"><b>Type:</b> <span class="trk-pop-type" style="--pin:' + esc(color) + '">' + esc(p.label) + '</span></div>'
             + (p.address ? '<div class="trk-pop-addr"><i class="fa-solid fa-location-dot"></i> <b>Address:</b> ' + esc(p.address) + '</div>' : '')
             + '<div class="trk-pop-row"><b>GPS:</b> ' + esc(p.lat) + ', ' + esc(p.lng) + '</div>'
-            + (p.image ? '<a href="' + esc(p.image) + '" target="_blank" rel="noopener"><img class="trk-pop-img" src="' + esc(p.image) + '" alt=""></a>' : '')
+            + (p.image && isPunch(p) ? '<a href="' + esc(p.image) + '" target="_blank" rel="noopener"><img class="trk-pop-img" src="' + esc(p.image) + '" alt=""></a>' : '')
             + '</div>';
     }
 
@@ -133,11 +135,6 @@
         var users = data.users || {};
         var colorOf = function (p) { return (groups[p.group] || {}).color || '#6b7280'; };
         var lastPt = pts[pts.length - 1];
-        var isPunch = function (p) { return [3, 4, 5].indexOf(p.type) !== -1; };
-        if (lastPt && data.checkin_image && !isPunch(lastPt) && (data.mode === 'route' || data.mode === 'last')) {
-            lastPt = $.extend({}, lastPt, { image: data.checkin_image });
-            pts = pts.slice(0, -1).concat([lastPt]);
-        }
         // Pins with identical coordinates would hide each other, so they share one pin listing every entry.
         var items = [];
         pts.forEach(function (p, i) {

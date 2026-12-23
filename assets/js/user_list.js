@@ -295,6 +295,12 @@
         closeAllStatusMenus();
     });
 
+    function cellText(td) {
+        var $c = $(td).clone();
+        $c.find('.crm-action-dropdown, [hidden]').remove();
+        return $.trim($c.text().replace(/\s+/g, ' '));
+    }
+
     function exportUserExcel() {
         closeSettingsMenu();
         var headers = ['Sr', 'Name', 'Username', 'Role', 'Email', 'Phone', 'Emp. Code', 'Department', 'Reports To', 'Status'];
@@ -306,7 +312,7 @@
             var cells = node.find('td');
             var line = [String(sr)];
             for (var c = 1; c <= 9; c++) {
-                line.push($.trim($(cells[c]).text()));
+                line.push(cellText(cells[c]));
             }
             rows.push(line);
         });
@@ -338,7 +344,7 @@
             var cells = $(this.node()).find('td');
             var tds = '<td>' + sr + '</td>';
             for (var c = 1; c <= 9; c++) {
-                tds += '<td>' + $('<div/>').text($.trim($(cells[c]).text())).html() + '</td>';
+                tds += '<td>' + $('<div/>').text(cellText(cells[c])).html() + '</td>';
             }
             bodyRows.push('<tr>' + tds + '</tr>');
         });

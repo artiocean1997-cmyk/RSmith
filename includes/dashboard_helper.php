@@ -509,6 +509,11 @@ function getDashboardData(array $period = null)
             'href' => dashboardCan('inquiry') ? app_url('inquiry/index.php') : '#',
         ],
     ];
+    if (!isAdmin()) {
+        // Purchase Outstanding, Stock Value, Dispatch are admin-only.
+        unset($data['kpis'][1], $data['kpis'][2], $data['kpis'][3]);
+        $data['kpis'] = array_values($data['kpis']);
+    }
 
     // Admin: auto punch-out attendance (set by cron_auto_punchout.php) in selected month
     $data['auto_punches'] = ['can_view' => false, 'count' => 0, 'rows' => []];
